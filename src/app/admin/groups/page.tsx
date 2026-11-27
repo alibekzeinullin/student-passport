@@ -30,7 +30,7 @@ import {
   type StaffOption,
   type StudentHit,
 } from "@/lib/groups";
-import { canManageSat, canOpenGroups, GROUP_STAFF_LABELS, type GroupStaffRole } from "@/lib/staff";
+import { canManageSat, canOpenGroups, GROUP_STAFF_LABELS, isSatStaff, type GroupStaffRole } from "@/lib/staff";
 import {
   addSlot,
   endSlot,
@@ -69,6 +69,8 @@ export default function GroupsPage() {
   const [form, setForm] = useState<"none" | "stream" | "group">("none");
   const [openId, setOpenId] = useState<string | null>(null);
   const manager = canManageSat(user);
+  // учителя и кураторы тоже создают группы — и сразу становятся в них учителем или куратором
+  const canCreateGroup = manager || isSatStaff(user);
   const today = todayLocal();
 
   const load = useCallback(async () => {
@@ -149,14 +151,16 @@ export default function GroupsPage() {
             <p className="mt-2 max-w-2xl text-sm text-muted">
               {manager
                 ? "Создавайте потоки и группы, назначайте учителей и кураторов, добавляйте учеников. Перевод и замена — с даты, история сохраняется."
-                : "Все ученики SAT. Свои группы вы можете править: цели, даты SAT, состав."}
+                : "Все ученики SAT. Можно создать группу — вы станете в ней учителем. Свои группы вы правите: название, учителя и кураторы, расписание, состав, цели и даты SAT."}
             </p>
           </div>
-          {manager ? (
+          {canCreateGroup ? (
             <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="secondary" onClick={() => setForm((f) => (f === "stream" ? "none" : "stream"))}>
-                {form === "stream" ? "Отмена" : "+ Поток"}
-              </Button>
+              {manager ? (
+                <Button type="button" variant="secondary" onClick={() => setForm((f) => (f === "stream" ? "none" : "stream"))}>
+                  {form === "stream" ? "Отмена" : "+ Поток"}
+                </Button>
+              ) : null}
               <Button type="button" onClick={() => setForm((f) => (f === "group" ? "none" : "group"))}>
                 {form === "group" ? "Отмена" : "+ Группа"}
               </Button>
@@ -229,7 +233,7 @@ export default function GroupsPage() {
             {data.groups.length === 0
               ? manager
                 ? "Групп пока нет. Создайте поток (например, «Поток 3»), затем группы в нём."
-                : "Групп пока нет — их создаёт руководитель или старший учитель."
+                : "Групп пока нет — создайте первую кнопкой «+ Группа»."
               : "Под фильтр ничего не попало."}
           </div>
         ) : null}
@@ -247,7 +251,6 @@ export default function GroupsPage() {
                   slots={slots.filter((x) => x.group_id === g.id && (!x.valid_to || x.valid_to >= today))}
                   stats={stats}
                   canEdit={manager || myGroupIds.has(g.id)}
-                  manager={manager}
                   mine={myGroupIds.has(g.id)}
                   open={openId === g.id}
                   onToggle={() => setOpenId((id) => (id === g.id ? null : g.id))}
@@ -367,7 +370,6 @@ function GroupCard({
   staffName,
   roster,
   canEdit,
-  manager,
   mine,
   open,
   onToggle,
@@ -384,7 +386,6 @@ function GroupCard({
   slots: SlotRow[];
   stats: Map<string, RosterStat>;
   canEdit: boolean;
-  manager: boolean;
   mine: boolean;
   open: boolean;
   onToggle: () => void;
@@ -434,7 +435,7 @@ function GroupCard({
 
       {open ? (
         <div className="space-y-5 border-t border-white/[0.07] px-5 py-5 sm:px-6">
-          {manager ? <StaffPanel group={group} data={data} staffName={staffName} run={run} today={today} /> : null}
+          {canEdit ? <StaffPanel group={group} data={data} staffName={staffName} run={run} today={today} /> : null}
 
           {canEdit || slots.length ? <SchedulePanel group={group} slots={slots} canEdit={canEdit && !group.archived} run={run} today={today} /> : null}
 
@@ -442,7 +443,7 @@ function GroupCard({
 
           {canEdit && !group.archived ? <AddStudent group={group} roster={data.roster} run={run} today={today} /> : null}
 
-          {manager ? <GroupSettings group={group} data={data} run={run} /> : null}
+          {canEdit ? <GroupSettings group={group} data={data} run={run} /> : null}
         </div>
       ) : null}
     </section>
