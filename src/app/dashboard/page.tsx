@@ -51,6 +51,17 @@ export default function DashboardPage() {
   // пока курсы грузятся, а в прошлый раз была вкладка SAT — держим светлую тему, чтобы не мигало синим
   useSatTheme(courses === null && storedTab() === "sat");
 
+  // запоминаем открытую вкладку и тогда, когда она одна (ученик только SAT) — по ней другие страницы
+  // («Ссылки», возврат в кабинет) сразу берут светлую тему SAT, не дожидаясь загрузки курсов
+  useEffect(() => {
+    if (courses === null) return;
+    try {
+      localStorage.setItem(TAB_KEY, current);
+    } catch {
+      /* без запоминания */
+    }
+  }, [courses, current]);
+
   const choose = (id: string) => {
     setTab(id);
     try {
