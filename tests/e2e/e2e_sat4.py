@@ -146,13 +146,24 @@ with sync_playwright() as p:
     # расписание: office hours отдельно, с длительностью
     expect(page.get_by_text(re.compile(r"^Office hours · Вопросы по Math$")).first).to_be_visible()
     expect(page.get_by_text("16:00–17:00").first).to_be_visible()
-    ok(page.get_by_text(re.compile(r"1 ч( 30 мин)?")).count() >= 1, "длительность занятия показана")
+    ok(page.get_by_text(re.compile(r"^\d\d:\d\d–\d\d:\d\d$")).count() >= 2, "у занятий видно время начала и конца")
+    page.get_by_role("link", name="Всё расписание →").click()
+    page.wait_for_url(BASE + "/dashboard/schedule")
+    expect(page.get_by_text("Office hours · Вопросы по Math").first).to_be_visible()
+    page.get_by_role("button", name="Следующая неделя").click()
+    page.get_by_role("button", name="сегодня").click()
+    expect(page.get_by_label("Фильтр")).to_be_visible()
+    page.wait_for_timeout(800)
+    n = page.get_by_label("Фильтр").get_by_role("button").count()
+    ok(n >= 1, f"на странице расписания — фильтр по видам ({n})")
+    page.goto(BASE + "/dashboard")
+    page.get_by_role("tab", name="SAT").click()
     # домашка со ссылкой
     hw = page.get_by_text("К следующему занятию").locator("..")
     expect(hw.get_by_role("link", name="https://example.com/hw")).to_be_visible()
     # место по моку — только своё
-    page.get_by_text("Место в группе по моку").locator("..").get_by_role("button", name="показать").click()
-    rank_card = page.get_by_text("Место в группе по моку").locator("..")
+    page.locator("section", has_text=re.compile(r"^Место")).last.get_by_role("button", name="показать").click()
+    rank_card = page.locator("section", has_text=re.compile(r"^Место")).last
     expect(rank_card.get_by_text(re.compile(r"из \d+"))).to_be_visible()
     # официальный SAT: виден в графике (динамика скрыта до нажатия), но вносить его ученик не может
     page.get_by_role("button", name="Показать", exact=True).click()
