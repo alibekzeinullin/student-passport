@@ -1,6 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
+
+// Тему ставим до отрисовки: при переходе между страницами старая страница снимает тему, а новая
+// ставит её в том же кадре — без мигания синим. На сервере useLayoutEffect не нужен.
+const useBeforePaint = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /**
  * Светлая тема SAT: включена, пока хоть один «потребитель» активен (страница SAT или вкладка SAT ученика).
@@ -43,7 +47,7 @@ function apply() {
 }
 
 export function useSatTheme(active: boolean) {
-  useEffect(() => {
+  useBeforePaint(() => {
     if (!active) return;
     users += 1;
     apply();

@@ -5,7 +5,7 @@ import { RequireAuth } from "@/components/RequireAuth";
 import { StudentDashboard } from "@/components/StudentDashboard";
 import { SatCourseTab } from "@/components/courses/SatCourseTab";
 import { useAuth } from "@/context/AuthContext";
-import { useSatThemeReady } from "@/lib/sat-theme";
+import { useSatTheme, useSatThemeReady } from "@/lib/sat-theme";
 import { hasMentoring, loadStudentCourses, type StudentCourse } from "@/lib/courses";
 
 const MENTORING = "mentoring";
@@ -48,6 +48,8 @@ export default function DashboardPage() {
   const current = tab && tabs.some((t) => t.id === tab) ? tab : (tabs[0]?.id ?? MENTORING);
   const course = extra.find((c) => c.course_id === current);
   useSatThemeReady(courses !== null);
+  // пока курсы грузятся, а в прошлый раз была вкладка SAT — держим светлую тему, чтобы не мигало синим
+  useSatTheme(courses === null && storedTab() === "sat");
 
   const choose = (id: string) => {
     setTab(id);
