@@ -5,6 +5,16 @@ import { RequireAuth } from "@/components/RequireAuth";
 import { LinksBoard } from "@/components/LinksBoard";
 import { useAuth } from "@/context/AuthContext";
 import { hasMentoring, loadStudentCourses, type StudentCourse } from "@/lib/courses";
+import { useSatTheme } from "@/lib/sat-theme";
+
+/** Вкладка кабинета, на которой ученик был последней (Менторство / SAT) — с неё и открываем ссылки. */
+function lastDashboardTab(): string | null {
+  try {
+    return localStorage.getItem("sp-dashboard-tab");
+  } catch {
+    return null;
+  }
+}
 
 /** Полезные ссылки для ученика — по его курсам. */
 export default function StudentLinksPage() {
@@ -28,7 +38,11 @@ export default function StudentLinksPage() {
     };
   }, [user?.studentId]);
 
-  const current = tab ?? courses?.[0]?.id ?? null;
+  const remembered = courses?.some((c) => c.id === lastDashboardTab()) ? lastDashboardTab() : null;
+  const current = tab ?? remembered ?? courses?.[0]?.id ?? null;
+  // ссылки SAT — в светлой теме SAT, как весь раздел; менторство — в обычной
+  // пока курсы грузятся — берём тему по последней вкладке, чтобы страница не мигала синим
+  useSatTheme(current === "sat" || (courses === null && lastDashboardTab() === "sat"));
   return (
     <RequireAuth role="student">
       <div className="sp-rise mx-auto min-w-0 max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
