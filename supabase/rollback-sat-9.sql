@@ -1,0 +1,38 @@
+-- Откат SAT этапа 9. Данные новых колонок (тип теста, предмет учителя, инфо об ученике) удаляются.
+drop function if exists public.sat_missed_topics();
+drop function if exists public.mock_rank_history(uuid);
+drop function if exists public.set_student_entrance(uuid, date, integer, integer, text);
+drop function if exists public.set_student_basic(uuid, text, text, date, text, text, text, text);
+drop function if exists public.transfer_test_to_mock(uuid);
+drop function if exists public.approve_test_section(uuid, text, boolean);
+drop function if exists public.can_approve_section(uuid, text);
+drop table if exists public.test_approvals;
+delete from public.test_attempts where try_no = 2;
+alter table public.test_attempts drop constraint if exists test_attempts_test_student_try_key;
+alter table public.test_attempts add constraint test_attempts_test_id_student_id_key unique (test_id, student_id);
+alter table public.test_attempts drop column if exists try_no;
+alter table public.test_assignments drop column if exists mock_id;
+delete from public.lessons where kind in ('info_session', 'mock');
+delete from public.schedule_slots where kind in ('info_session', 'mock');
+alter table public.lessons drop constraint if exists lessons_kind_check;
+alter table public.lessons add constraint lessons_kind_check check (kind in ('lesson', 'office_hours'));
+alter table public.schedule_slots drop constraint if exists schedule_slots_kind_check;
+alter table public.schedule_slots add constraint schedule_slots_kind_check check (kind in ('lesson', 'office_hours'));
+-- после этого перезапустите migration-sat-6.sql (my_tests, start_test), migration-sat-5.sql (score_attempt) и migration-sat-7.sql (replace_group_staff)
+drop function if exists public.start_test(uuid, text, boolean);
+drop function if exists public.replace_group_staff(uuid, text, uuid, date, text);
+drop function if exists public.sync_practice(uuid);
+alter table public.practices drop column if exists assignment_id;
+alter table public.group_staff drop column if exists subject;
+alter table public.online_tests drop column if exists kind;
+alter table public.online_tests drop column if exists teacher_note;
+alter table public.students drop column if exists birth_date;
+alter table public.students drop column if exists phone;
+alter table public.students drop column if exists parent_name;
+alter table public.students drop column if exists parent_phone;
+alter table public.students drop column if exists sat_note;
+alter table public.students drop column if exists entrance_date;
+alter table public.students drop column if exists entrance_verbal;
+alter table public.students drop column if exists entrance_math;
+alter table public.students drop column if exists entrance_note;
+notify pgrst, 'reload schema';

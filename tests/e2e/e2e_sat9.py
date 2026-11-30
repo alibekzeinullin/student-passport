@@ -96,7 +96,7 @@ with sync_playwright() as p:
     card.get_by_role("button", name=re.compile("^SAT-E1")).click()
     # правит название
     page.wait_for_timeout(800)
-    ok(card.get_by_text("Учитель и куратор").count() == 1, "в своей группе видно назначение учителей и кураторов")
+    ok(card.get_by_text("Учителя и куратор").count() == 1, "в своей группе видно назначение учителей и кураторов")
     ok(card.get_by_text("Настройки группы").count() == 1, "в своей группе видны настройки")
     card.get_by_text("Настройки группы").click()
     card.get_by_label("Название").fill("SAT-E1 вечер")

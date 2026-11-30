@@ -47,7 +47,8 @@ export interface SlotRow {
   kind?: LessonKind;
 }
 
-export type LessonKind = "lesson" | "office_hours";
+export type LessonKind = "lesson" | "office_hours" | "info_session" | "mock";
+export const LESSON_KIND_LABELS: Record<LessonKind, string> = { lesson: "Занятие", office_hours: "Office hours", info_session: "Инфосессия", mock: "Мок (экзамен)" };
 
 export interface LessonRow {
   id: string;
@@ -144,7 +145,7 @@ export async function loadWeek(from: string, to: string): Promise<WeekData> {
       .order("lesson_date")
       .order("starts_at"),
     supabase.rpc("marked_lessons", { p_from: from, p_to: to }),
-    supabase.from("group_staff").select("id, group_id, user_id, role, starts_on, ends_on"),
+    supabase.from("group_staff").select("id, group_id, user_id, role, starts_on, ends_on, subject"),
     supabase.from("staff_members").select("user_id, full_name, active, staff_roles(role)").order("full_name"),
     supabase.from("groups").select("id, name, archived").eq("course_id", "sat").order("name"),
   ]);
@@ -169,11 +170,22 @@ export async function loadWeek(from: string, to: string): Promise<WeekData> {
 }
 
 /** Учитель занятия: замена или учитель группы на дату. */
+/** Предмет занятия по названию: «Math», «Математика» → math; «Verbal», «Reading», «English» → verbal. */
+export function lessonSubject(title: string): "math" | "verbal" | null {
+  const t = title.toLowerCase();
+  if (/math|мат/.test(t)) return "math";
+  if (/verbal|вербал|reading|writing|r&w|english|англ|grammar|граммат/.test(t)) return "verbal";
+  return null;
+}
+
 export function lessonTeacher(lesson: LessonRow, links: GroupStaffRow[]): string | null {
   if (lesson.teacher_id) return lesson.teacher_id;
-  const link = links.find(
+  const active = links.filter(
     (l) => l.group_id === lesson.group_id && l.role === "teacher" && l.starts_on <= lesson.lesson_date && (!l.ends_on || l.ends_on >= lesson.lesson_date),
   );
+  // Учитель Math ведёт занятия по математике, учитель Verbal — по вербалу; иначе — учитель без предмета или первый
+  const subject = lessonSubject(lesson.title);
+  const link = (subject && active.find((l) => l.subject === subject)) || active.find((l) => !l.subject) || active[0];
   return link?.user_id ?? null;
 }
 
@@ -414,7 +426,7 @@ export async function ackLesson(lessonId: string) {
 // --- «Требует внимания» для учителей SAT ---
 
 export interface AttentionRow {
-  kind: "unmarked" | "oh_unread" | "test_review" | "risk";
+  kind: "unmarked" | "oh_unread" | "test_review" | "risk" | "missed";
   group_id: string;
   group_name: string;
   ref_id: string | null;
@@ -428,9 +440,23 @@ export async function loadSatAttention(today: string): Promise<AttentionRow[]> {
   const supabase = createClient();
   // занятия за две недели должны существовать, чтобы найти неотмеченные
   await supabase.rpc("ensure_lessons", { p_from: addDays(today, -14), p_to: addDays(today, 7) });
-  const { data, error } = await supabase.rpc("sat_attention");
-  if (error) return [];
-  return (data as AttentionRow[]) ?? [];
+  const [main, missed] = await Promise.all([supabase.rpc("sat_attention"), supabase.rpc("sat_missed_topics")]);
+  const rows = main.error ? [] : ((main.data as AttentionRow[]) ?? []);
+  // Пропуски занятий с темой: «Даир пропустил: Nonlinear functions»
+  type Missed = { group_id: string; group_name: string; lesson_id: string; lesson_date: string; student_id: string; student_name: string; topic: string };
+  const extra: AttentionRow[] = missed.error
+    ? []
+    : ((missed.data as Missed[]) ?? []).map((m) => ({
+        kind: "missed",
+        group_id: m.group_id,
+        group_name: m.group_name,
+        ref_id: m.lesson_id,
+        ref_date: m.lesson_date,
+        student_id: m.student_id,
+        student_name: m.student_name,
+        detail: m.topic,
+      }));
+  return [...rows, ...extra];
 }
 
 /** Кто отмечен «был / опоздал» на сегодняшнем занятии группы — чтобы сразу допустить их к тесту. */

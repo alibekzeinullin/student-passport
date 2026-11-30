@@ -68,6 +68,22 @@ export async function loadMockRank(studentId: string): Promise<MockRank | null> 
   return row && row.total_students > 0 ? row : null;
 }
 
+export interface RankPoint {
+  mock_id: string;
+  mock_title: string;
+  mock_date: string;
+  place: number;
+  total_students: number;
+  score: number;
+}
+
+/** Место в группе по каждому моку — для статистики ученика (только своё место, без чужих имён). */
+export async function loadRankHistory(studentId: string): Promise<RankPoint[]> {
+  const { data, error } = await createClient().rpc("mock_rank_history", { p_student: studentId });
+  if (error) return [];
+  return ((data as RankPoint[]) ?? []).filter((r) => r.total_students > 0);
+}
+
 /** Свои отметки по занятиям SAT (не office hours) — для серий и ачивок. */
 export async function loadMyMarks(studentId: string): Promise<MyMark[]> {
   const { data, error } = await createClient()

@@ -9,6 +9,7 @@ const TITLES: Record<AttentionRow["kind"], string> = {
   oh_unread: "Office hours не прочитали",
   test_review: "Тесты без разбора",
   risk: "Ученики в зоне риска",
+  missed: "Пропустили тему",
 };
 
 /**
@@ -62,7 +63,19 @@ export function SatAttention({
                   .slice(0, 8)
                   .map((r, i) => (
                     <li key={`${k}-${r.ref_id ?? r.student_id}-${i}`} className="leading-snug">
-                      {k === "risk" ? (
+                      {k === "missed" ? (
+                        <button
+                          type="button"
+                          onClick={() => r.ref_id && onOpenLesson?.(r.ref_id, r.ref_date)}
+                          className={`text-left text-navy ${onOpenLesson ? "hover:underline" : "cursor-default"}`}
+                        >
+                          <span className="font-semibold">{r.student_name}</span> пропустил(а): {r.detail}
+                          <span className="text-muted">
+                            {" "}
+                            · {r.group_name} · {r.ref_date ? fmtDay(r.ref_date) : ""}
+                          </span>
+                        </button>
+                      ) : k === "risk" ? (
                         <Link href="/admin/results" className="text-navy hover:underline">
                           {r.student_name}
                           <span className="text-muted"> · {r.group_name} · {r.detail}</span>

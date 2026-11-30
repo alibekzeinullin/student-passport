@@ -7,12 +7,20 @@ import type { TopicRow } from "@/lib/results";
 
 /** Тесты на сайте (SAT): сотрудники собирают и публикуют, ученики проходят через функции базы. */
 
+export type TestKind = "full_mock" | "partial_mock" | "practice";
+export const TEST_KIND_LABELS: Record<TestKind, string> = { full_mock: "Full mock", partial_mock: "Partial mock", practice: "Practice" };
+/** Цвета видов тестов — одинаковые у учителя и ученика. */
+export const TEST_KIND_COLORS: Record<TestKind, string> = { full_mock: "#dc2626", partial_mock: "#ea580c", practice: "#16a34a" };
+
 export interface TestRow {
   id: string;
   title: string;
   description: string;
   created_by: string | null;
   created_at: string;
+  kind: TestKind;
+  /** Заметка только для учителей: откуда взяли тест и т.п. Ученики её не видят. */
+  teacher_note: string;
 }
 
 export interface SectionRow {
@@ -52,6 +60,8 @@ export interface AssignmentRow {
   gated: boolean;
   access_code: string | null;
   code_until: string | null;
+  /** баллы группы перенесены в этот мок */
+  mock_id: string | null;
 }
 
 export interface AttemptRow {
@@ -65,6 +75,8 @@ export interface AttemptRow {
   score: number | null;
   max_score: number | null;
   tab_switches: number;
+  /** 1 — первая попытка, 2 — перерешивание практиса */
+  try_no: number;
 }
 
 export interface AnswerRow {
@@ -91,10 +103,10 @@ function fail(error: { message: string; code?: string } | null): void {
 export async function loadTests(): Promise<{ tests: TestRow[]; sections: SectionRow[]; counts: Map<string, number>; assignments: AssignmentRow[] }> {
   const supabase = createClient();
   const [t, s, q, a] = await Promise.all([
-    supabase.from("online_tests").select("id, title, description, created_by, created_at").order("created_at", { ascending: false }),
+    supabase.from("online_tests").select("id, title, description, created_by, created_at, kind, teacher_note").order("created_at", { ascending: false }),
     supabase.from("test_sections").select("id, test_id, position, title, section, minutes, calculator").order("position"),
     supabase.from("test_questions").select("section_id"),
-    supabase.from("test_assignments").select("id, test_id, group_id, opens_at, closes_at, review_open, created_at, gated, access_code, code_until"),
+    supabase.from("test_assignments").select("id, test_id, group_id, opens_at, closes_at, review_open, created_at, gated, access_code, code_until, mock_id"),
   ]);
   fail(t.error);
   fail(s.error);
@@ -118,9 +130,9 @@ export interface TestFull {
 export async function loadTest(id: string): Promise<TestFull> {
   const supabase = createClient();
   const [t, s, a] = await Promise.all([
-    supabase.from("online_tests").select("id, title, description, created_by, created_at").eq("id", id).single(),
+    supabase.from("online_tests").select("id, title, description, created_by, created_at, kind, teacher_note").eq("id", id).single(),
     supabase.from("test_sections").select("id, test_id, position, title, section, minutes, calculator").eq("test_id", id).order("position"),
-    supabase.from("test_assignments").select("id, test_id, group_id, opens_at, closes_at, review_open, created_at, gated, access_code, code_until").eq("test_id", id),
+    supabase.from("test_assignments").select("id, test_id, group_id, opens_at, closes_at, review_open, created_at, gated, access_code, code_until, mock_id").eq("test_id", id),
   ]);
   fail(t.error);
   fail(s.error);
@@ -188,9 +200,13 @@ export async function createTestFromImport(parsed: ImportResult, topics: TopicRo
   return testId;
 }
 
-export async function createEmptyTest(title: string): Promise<string> {
+export async function createEmptyTest(title: string, kind: TestKind = "full_mock", teacherNote = ""): Promise<string> {
   const supabase = createClient();
-  const { data, error } = await supabase.from("online_tests").insert({ title: title.trim() || "Новый тест" }).select("id").single();
+  const { data, error } = await supabase
+    .from("online_tests")
+    .insert({ title: title.trim() || "Новый тест", kind, teacher_note: teacherNote.trim() })
+    .select("id")
+    .single();
   fail(error);
   const id = (data as { id: string }).id;
   const { error: sErr } = await supabase.from("test_sections").insert([
@@ -202,7 +218,7 @@ export async function createEmptyTest(title: string): Promise<string> {
   return id;
 }
 
-export async function updateTest(id: string, patch: Partial<Pick<TestRow, "title" | "description">>) {
+export async function updateTest(id: string, patch: Partial<Pick<TestRow, "title" | "description" | "kind" | "teacher_note">>) {
   const { error } = await createClient().from("online_tests").update(patch).eq("id", id);
   fail(error);
 }
@@ -308,7 +324,7 @@ export async function loadAttempts(testId: string): Promise<{ attempts: AttemptR
   const supabase = createClient();
   const a = await supabase
     .from("test_attempts")
-    .select("id, assignment_id, test_id, student_id, current_position, started_at, finished_at, score, max_score, tab_switches")
+    .select("id, assignment_id, test_id, student_id, current_position, started_at, finished_at, score, max_score, tab_switches, try_no")
     .eq("test_id", testId);
   fail(a.error);
   const attempts = ((a.data as AttemptRow[]) ?? []).map((x) => ({ ...x, score: x.score === null ? null : Number(x.score), max_score: x.max_score === null ? null : Number(x.max_score) }));
@@ -362,6 +378,11 @@ export interface MyTest {
   allowed: boolean;
   /** код сейчас действует */
   code_active: boolean;
+  kind: TestKind;
+  /** перерешивание практиса (вторая попытка) */
+  retake_id: string | null;
+  retake_finished_at: string | null;
+  retake_score: number | null;
 }
 
 export async function loadMyTests(): Promise<MyTest[]> {
@@ -370,8 +391,8 @@ export async function loadMyTests(): Promise<MyTest[]> {
   return (data as MyTest[]) ?? [];
 }
 
-export async function startTest(assignmentId: string, code?: string): Promise<string> {
-  const { data, error } = await createClient().rpc("start_test", { p_assignment: assignmentId, p_code: code ?? null });
+export async function startTest(assignmentId: string, code?: string, retake = false): Promise<string> {
+  const { data, error } = await createClient().rpc("start_test", { p_assignment: assignmentId, p_code: code ?? null, p_retake: retake });
   fail(error);
   return data as string;
 }
@@ -477,25 +498,36 @@ export async function compressImage(dataUrl: string, maxWidth = 1000, quality = 
 }
 
 /**
- * Перенести результаты в «Пробные экзамены» (для динамики и места по моку): Verbal и Math в шкале 200–800
- * по доле набранных баллов в модулях раздела. Создаёт мок на поток группы (нужны права руководителя SAT).
+ * Перенести результаты группы в «Пробные экзамены» (для динамики и места по моку). Считает сервер:
+ * Verbal и Math 200–800 по доле набранных баллов. Только Full mock и только после одобрения обоих учителей.
  */
-export async function transferToMock(input: {
-  title: string;
-  date: string;
-  streamId: string | null;
-  rows: { studentId: string; verbalPct: number | null; mathPct: number | null }[];
-}): Promise<number> {
-  const supabase = createClient();
-  const { data, error } = await supabase.from("mocks").insert({ stream_id: input.streamId, title: input.title, mock_date: input.date }).select("id").single();
+export async function transferToMock(assignmentId: string): Promise<number> {
+  const { data, error } = await createClient().rpc("transfer_test_to_mock", { p_assignment: assignmentId });
   fail(error);
-  const mockId = (data as { id: string }).id;
-  const rows = input.rows
-    .filter((r) => r.verbalPct !== null && r.mathPct !== null)
-    .map((r) => ({ mock_id: mockId, student_id: r.studentId, verbal: scaled(r.verbalPct as number), math: scaled(r.mathPct as number) }));
-  if (rows.length) {
-    const { error: rErr } = await supabase.from("mock_results").upsert(rows, { onConflict: "mock_id,student_id" });
-    fail(rErr);
-  }
-  return rows.length;
+  return (data as number) ?? 0;
+}
+
+export interface ApprovalRow {
+  assignment_id: string;
+  section: "verbal" | "math";
+  approved_by: string;
+  approved_at: string;
+}
+
+export async function loadApprovals(assignmentIds: string[]): Promise<ApprovalRow[]> {
+  if (!assignmentIds.length) return [];
+  const { data, error } = await createClient().from("test_approvals").select("assignment_id, section, approved_by, approved_at").in("assignment_id", assignmentIds);
+  if (error) return [];
+  return (data as ApprovalRow[]) ?? [];
+}
+
+export async function canApproveSection(assignmentId: string, section: "verbal" | "math"): Promise<boolean> {
+  const { data, error } = await createClient().rpc("can_approve_section", { p_assignment: assignmentId, p_section: section });
+  if (error) return false;
+  return Boolean(data);
+}
+
+export async function approveSection(assignmentId: string, section: "verbal" | "math", on: boolean) {
+  const { error } = await createClient().rpc("approve_test_section", { p_assignment: assignmentId, p_section: section, p_on: on });
+  fail(error);
 }

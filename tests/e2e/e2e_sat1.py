@@ -256,7 +256,7 @@ with sync_playwright() as p:
     ok(sql("select count(*) from enrollments where course_id='sat' and end_reason='transfer'") == "1", "перевод закрыл старое зачисление")
     ok(sql("select target_score from enrollments where course_id='sat' and ends_on is null and student_id=(select id from students where first_name='Тимур')") == "1500", "цель перенеслась при переводе")
     # замена учителя SAT-3A на Марата с будущей даты
-    panel = page.get_by_text("Учитель и куратор").locator("..")
+    panel = page.get_by_text("Учителя и куратор").locator("..")
     panel.get_by_label("Сотрудник").select_option(label="Марат Сейтов")
     panel.get_by_label("С даты", exact=True).fill("2026-12-01")
     panel.get_by_role("button", name="Назначить").click()

@@ -9,10 +9,12 @@ import { canManageSat, canOpenGroups } from "@/lib/staff";
 import { todayLocal } from "@/lib/api-client";
 import { loadGroupsData, type GroupsData } from "@/lib/groups";
 import { loadResults, type TopicRow } from "@/lib/results";
-import { deleteTest, loadAttempts, loadTest, type AnswerRow, type AttemptRow, type TestFull } from "@/lib/tests";
+import { deleteTest, loadAttempts, loadTest, TEST_KIND_COLORS, TEST_KIND_LABELS, updateTest, type AnswerRow, type AttemptRow, type TestFull, type TestKind } from "@/lib/tests";
+import { Select, Textarea } from "@/components/ui/Field";
 import { QuestionsEditor, questionIssues } from "@/components/tests/QuestionsEditor";
 import { PublishPanel } from "@/components/tests/PublishPanel";
 import { TestReport } from "@/components/tests/TestReport";
+import { useLive } from "@/lib/live";
 
 type Tab = "questions" | "publish" | "report";
 
@@ -44,6 +46,9 @@ export default function TestEditorPage({ params }: { params: Promise<{ id: strin
   useEffect(() => {
     void Promise.resolve().then(load);
   }, [load]);
+
+  // результаты учеников приходят сами; во вкладке «Вопросы» не перезагружаем, чтобы не сбить правку
+  useLive(["test_attempts", "test_assignments", "test_approvals"], () => void load(), { enabled: tab !== "questions", debounceMs: 2000 });
 
   const run = useCallback(
     async (fn: () => Promise<unknown>, done?: string): Promise<boolean> => {
@@ -87,6 +92,26 @@ export default function TestEditorPage({ params }: { params: Promise<{ id: strin
               <div>
                 <p className="text-xs font-medium uppercase tracking-[0.16em] text-gold">Тест</p>
                 <h2 className="mt-1 text-3xl font-light tracking-tight text-navy">{full.test.title}</h2>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  {canEdit ? (
+                    <Select
+                      aria-label="Тип теста"
+                      value={full.test.kind}
+                      onChange={(e) => void run(() => updateTest(full.test.id, { kind: e.target.value as TestKind }), "Тип теста сохранён")}
+                      className="!w-44 !py-1.5 text-sm"
+                    >
+                      {(Object.keys(TEST_KIND_LABELS) as TestKind[]).map((k) => (
+                        <option key={k} value={k}>
+                          {TEST_KIND_LABELS[k]}
+                        </option>
+                      ))}
+                    </Select>
+                  ) : (
+                    <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold text-white" style={{ background: TEST_KIND_COLORS[full.test.kind] }}>
+                      {TEST_KIND_LABELS[full.test.kind]}
+                    </span>
+                  )}
+                </div>
                 <p className="mt-1 text-sm text-muted">
                   Вопросов: {full.questions.length} · баллов: {full.questions.reduce((s, q) => s + q.points, 0)} · модулей: {full.sections.length}
                   {issues ? <span className="text-burgundy"> · требуют внимания: {issues}</span> : null}
@@ -105,6 +130,8 @@ export default function TestEditorPage({ params }: { params: Promise<{ id: strin
                 </button>
               ) : null}
             </div>
+
+            <TeacherNote key={full.test.teacher_note} value={full.test.teacher_note} canEdit={canEdit} onSave={(v) => run(() => updateTest(full.test.id, { teacher_note: v }), "Заметка сохранена")} />
 
             <div role="tablist" className="flex w-fit flex-wrap rounded-full border border-white/10 p-1">
               {(
@@ -140,5 +167,30 @@ export default function TestEditorPage({ params }: { params: Promise<{ id: strin
         ) : null}
       </div>
     </RequireAuth>
+  );
+}
+
+/** Заметка только для учителей: откуда взят тест и т.п. Ученики её не видят. */
+function TeacherNote({ value, canEdit, onSave }: { value: string; canEdit: boolean; onSave: (v: string) => Promise<boolean> }) {
+  const [text, setText] = useState(value);
+  if (!canEdit && !value) return null;
+  return (
+    <div className="max-w-3xl rounded-2xl border border-dashed border-white/20 px-4 py-3">
+      <p className="text-xs uppercase tracking-[0.12em] text-muted">Заметка для учителей · ученики не видят</p>
+      {canEdit ? (
+        <Textarea
+          aria-label="Заметка для учителей"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={() => {
+            if (text.trim() !== value) void onSave(text.trim());
+          }}
+          placeholder="Откуда взят тест, что изменили, что учесть…"
+          className="mt-1 min-h-16 text-sm"
+        />
+      ) : (
+        <p className="mt-1 whitespace-pre-wrap text-sm text-navy">{value}</p>
+      )}
+    </div>
   );
 }

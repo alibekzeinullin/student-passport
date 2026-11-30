@@ -42,7 +42,10 @@ import {
   WEEKDAYS_FULL,
   type RosterStat,
   type SlotRow,
+  LESSON_KIND_LABELS,
+  type LessonKind,
 } from "@/lib/lessons";
+import { SAT_COLORS } from "@/lib/sat-colors";
 
 const NO_STREAM = "__none";
 
@@ -411,7 +414,7 @@ function GroupCard({
           </span>
           {slots.length ? (
             <span className="mt-1 block text-sm text-navy/80">
-              {slots.map((x) => `${WEEKDAYS[x.weekday - 1]} ${hhmm(x.starts_at)}${x.kind === "office_hours" ? " office hours" : ""}${x.title ? ` ${x.title}` : ""}`).join(" · ")}
+              {slots.map((x) => `${WEEKDAYS[x.weekday - 1]} ${hhmm(x.starts_at)}${x.kind && x.kind !== "lesson" ? ` ${LESSON_KIND_LABELS[x.kind].toLowerCase()}` : ""}${x.title ? ` ${x.title}` : ""}`).join(" · ")}
             </span>
           ) : null}
           <span className="mt-1 block text-sm text-muted">
@@ -463,7 +466,13 @@ function StaffPanel({
   run: Run;
   today: string;
 }) {
-  const [role, setRole] = useState<GroupStaffRole>("teacher");
+  // роль в группе: учитель Math / Verbal / оба предмета или куратор
+  // по умолчанию — «оба предмета», если сейчас у группы такой учитель (заменяем его), иначе Math
+  const [slot, setSlot] = useState<"math" | "verbal" | "both" | "curator">(() =>
+    data.staffLinks.some((l) => l.group_id === group.id && l.role === "teacher" && !l.subject && (!l.ends_on || l.ends_on >= today)) ? "both" : "math",
+  );
+  const role: GroupStaffRole = slot === "curator" ? "curator" : "teacher";
+  const subject = slot === "math" || slot === "verbal" ? slot : null;
   const [userId, setUserId] = useState("");
   const [date, setDate] = useState(today);
   const [mode, setMode] = useState<"replace" | "add">("replace");
@@ -473,10 +482,26 @@ function StaffPanel({
 
   return (
     <div className="rounded-2xl border border-white/10 px-4 py-4">
-      <p className="text-xs uppercase tracking-[0.12em] text-muted">Учитель и куратор</p>
+      <p className="text-xs uppercase tracking-[0.12em] text-muted">Учителя и куратор</p>
+      <p className="mt-1 text-sm text-navy">
+        {(() => {
+          const now = history.filter((l) => l.starts_on <= today && (!l.ends_on || l.ends_on >= today));
+          const who = (f: (l: (typeof now)[number]) => boolean) => now.filter(f).map((l) => staffName(l.user_id)).join(", ") || "—";
+          return (
+            <>
+              <span style={{ color: "#2a9d8f" }}>Math:</span> {who((l) => l.role === "teacher" && l.subject === "math")} ·{" "}
+              <span style={{ color: "#4f6bd8" }}>Verbal:</span> {who((l) => l.role === "teacher" && l.subject === "verbal")}
+              {now.some((l) => l.role === "teacher" && !l.subject) ? <> · оба предмета: {who((l) => l.role === "teacher" && !l.subject)}</> : null} · куратор:{" "}
+              {who((l) => l.role === "curator")}
+            </>
+          );
+        })()}
+      </p>
       <div className="mt-3 grid gap-3 sm:grid-cols-5">
-        <Select value={role} onChange={(e) => setRole(e.target.value as GroupStaffRole)} aria-label="Роль в группе">
-          <option value="teacher">Учитель</option>
+        <Select value={slot} onChange={(e) => setSlot(e.target.value as typeof slot)} aria-label="Роль в группе">
+          <option value="math">Учитель Math</option>
+          <option value="verbal">Учитель Verbal</option>
+          <option value="both">Учитель (оба предмета)</option>
           <option value="curator">Куратор</option>
         </Select>
         <Select value={userId} onChange={(e) => setUserId(e.target.value)} aria-label="Сотрудник" className="sm:col-span-2">
@@ -495,8 +520,8 @@ function StaffPanel({
             setBusy(true);
             const who = userId ? staffName(userId) : "никто";
             await run(
-              () => (mode === "replace" ? replaceGroupStaff(group.id, role, userId || null, date) : addGroupStaff(group.id, role, userId, date)),
-              `${GROUP_STAFF_LABELS[role][0].toUpperCase()}${GROUP_STAFF_LABELS[role].slice(1)} группы «${group.name}» с ${fmtDate(date)}: ${who}`,
+              () => (mode === "replace" ? replaceGroupStaff(group.id, role, userId || null, date, subject) : addGroupStaff(group.id, role, userId, date, subject)),
+              `${slot === "math" ? "Учитель Math" : slot === "verbal" ? "Учитель Verbal" : slot === "both" ? "Учитель" : "Куратор"} группы «${group.name}» с ${fmtDate(date)}: ${who}`,
             );
             setBusy(false);
           }}
@@ -522,7 +547,8 @@ function StaffPanel({
               .sort((a, b) => b.starts_on.localeCompare(a.starts_on))
               .map((l) => (
                 <li key={l.id}>
-                  <span className="text-navy">{staffName(l.user_id)}</span> · {GROUP_STAFF_LABELS[l.role]} · {fmtDate(l.starts_on)} — {l.ends_on ? fmtDate(l.ends_on) : "сейчас"}
+                  <span className="text-navy">{staffName(l.user_id)}</span> · {GROUP_STAFF_LABELS[l.role]}
+                  {l.subject ? ` ${l.subject === "math" ? "Math" : "Verbal"}` : ""} · {fmtDate(l.starts_on)} — {l.ends_on ? fmtDate(l.ends_on) : "сейчас"}
                 </li>
               ))}
           </ul>
@@ -1055,7 +1081,7 @@ function SchedulePanel({
   const [time, setTime] = useState("17:00");
   const [duration, setDuration] = useState("90");
   const [title, setTitle] = useState("");
-  const [kind, setKind] = useState<"lesson" | "office_hours">("lesson");
+  const [kind, setKind] = useState<LessonKind>("lesson");
   const [busy, setBusy] = useState(false);
 
   return (
@@ -1069,8 +1095,10 @@ function SchedulePanel({
               <span className="text-navy">
                 {hhmm(x.starts_at)} · {x.duration_min} мин
               </span>
-              {x.kind === "office_hours" ? (
-                <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-xs font-semibold text-violet-700">Office hours</span>
+              {x.kind && x.kind !== "lesson" ? (
+                <span className="rounded-full px-2 py-0.5 text-xs font-semibold text-white" style={{ background: SAT_COLORS[x.kind] }}>
+                  {LESSON_KIND_LABELS[x.kind]}
+                </span>
               ) : null}
               <span className="text-muted">{x.title || (x.kind === "office_hours" ? "" : "занятие")}</span>
               {canEdit ? (
@@ -1095,9 +1123,11 @@ function SchedulePanel({
       {canEdit ? (
         <>
           <div className="mt-3 grid gap-3 sm:grid-cols-6">
-            <Select value={kind} onChange={(e) => setKind(e.target.value as "lesson" | "office_hours")} aria-label="Вид">
+            <Select value={kind} onChange={(e) => setKind(e.target.value as LessonKind)} aria-label="Вид">
               <option value="lesson">Занятие</option>
               <option value="office_hours">Office hours</option>
+              <option value="info_session">Инфосессия</option>
+              <option value="mock">Мок (экзамен)</option>
             </Select>
             <Select value={weekday} onChange={(e) => setWeekday(e.target.value)} aria-label="День недели">
               {WEEKDAYS_FULL.map((d, i) => (
@@ -1116,7 +1146,7 @@ function SchedulePanel({
                 setBusy(true);
                 const ok = await run(
                   () => addSlot(group.id, { weekday: Number(weekday), starts_at: time, duration_min: Number(duration), title: title.trim(), kind }),
-                  `В расписание «${group.name}» добавлено: ${kind === "office_hours" ? "office hours, " : ""}${WEEKDAYS_FULL[Number(weekday) - 1]} ${time}`,
+                  `В расписание «${group.name}» добавлено: ${kind !== "lesson" ? `${LESSON_KIND_LABELS[kind].toLowerCase()}, ` : ""}${WEEKDAYS_FULL[Number(weekday) - 1]} ${time}`,
                 );
                 if (ok) setTitle("");
                 setBusy(false);

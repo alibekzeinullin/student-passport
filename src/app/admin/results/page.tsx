@@ -10,19 +10,14 @@ import { fmtDay, isoDate, loadRosterStats, loadStudentOhNotes, type RosterStat, 
 import {
   addComment,
   createMock,
-  createPractice,
   deleteComment,
   deleteMock,
-  deletePractice,
   loadComments,
   loadResults,
-  MAX_ATTEMPTS,
   parsePaste,
   pathToTarget,
   pctOf,
-  pctTone,
   saveMockResults,
-  savePracticeResults,
   setTopicPracticeUrl,
   SECTION_LABELS,
   STATUS_LABELS,
@@ -38,15 +33,14 @@ import { canManageSat, canOpenGroups } from "@/lib/staff";
 import { OfficialSatResults } from "@/components/OfficialSatResults";
 import { StudentDigestPanel } from "@/components/StudentDigestPanel";
 import { familyDraft, lastFamilyFeedback, loadStudentDigest, type Digest } from "@/lib/student-digest";
+import { useLive } from "@/lib/live";
+import { StudentSatStats } from "@/components/sat/StudentSatStats";
+import { ScoreChip } from "@/components/sat/ScoreChip";
+import { SAT_COLORS } from "@/lib/sat-colors";
+import { ageOf, loadStudentBasic, saveStudentBasic, saveStudentEntrance, type StudentBasic } from "@/lib/student-basic";
 
 type Run = (fn: () => Promise<void>, done?: string) => Promise<boolean>;
-type Tab = "overview" | "mocks" | "practices";
-
-const TONE_CLASS = {
-  low: "bg-burgundy/80",
-  mid: "bg-gold",
-  high: "bg-emerald-400/80",
-} as const;
+type Tab = "overview" | "mocks";
 
 const STATUS_CLASS: Record<Status, string> = {
   growing: "bg-emerald-400/15 text-emerald-300",
@@ -94,6 +88,9 @@ export default function ResultsPage() {
     };
   }, [load]);
 
+  // новые результаты тестов, практисов и моков приходят сами
+  useLive(["practices", "practice_results", "mocks", "mock_results", "lesson_marks"], () => void load(), { debounceMs: 2000 });
+
   const run: Run = useCallback(
     async (fn, done) => {
       setError("");
@@ -137,7 +134,6 @@ export default function ResultsPage() {
             [
               ["overview", "Таблица группы"],
               ["mocks", "Пробные экзамены"],
-              ["practices", "Практисы"],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -177,14 +173,12 @@ export default function ResultsPage() {
             ) : null}
 
             {tab === "overview" ? (
-              <Overview groupId={groupId} groupsData={groupsData} results={results} stats={stats} run={run} />
-            ) : tab === "mocks" ? (
-              <Mocks groupsData={groupsData} results={results} manager={manager} canEditGroup={canEditGroup} run={run} today={today} />
-            ) : (
               <>
-                <Practices groupId={groupId} groupsData={groupsData} results={results} canEdit={canEditGroup(groupId)} run={run} today={today} />
+                <Overview groupId={groupId} groupsData={groupsData} results={results} stats={stats} run={run} canEdit={canEditGroup(groupId)} today={today} />
                 {manager ? <TopicLinks results={results} run={run} /> : null}
               </>
+            ) : (
+              <Mocks groupsData={groupsData} results={results} manager={manager} canEditGroup={canEditGroup} run={run} today={today} />
             )}
           </>
         )}
@@ -248,39 +242,101 @@ function Overview({
   results,
   stats,
   run,
+  canEdit,
+  today,
 }: {
   groupId: string;
   groupsData: GroupsData;
   results: ResultsData;
   stats: Map<string, RosterStat>;
   run: Run;
+  canEdit: boolean;
+  today: string;
 }) {
-  const [openStudent, setOpenStudent] = useState<string | null>(null);
+  const [openStudent, setOpenStudent] = useState<{ id: string; full: boolean } | null>(null);
   const group = groupsData.groups.find((g) => g.id === groupId);
   const roster = groupsData.roster.filter((r) => r.group_id === groupId);
-  const streamMocks = results.mocks.filter((m) => m.stream_id === group?.stream_id).slice(-4);
-  const open = roster.find((r) => r.student_id === openStudent) ?? null;
+  const streamMocks = results.mocks.filter((m) => m.stream_id === group?.stream_id).slice(-6);
+  // Практисы группы — сами приходят из тестов на сайте; по теме, от старых к новым
+  const groupPractices = results.practices.filter((p) => p.group_id === groupId).sort((a, b) => a.practice_date.localeCompare(b.practice_date));
+  const topicName = (id: string | null, title: string) => (id ? (results.topics.find((t) => t.id === id)?.name ?? title) : title || "Практис");
+  const topicSection = (id: string | null) => (id ? (results.topics.find((t) => t.id === id)?.section ?? null) : null);
+  const open = roster.find((r) => r.student_id === openStudent?.id) ?? null;
 
   if (roster.length === 0) return <p className="text-sm text-muted">В группе пока нет учеников.</p>;
+
+  const practiceCell = (practiceId: string, max: number, sid: string) => {
+    const rs = results.practiceResults.filter((r) => r.practice_id === practiceId && r.student_id === sid).sort((a, b) => a.attempt - b.attempt);
+    if (!rs.length) return <span className="text-muted">—</span>;
+    const firstPct = pctOf(rs[0].correct, max);
+    const last = rs.at(-1)!;
+    return (
+      <span className="inline-flex items-center gap-1 whitespace-nowrap">
+        <ScoreChip p={firstPct} title={`${rs[0].correct} из ${max}`}>
+          {firstPct}%
+        </ScoreChip>
+        {rs.length > 1 ? (
+          <span className="text-[11px] text-muted" title={`Перерешал: ${last.correct} из ${max}`}>
+            → {pctOf(last.correct, max)}%
+          </span>
+        ) : null}
+      </span>
+    );
+  };
 
   return (
     <>
       <div className="sp-glass overflow-x-auto rounded-3xl border">
         <table className="w-full min-w-[920px] text-sm">
           <thead>
-            <tr className="border-b border-white/[0.07] text-left text-xs uppercase tracking-[0.12em] text-muted">
-              <th className="px-4 py-3 font-normal">Ученик</th>
+            <tr className="text-left text-xs uppercase tracking-[0.1em] text-muted">
+              <th rowSpan={2} className="sticky left-0 z-10 bg-[var(--background)] px-4 py-2 align-bottom font-normal">
+                Ученик
+              </th>
+              {streamMocks.length ? (
+                <th colSpan={streamMocks.length} className="border-b border-white/[0.07] px-3 pt-2 pb-1 text-center font-semibold" style={{ color: SAT_COLORS.mock }}>
+                  Моки
+                </th>
+              ) : null}
+              {groupPractices.length ? (
+                <th colSpan={groupPractices.length} className="border-b border-white/[0.07] px-3 pt-2 pb-1 text-center font-semibold" style={{ color: SAT_COLORS.practice }}>
+                  Практисы по темам
+                </th>
+              ) : null}
+              <th rowSpan={2} className="px-3 py-2 align-bottom font-normal">
+                Цель
+              </th>
+              <th rowSpan={2} className="px-3 py-2 align-bottom font-normal">
+                Путь к цели
+              </th>
+              <th rowSpan={2} className="px-3 py-2 align-bottom font-normal">
+                ДЗ
+              </th>
+              <th rowSpan={2} className="px-3 py-2 align-bottom font-normal">
+                Посещ.
+              </th>
+              <th rowSpan={2} className="px-3 py-2 align-bottom font-normal">
+                Статус
+              </th>
+              <th rowSpan={2} className="px-3 py-2 align-bottom font-normal" />
+            </tr>
+            <tr className="border-b border-white/[0.07] text-left text-[11px] text-muted">
               {streamMocks.map((m) => (
-                <th key={m.id} className="px-3 py-3 font-normal">
-                  {m.title}
+                <th key={m.id} className="max-w-[7rem] px-3 pb-2 font-normal" title={`${m.title} · ${fmtDay(m.mock_date)}`}>
+                  <span className="line-clamp-2">{m.title}</span>
                 </th>
               ))}
-              <th className="px-3 py-3 font-normal">Цель</th>
-              <th className="px-3 py-3 font-normal">Путь к цели</th>
-              <th className="px-3 py-3 font-normal">ДЗ</th>
-              <th className="px-3 py-3 font-normal">Посещ.</th>
-              <th className="px-3 py-3 font-normal">Статус</th>
-              <th className="px-3 py-3 font-normal">Слабое место</th>
+              {groupPractices.map((p) => {
+                const sec = topicSection(p.topic_id);
+                return (
+                  <th key={p.id} className="max-w-[7rem] px-2 pb-2 font-normal" title={`${topicName(p.topic_id, p.title)} · ${fmtDay(p.practice_date)} · задач: ${p.max_score}`}>
+                    <span className="line-clamp-2" style={{ color: sec ? SAT_COLORS[sec] : undefined }}>
+                      {topicName(p.topic_id, p.title)}
+                    </span>
+                    <span className="block text-[10px]">{fmtDay(p.practice_date)}</span>
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody>
@@ -290,38 +346,77 @@ function Overview({
               const st = stats.get(r.student_id);
               const path = pathToTarget(totals[0] ?? null, totals.at(-1) ?? null, r.target_score);
               const status = studentStatus(totals, st?.attendance_pct ?? null, st?.homework_pct ?? null);
-              const weak = weakTopics(studentPractices(r.student_id, results)).find((t) => t.pct < 80);
+              const isOpen = openStudent?.id === r.student_id;
               return (
                 <tr
                   key={r.student_id}
-                  onClick={() => setOpenStudent((id) => (id === r.student_id ? null : r.student_id))}
-                  className={`cursor-pointer border-b border-white/[0.04] transition hover:bg-white/[0.03] ${openStudent === r.student_id ? "bg-gold/[0.06]" : ""}`}
+                  onClick={() => setOpenStudent(isOpen ? null : { id: r.student_id, full: false })}
+                  className={`cursor-pointer border-b border-white/[0.04] transition hover:bg-white/[0.03] ${isOpen ? "bg-gold/[0.06]" : ""}`}
                 >
-                  <td className="px-4 py-3 text-navy">{r.full_name}</td>
+                  <td className="sticky left-0 z-10 bg-[var(--background)] px-4 py-2.5">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setOpenStudent(isOpen ? null : { id: r.student_id, full: false });
+                      }}
+                      className="text-left text-navy hover:underline"
+                    >
+                      {r.full_name}
+                    </button>
+                  </td>
                   {streamMocks.map((m) => (
-                    <td key={m.id} className="px-3 py-3 text-navy">
+                    <td key={m.id} className="px-3 py-2.5 text-navy">
                       {results.mockResults.find((x) => x.mock_id === m.id && x.student_id === r.student_id)?.total ?? "—"}
                     </td>
                   ))}
-                  <td className="px-3 py-3 text-navy">{r.target_score ?? "—"}</td>
-                  <td className="px-3 py-3">
+                  {groupPractices.map((p) => (
+                    <td key={p.id} className="px-2 py-2.5">
+                      {practiceCell(p.id, p.max_score, r.student_id)}
+                    </td>
+                  ))}
+                  <td className="px-3 py-2.5">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setOpenStudent({ id: r.student_id, full: true });
+                      }}
+                      title="Вся статистика ученика"
+                      className="rounded-lg border border-gold/60 bg-gold/15 px-2 py-0.5 font-semibold text-gold hover:bg-gold/25"
+                    >
+                      {r.target_score ?? "—"}
+                    </button>
+                  </td>
+                  <td className="px-3 py-2.5">
                     {path === null ? (
                       <span className="text-muted">—</span>
                     ) : (
                       <div className="flex items-center gap-2">
-                        <div className="h-1.5 w-20 rounded-full bg-white/10">
+                        <div className="h-1.5 w-16 rounded-full bg-white/10">
                           <div className="h-1.5 rounded-full bg-gold" style={{ width: `${path}%` }} />
                         </div>
                         <span className="text-xs text-muted">{path}%</span>
                       </div>
                     )}
                   </td>
-                  <td className="px-3 py-3 text-navy">{st?.homework_pct != null ? `${st.homework_pct}%` : "—"}</td>
-                  <td className="px-3 py-3 text-navy">{st?.attendance_pct != null ? `${st.attendance_pct}%` : "—"}</td>
-                  <td className="px-3 py-3">
+                  <td className="px-3 py-2.5 text-navy">{st?.homework_pct != null ? `${st.homework_pct}%` : "—"}</td>
+                  <td className="px-3 py-2.5 text-navy">{st?.attendance_pct != null ? `${st.attendance_pct}%` : "—"}</td>
+                  <td className="px-3 py-2.5">
                     <span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_CLASS[status]}`}>{STATUS_LABELS[status]}</span>
                   </td>
-                  <td className="px-3 py-3 text-muted">{weak ? `${weak.name} · ${weak.pct}%` : "—"}</td>
+                  <td className="px-3 py-2.5">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setOpenStudent({ id: r.student_id, full: true });
+                      }}
+                      className="whitespace-nowrap text-xs text-gold hover:underline"
+                    >
+                      подробнее
+                    </button>
+                  </td>
                 </tr>
               );
             })}
@@ -329,14 +424,59 @@ function Overview({
         </table>
       </div>
       <p className="text-xs text-muted">
-        Статус: «риск» — посещаемость ниже 75%, ДЗ ниже 60% или балл упал между моками; «растёт» — +30 и больше между последними моками. Нажмите на ученика — комментарии.
+        Практисы попадают в таблицу сами, когда ученики решают практис на сайте (первая попытка → перерешивание). Статус: «риск» — посещаемость ниже 75%, ДЗ ниже 60% или балл упал между моками;
+        «растёт» — +30 и больше. Нажмите на ученика — краткая сводка, на цель или «подробнее» — вся информация.
       </p>
-      {open ? <StudentPanel key={open.student_id} student={open} results={results} run={run} onClose={() => setOpenStudent(null)} /> : null}
+      {open ? (
+        <StudentPanel
+          key={open.student_id}
+          student={open}
+          results={results}
+          run={run}
+          canEdit={canEdit}
+          today={today}
+          full={openStudent?.full ?? false}
+          onFull={(v) => setOpenStudent({ id: open.student_id, full: v })}
+          onClose={() => setOpenStudent(null)}
+        />
+      ) : null}
     </>
   );
 }
 
-function StudentPanel({ student, results, run, onClose }: { student: RosterRow; results: ResultsData; run: Run; onClose: () => void }) {
+function StudentPanel({
+  student,
+  results,
+  run,
+  canEdit,
+  today,
+  full,
+  onFull,
+  onClose,
+}: {
+  student: RosterRow;
+  results: ResultsData;
+  run: Run;
+  canEdit: boolean;
+  today: string;
+  full: boolean;
+  onFull: (v: boolean) => void;
+  onClose: () => void;
+}) {
+  const [basic, setBasic] = useState<StudentBasic | null>(null);
+  const [basicRev, setBasicRev] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    void loadStudentBasic(student.student_id).then((b) => {
+      if (!cancelled) setBasic(b);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [student.student_id, basicRev]);
+  useEffect(() => {
+    if (full) document.getElementById("student-full")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [full]);
   const { user } = useAuth();
   const [comments, setComments] = useState<CommentRow[] | null>(null);
   const [body, setBody] = useState("");
@@ -396,10 +536,43 @@ function StudentPanel({ student, results, run, onClose }: { student: RosterRow; 
           </p>
           {weak.length ? <p className="mt-1 text-sm text-muted">Слабые темы: {weak.map((w) => `${w.name} ${w.pct}%`).join(", ")}</p> : null}
         </div>
-        <button type="button" onClick={onClose} className="text-sm text-muted hover:text-navy">
-          Закрыть
-        </button>
+        <div className="flex items-center gap-3">
+          <Button type="button" variant={full ? "secondary" : "primary"} onClick={() => onFull(!full)}>
+            {full ? "Краткая версия" : "Полная информация"}
+          </Button>
+          <button type="button" onClick={onClose} className="text-sm text-muted hover:text-navy">
+            Закрыть
+          </button>
+        </div>
       </div>
+
+      {basic ? (
+        <BasicInfo
+          key={`${basic.id}-${basicRev}`}
+          basic={basic}
+          canEdit={canEdit}
+          today={today}
+          onSave={(b) => run(() => saveStudentBasic(b), "Данные ученика сохранены").then((ok) => (ok ? setBasicRev((v) => v + 1) : undefined))}
+        />
+      ) : null}
+
+      {full ? (
+        <div id="student-full" className="mt-4 space-y-4 border-t border-white/10 pt-4">
+          <StudentSatStats
+            studentId={student.student_id}
+            results={results}
+            target={student.target_score}
+            entrance={basic ? { date: basic.entrance_date, verbal: basic.entrance_verbal, math: basic.entrance_math, note: basic.entrance_note } : null}
+          />
+          {basic && canEdit ? (
+            <EntranceForm
+              key={`e-${basic.id}-${basicRev}`}
+              basic={basic}
+              onSave={(b) => run(() => saveStudentEntrance(b), "Вступительный экзамен сохранён").then((ok) => (ok ? setBasicRev((v) => v + 1) : undefined))}
+            />
+          ) : null}
+        </div>
+      ) : null}
 
       <OfficialSatResults studentId={student.student_id} />
 
@@ -652,204 +825,6 @@ function NewMockForm({ defaultTitle, today, onSubmit }: { defaultTitle: string; 
   );
 }
 
-// ---------------- Практисы ----------------
-
-function Practices({
-  groupId,
-  groupsData,
-  results,
-  canEdit,
-  run,
-  today,
-}: {
-  groupId: string;
-  groupsData: GroupsData;
-  results: ResultsData;
-  canEdit: boolean;
-  run: Run;
-  today: string;
-}) {
-  const [openPractice, setOpenPractice] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [attempt, setAttempt] = useState(1);
-  const roster = groupsData.roster.filter((r) => r.group_id === groupId);
-  const practices = results.practices.filter((p) => p.group_id === groupId).slice().reverse();
-  const topicName = (id: string | null) => results.topics.find((t) => t.id === id);
-  const open = practices.find((p) => p.id === openPractice) ?? null;
-
-  return (
-    <div className="space-y-4">
-      {canEdit ? (
-        <div className="flex justify-end">
-          <Button type="button" variant={creating ? "secondary" : "primary"} onClick={() => setCreating((v) => !v)}>
-            {creating ? "Отмена" : "+ Практис"}
-          </Button>
-        </div>
-      ) : null}
-
-      {creating ? (
-        <NewPracticeForm
-          topics={results.topics}
-          today={today}
-          onSubmit={async (input) => {
-            if (await run(() => createPractice({ groupId, ...input }), "Практис добавлен")) setCreating(false);
-          }}
-        />
-      ) : null}
-
-      {practices.length === 0 ? <p className="text-sm text-muted">Практисов в этой группе пока нет.</p> : null}
-      <div className="space-y-2">
-        {practices.map((p) => {
-          const t = topicName(p.topic_id);
-          const best = roster
-            .map((r) => {
-              const rs = results.practiceResults.filter((x) => x.practice_id === p.id && x.student_id === r.student_id);
-              return rs.length ? Math.max(...rs.map((x) => x.correct)) : null;
-            })
-            .filter((x): x is number => x !== null);
-          const avg = best.length ? Math.round(best.reduce((a, b) => a + pctOf(b, p.max_score), 0) / best.length) : null;
-          return (
-            <button
-              key={p.id}
-              type="button"
-              aria-pressed={openPractice === p.id}
-              onClick={() => {
-                setOpenPractice((id) => (id === p.id ? null : p.id));
-                setAttempt(1);
-              }}
-              className={`flex w-full flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl border px-4 py-3 text-left text-sm transition ${
-                openPractice === p.id ? "border-gold bg-gold/10" : "border-white/10 hover:border-white/30"
-              }`}
-            >
-              <span className="w-28 text-muted">{fmtDay(p.practice_date)}</span>
-              <span className="min-w-0 flex-1 text-navy">
-                {t ? `${SECTION_LABELS[t.section]} · ${t.name}` : p.title || "Практис"} <span className="text-muted">· {p.max_score} задач</span>
-              </span>
-              <span className="text-muted">
-                сдали {best.length} из {roster.length}
-              </span>
-              {avg !== null ? (
-                <span className="flex w-28 items-center gap-2">
-                  <span className="h-1.5 flex-1 rounded-full bg-white/10">
-                    <span className={`block h-1.5 rounded-full ${TONE_CLASS[pctTone(avg)]}`} style={{ width: `${avg}%` }} />
-                  </span>
-                  <span className="text-navy">{avg}%</span>
-                </span>
-              ) : null}
-            </button>
-          );
-        })}
-      </div>
-
-      {open ? (
-        <>
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="text-muted">Попытка:</span>
-            {Array.from({ length: MAX_ATTEMPTS }, (_, i) => i + 1).map((a) => (
-              <button
-                key={a}
-                type="button"
-                aria-pressed={attempt === a}
-                onClick={() => setAttempt(a)}
-                className={`rounded-full px-3 py-1 text-xs font-semibold ${attempt === a ? "bg-gold text-gold-ink" : "border border-white/15 text-muted hover:text-navy"}`}
-              >
-                {a === 1 ? "1 · основная" : `${a} · перерешивание`}
-              </button>
-            ))}
-          </div>
-          <ScoreEditor
-            key={`${open.id}-${attempt}`}
-            title={`${topicName(open.topic_id)?.name ?? (open.title || "Практис")} · ${fmtDay(open.practice_date)} · попытка ${attempt}`}
-            roster={roster}
-            groupName={() => ""}
-            columns={[`Верно из ${open.max_score}`]}
-            min={0}
-            max={open.max_score}
-            initial={(studentId) => [results.practiceResults.find((x) => x.practice_id === open.id && x.student_id === studentId && x.attempt === attempt)?.correct ?? null]}
-            canEdit={() => canEdit}
-            extra={(values) => (values[0] !== null ? `${pctOf(values[0] ?? 0, open.max_score)}%` : "—")}
-            extraLabel="%"
-            onSave={(rows) =>
-              run(
-                () => savePracticeResults(open.id, rows.map((r) => ({ studentId: r.studentId, attempt, correct: r.values[0] }))),
-                `Практис: результаты сохранены (попытка ${attempt})`,
-              )
-            }
-            onDelete={
-              canEdit
-                ? () => {
-                    if (!window.confirm("Удалить практис вместе с результатами?")) return;
-                    void run(async () => {
-                      await deletePractice(open.id);
-                      setOpenPractice(null);
-                    }, "Практис удалён");
-                  }
-                : undefined
-            }
-            pasteHint="ФИО; верных ответов — по строке на ученика"
-          />
-        </>
-      ) : null}
-    </div>
-  );
-}
-
-function NewPracticeForm({
-  topics,
-  today,
-  onSubmit,
-}: {
-  topics: ResultsData["topics"];
-  today: string;
-  onSubmit: (input: { date: string; topicId: string | null; title: string; maxScore: number }) => Promise<void>;
-}) {
-  const [date, setDate] = useState(today);
-  const [topicId, setTopicId] = useState(topics[0]?.id ?? "");
-  const [max, setMax] = useState("15");
-  const [busy, setBusy] = useState(false);
-  return (
-    <section className="sp-rise flex flex-wrap items-end gap-3 rounded-3xl border border-gold/25 bg-[#162030] px-5 py-5 sm:px-6">
-      <div>
-        <Label htmlFor="np-date">Дата</Label>
-        <Input id="np-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-44" />
-      </div>
-      <div>
-        <Label htmlFor="np-topic">Тема</Label>
-        <Select id="np-topic" value={topicId} onChange={(e) => setTopicId(e.target.value)} className="w-80">
-          {(["math", "verbal"] as const).map((section) => (
-            <optgroup key={section} label={SECTION_LABELS[section]}>
-              {topics
-                .filter((t) => t.section === section)
-                .map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-            </optgroup>
-          ))}
-        </Select>
-      </div>
-      <div>
-        <Label htmlFor="np-max">Задач</Label>
-        <Input id="np-max" value={max} inputMode="numeric" onChange={(e) => setMax(e.target.value.replace(/\D/g, "").slice(0, 3))} className="w-24" />
-      </div>
-      <Button
-        type="button"
-        disabled={busy || !date || !topicId || Number(max) < 1}
-        onClick={async () => {
-          setBusy(true);
-          await onSubmit({ date, topicId: topicId || null, title: "", maxScore: Number(max) });
-          setBusy(false);
-        }}
-      >
-        Создать
-      </Button>
-    </section>
-  );
-}
-
-// ---------------- Ввод баллов (общий для моков и практисов) ----------------
-
 function ScoreEditor({
   title,
   roster,
@@ -1013,5 +988,124 @@ function ScoreEditor({
         <p className="mt-3 text-xs text-muted">Вносить баллы могут учителя этих групп, старший учитель и руководитель.</p>
       )}
     </section>
+  );
+}
+
+/** Базовая информация об ученике — сверху карточки: школа, класс, день рождения, контакты, важное. */
+function BasicInfo({ basic, canEdit, today, onSave }: { basic: StudentBasic; canEdit: boolean; today: string; onSave: (b: StudentBasic) => Promise<unknown> }) {
+  const [edit, setEdit] = useState(false);
+  const [b, setB] = useState(basic);
+  const age = ageOf(basic.birth_date, today);
+  const set = (k: keyof StudentBasic) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setB((x) => ({ ...x, [k]: e.target.value }));
+  if (!edit) {
+    const birthday = basic.birth_date ? new Date(`${basic.birth_date}T00:00:00`).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" }) : null;
+    return (
+      <div className="mt-3 rounded-2xl border border-white/10 bg-white/[0.02] px-4 py-3 text-sm">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <dl className="grid flex-1 gap-x-6 gap-y-1 sm:grid-cols-3">
+            <Info label="Школа" value={[basic.school, basic.class_name].filter(Boolean).join(", ")} />
+            <Info label="День рождения" value={birthday ? `${birthday}${age !== null ? ` (${age} лет)` : ""}` : ""} />
+            <Info label="Телефон" value={basic.phone} />
+            <Info label="Родитель" value={[basic.parent_name, basic.parent_phone].filter(Boolean).join(", ")} />
+          </dl>
+          {canEdit ? (
+            <button type="button" onClick={() => setEdit(true)} className="text-xs text-gold hover:underline">
+              изменить
+            </button>
+          ) : null}
+        </div>
+        {basic.sat_note ? <p className="mt-2 rounded-xl bg-gold/[0.08] px-3 py-2 text-navy">Важно: {basic.sat_note}</p> : null}
+      </div>
+    );
+  }
+  return (
+    <div className="mt-3 grid gap-3 rounded-2xl border border-gold/30 px-4 py-3 sm:grid-cols-3">
+      <div>
+        <Label htmlFor="bi-school">Школа</Label>
+        <Input id="bi-school" value={b.school} onChange={set("school")} />
+      </div>
+      <div>
+        <Label htmlFor="bi-class">Класс</Label>
+        <Input id="bi-class" value={b.class_name} onChange={set("class_name")} />
+      </div>
+      <div>
+        <Label htmlFor="bi-birth">День рождения</Label>
+        <Input id="bi-birth" type="date" value={b.birth_date ?? ""} onChange={set("birth_date")} />
+      </div>
+      <div>
+        <Label htmlFor="bi-phone">Телефон ученика</Label>
+        <Input id="bi-phone" value={b.phone} onChange={set("phone")} />
+      </div>
+      <div>
+        <Label htmlFor="bi-pname">Родитель</Label>
+        <Input id="bi-pname" value={b.parent_name} onChange={set("parent_name")} />
+      </div>
+      <div>
+        <Label htmlFor="bi-pphone">Телефон родителя</Label>
+        <Input id="bi-pphone" value={b.parent_phone} onChange={set("parent_phone")} />
+      </div>
+      <div className="sm:col-span-3">
+        <Label htmlFor="bi-note">Важное (видят только сотрудники)</Label>
+        <Textarea id="bi-note" value={b.sat_note} onChange={set("sat_note")} className="min-h-16" placeholder="Например: готовится к олимпиаде, по средам кружок, нужен ранний SAT" />
+      </div>
+      <div className="flex gap-2 sm:col-span-3">
+        <Button
+          type="button"
+          onClick={async () => {
+            await onSave(b);
+            setEdit(false);
+          }}
+        >
+          Сохранить
+        </Button>
+        <Button type="button" variant="ghost" onClick={() => setEdit(false)}>
+          Отмена
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function Info({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-[11px] uppercase tracking-[0.1em] text-muted">{label}</dt>
+      <dd className="text-navy">{value || "—"}</dd>
+    </div>
+  );
+}
+
+/** Вступительный экзамен: старые результаты вносит учитель (для новеньких — после онлайн-теста). */
+function EntranceForm({ basic, onSave }: { basic: StudentBasic; onSave: (b: StudentBasic) => Promise<unknown> }) {
+  const [b, setB] = useState(basic);
+  const changed =
+    b.entrance_date !== basic.entrance_date || b.entrance_verbal !== basic.entrance_verbal || b.entrance_math !== basic.entrance_math || b.entrance_note !== basic.entrance_note;
+  return (
+    <details className="rounded-2xl border border-white/10 px-4 py-3" open={!basic.entrance_verbal}>
+      <summary className="cursor-pointer text-xs uppercase tracking-[0.12em] text-muted">Вступительный экзамен{basic.entrance_verbal && basic.entrance_math ? ` · ${basic.entrance_verbal + basic.entrance_math}` : " · не внесён"}</summary>
+      <div className="mt-3 grid gap-3 sm:grid-cols-5">
+        <div>
+          <Label htmlFor="en-date">Дата</Label>
+          <Input id="en-date" type="date" value={b.entrance_date ?? ""} onChange={(e) => setB({ ...b, entrance_date: e.target.value || null })} />
+        </div>
+        <div>
+          <Label htmlFor="en-v">Verbal</Label>
+          <Input id="en-v" inputMode="numeric" value={b.entrance_verbal ?? ""} onChange={(e) => setB({ ...b, entrance_verbal: toInt(e.target.value) })} placeholder="200–800" />
+        </div>
+        <div>
+          <Label htmlFor="en-m">Math</Label>
+          <Input id="en-m" inputMode="numeric" value={b.entrance_math ?? ""} onChange={(e) => setB({ ...b, entrance_math: toInt(e.target.value) })} placeholder="200–800" />
+        </div>
+        <div className="sm:col-span-2">
+          <Label htmlFor="en-note">Комментарий к вступительному</Label>
+          <Input id="en-note" value={b.entrance_note} onChange={(e) => setB({ ...b, entrance_note: e.target.value })} placeholder="Где писал, что показал" />
+        </div>
+        <div className="sm:col-span-5">
+          <Button type="button" variant="secondary" disabled={!changed} onClick={() => void onSave(b)}>
+            Сохранить вступительный
+          </Button>
+        </div>
+      </div>
+    </details>
   );
 }

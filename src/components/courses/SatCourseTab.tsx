@@ -30,6 +30,10 @@ import {
   type OfficialResult,
 } from "@/lib/sat-student";
 import { MyTests } from "@/components/tests/MyTests";
+import { StudentSatStats } from "@/components/sat/StudentSatStats";
+import { lessonEventType, SAT_COLORS, SAT_EVENT_LABELS, type SatEventType } from "@/lib/sat-colors";
+import { loadMyTests, type MyTest } from "@/lib/tests";
+import { useLive } from "@/lib/live";
 
 function fmt(iso: string | null): string {
   if (!iso) return "—";
@@ -73,6 +77,14 @@ export function SatCourseTab({ course, studentId }: { course: StudentCourse; stu
   const [rank, setRank] = useState<MockRank | null>(null);
   const [marks, setMarks] = useState<MyMark[]>([]);
   const [acked, setAcked] = useState<Set<string>>(new Set());
+  const [rev, setRev] = useState(0);
+  const [tests, setTests] = useState<MyTest[]>([]);
+  const [statsOpen, setStatsOpen] = useState(false);
+  // динамику и место в группе по умолчанию скрываем — показываются по нажатию (чтобы не сравнивать себя с другими)
+  const [showRank, setShowRank] = useState(false);
+  const [showChart, setShowChart] = useState(false);
+  // учитель добавил урок, домашку или результаты — вкладка обновится сама
+  useLive(["lessons", "lesson_marks", "practices", "practice_results", "mocks", "mock_results", "sat_comments"], () => setRev((r) => r + 1));
 
   useEffect(() => {
     let cancelled = false;
@@ -85,7 +97,8 @@ export function SatCourseTab({ course, studentId }: { course: StudentCourse; stu
       loadMockRank(studentId),
       loadMyMarks(studentId),
       loadHomeworkLessons(today),
-    ]).then(([i, u, r, c, o, rk, mk, hw]) => {
+      loadMyTests(),
+    ]).then(([i, u, r, c, o, rk, mk, hw, ts]) => {
       if (cancelled) return;
       setInfo(i);
       const sat = u.filter((l) => l.groups?.course_id === "sat");
@@ -99,11 +112,12 @@ export function SatCourseTab({ course, studentId }: { course: StudentCourse; stu
       setRank(rk);
       setMarks(mk);
       setHomework(hw);
+      setTests(ts);
     });
     return () => {
       cancelled = true;
     };
-  }, [studentId, today]);
+  }, [studentId, today, rev]);
 
   const left = course.sat_date ? daysBetween(today, course.sat_date) : null;
   const upcomingSat = left !== null && left >= 0;
@@ -125,6 +139,22 @@ export function SatCourseTab({ course, studentId }: { course: StudentCourse; stu
   ].sort((a, b) => a.date.localeCompare(b.date));
   const last = points.at(-1) ?? null;
   const path = pathToTarget(points[0]?.total ?? null, last?.total ?? null, target);
+
+  // Всё в расписании: занятия (Math/Verbal), office hours, инфосессии, моки, практисы и тесты — разным цветом
+  const horizon = addDays(today, 27);
+  const events: ScheduleItem[] = [
+    ...schedule.map((l) => ({ key: l.id, date: l.lesson_date, time: l.starts_at, type: lessonEventType(l), lesson: l })),
+    ...tests
+      .filter((t) => !t.finished_at && t.opens_at.slice(0, 10) <= horizon)
+      .map((t) => ({
+        key: `test-${t.assignment_id}`,
+        date: t.opens_at.slice(0, 10) < today ? today : t.opens_at.slice(0, 10),
+        time: null,
+        type: (t.kind === "practice" ? "practice" : t.kind === "partial_mock" ? "partial" : "mock") as SatEventType,
+        title: t.title,
+        sub: t.opens_at.slice(0, 10) < today ? `тест открыт${t.closes_at ? ` до ${fmtDay(t.closes_at.slice(0, 10))}` : ""}` : "тест на сайте",
+      })),
+  ].sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? "99").localeCompare(b.time ?? "99"));
 
   return (
     <div className="space-y-4">
@@ -164,7 +194,7 @@ export function SatCourseTab({ course, studentId }: { course: StudentCourse; stu
       <div className="grid items-start gap-3 lg:grid-cols-5">
         <Homework lessons={homework} marks={marks} />
         <Schedule
-          lessons={schedule}
+          items={events}
           today={today}
           acked={acked}
           onAck={async (id) => {
@@ -178,9 +208,16 @@ export function SatCourseTab({ course, studentId }: { course: StudentCourse; stu
 
       {/* Цель, место в группе, посещаемость */}
       <div className="grid gap-3 md:grid-cols-3">
-        <section className="sp-glass rounded-3xl border px-6 py-5">
-          <p className="text-xs uppercase tracking-[0.12em] text-muted">Целевой балл</p>
-          <p className="mt-1 text-4xl font-light text-navy">{target ?? "—"}</p>
+        <button
+          type="button"
+          onClick={() => setStatsOpen((v) => !v)}
+          aria-expanded={statsOpen}
+          className="rounded-3xl border-2 border-gold/70 bg-gradient-to-br from-gold/20 to-gold/[0.04] px-6 py-5 text-left transition hover:border-gold"
+        >
+          <p className="flex items-center justify-between text-xs uppercase tracking-[0.12em] text-gold">
+            Целевой балл <span className="normal-case tracking-normal">{statsOpen ? "свернуть ▲" : "вся статистика ▼"}</span>
+          </p>
+          <p className="mt-1 text-5xl font-semibold text-gold">{target ?? "—"}</p>
           {last ? (
             <>
               <p className="mt-1 text-sm text-muted">
@@ -200,10 +237,19 @@ export function SatCourseTab({ course, studentId }: { course: StudentCourse; stu
           ) : (
             <p className="mt-1 text-sm text-muted">{target ? "Результат появится после первого пробного экзамена." : "Цель поставит учитель."}</p>
           )}
-        </section>
+        </button>
         <section className="sp-glass rounded-3xl border px-6 py-5">
-          <p className="text-xs uppercase tracking-[0.12em] text-muted">Место в группе по моку</p>
-          {rank ? (
+          <p className="flex items-center justify-between text-xs uppercase tracking-[0.12em] text-muted">
+            Место в группе по моку
+            {rank ? (
+              <button type="button" onClick={() => setShowRank((v) => !v)} className="normal-case tracking-normal text-gold hover:underline">
+                {showRank ? "скрыть" : "показать"}
+              </button>
+            ) : null}
+          </p>
+          {rank && !showRank ? (
+            <p className="mt-2 text-sm text-muted">Скрыто. Нажмите «показать», если хотите посмотреть.</p>
+          ) : rank ? (
             <>
               <p className="mt-1 text-4xl font-light text-navy">
                 {rank.place}
@@ -230,9 +276,33 @@ export function SatCourseTab({ course, studentId }: { course: StudentCourse; stu
         </section>
       </div>
 
+      {statsOpen && results ? (
+        <section className="sp-rise sp-glass rounded-3xl border border-gold/50 px-5 py-5 sm:px-6" aria-label="Вся статистика">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="text-lg text-navy">Вся статистика</h3>
+            <button type="button" onClick={() => setStatsOpen(false)} className="text-sm text-muted hover:text-navy">
+              Закрыть
+            </button>
+          </div>
+          <StudentSatStats studentId={studentId} results={results} target={target} forStudent />
+        </section>
+      ) : null}
+
       {/* Динамика и что перерешать */}
       <div className="grid items-start gap-3 lg:grid-cols-5">
-        <MockChart points={points} target={target} official={official} />
+        {showChart ? (
+          <MockChart points={points} target={target} official={official} onHide={() => setShowChart(false)} />
+        ) : (
+          <section className="sp-glass flex items-center justify-between gap-3 rounded-3xl border px-6 py-5 lg:col-span-3">
+            <span>
+              <span className="block text-lg text-navy">Динамика: моки и официальный SAT</span>
+              <span className="block text-sm text-muted">Скрыта — откройте, когда захотите посмотреть.</span>
+            </span>
+            <button type="button" onClick={() => setShowChart(true)} className="rounded-full bg-gold px-4 py-2 text-sm font-semibold text-gold-ink hover:opacity-90">
+              Показать
+            </button>
+          </section>
+        )}
         <Redo practices={practices} results={results} />
       </div>
 
@@ -273,10 +343,12 @@ function MockChart({
   points,
   target,
   official,
+  onHide,
 }: {
   points: Point[];
   target: number | null;
   official: OfficialResult[];
+  onHide: () => void;
 }) {
   const max = 1600;
   return (
@@ -296,6 +368,9 @@ function MockChart({
             </span>
           </div>
         </div>
+        <button type="button" onClick={onHide} className="text-sm text-muted hover:text-navy">
+          скрыть
+        </button>
       </div>
 
       {points.length ? (
@@ -351,13 +426,24 @@ function MockChart({
 
 // ---------- Расписание ----------
 
+interface ScheduleItem {
+  key: string;
+  date: string;
+  time: string | null;
+  type: SatEventType;
+  /** занятие из расписания группы (у моков и тестов его нет) */
+  lesson?: LessonRow;
+  title?: string;
+  sub?: string;
+}
+
 function Schedule({
-  lessons,
+  items,
   today,
   acked,
   onAck,
 }: {
-  lessons: LessonRow[];
+  items: ScheduleItem[];
   today: string;
   acked: Set<string>;
   onAck: (lessonId: string) => Promise<void>;
@@ -366,54 +452,64 @@ function Schedule({
   const weekEnd = addDays(today, 6);
   const [all, setAll] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const week = lessons.filter((l) => l.lesson_date <= weekEnd);
-  const shown = all ? lessons : week;
-  const later = lessons.length - week.length;
+  const week = items.filter((l) => l.date <= weekEnd);
+  const shown = all ? items : week;
+  const later = items.length - week.length;
+  const types = Array.from(new Set(items.map((x) => x.type)));
   return (
     <section className="sp-glass rounded-3xl border px-5 py-5 lg:col-span-2">
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="text-lg text-navy">Расписание</h3>
         <span className="text-xs text-muted">{all ? "4 недели" : "эта неделя"}</span>
       </div>
-      <div className="mt-1 flex gap-3 text-xs text-muted">
-        <span className="inline-flex items-center gap-1.5">
-          <i className="inline-block h-2.5 w-2.5 rounded-full bg-gold" /> занятие
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <i className="inline-block h-2.5 w-2.5 rounded-full bg-violet-500" /> office hours
-        </span>
-      </div>
+      {types.length ? (
+        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted" aria-label="Цвета">
+          {types.map((t) => (
+            <span key={t} className="inline-flex items-center gap-1.5">
+              <i className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: SAT_COLORS[t] }} /> {SAT_EVENT_LABELS[t]}
+            </span>
+          ))}
+        </div>
+      ) : null}
       {shown.length ? (
         <ul className="mt-3 space-y-2">
-          {shown.map((l) => {
-            const oh = l.kind === "office_hours";
-            const cancelled = l.status === "cancelled";
-            const personal = oh && Boolean(l.student_ids?.length);
-            const read = acked.has(l.id);
+          {shown.map((it) => {
+            const l = it.lesson;
+            const color = SAT_COLORS[it.type];
+            const oh = l?.kind === "office_hours";
+            const cancelled = l?.status === "cancelled";
+            const personal = oh && Boolean(l?.student_ids?.length);
+            const read = l ? acked.has(l.id) : false;
+            const title = l
+              ? oh
+                ? `Office hours${l.title && l.title !== "Office hours" ? ` · ${l.title}` : ""}`
+                : l.kind === "info_session" || l.kind === "mock"
+                  ? `${SAT_EVENT_LABELS[it.type]}${l.title ? ` · ${l.title}` : ""}`
+                  : l.title || "Занятие"
+              : (it.title ?? "");
             return (
-              <li
-                key={l.id}
-                className={`flex gap-3 rounded-2xl border-l-4 px-3 py-2 ${oh ? "border-violet-500 bg-violet-500/[0.07]" : "border-gold bg-gold/[0.06]"} ${cancelled ? "opacity-50" : ""}`}
-              >
+              <li key={it.key} className={`flex gap-3 rounded-2xl border-l-4 px-3 py-2 ${cancelled ? "opacity-50" : ""}`} style={{ borderLeftColor: color, background: `${color}12` }}>
                 <span className="w-20 shrink-0 text-sm">
-                  <span className={`block font-semibold ${oh ? "text-violet-700" : "text-gold"}`}>
-                    {l.lesson_date === today ? "Сегодня" : l.lesson_date === tomorrow ? "Завтра" : fmtDay(l.lesson_date)}
+                  <span className="block font-semibold" style={{ color }}>
+                    {it.date === today ? "Сегодня" : it.date === tomorrow ? "Завтра" : fmtDay(it.date)}
                   </span>
-                  <span className="block text-navy">
-                    {hhmm(l.starts_at)}–{endTime(l.starts_at, l.duration_min)}
-                  </span>
+                  <span className="block text-navy">{l ? `${hhmm(l.starts_at)}–${endTime(l.starts_at, l.duration_min)}` : SAT_EVENT_LABELS[it.type]}</span>
                 </span>
                 <span className="min-w-0 flex-1 text-sm">
-                  <span className={`block text-navy ${cancelled ? "line-through" : ""}`}>
-                    {oh ? `Office hours${l.title && l.title !== "Office hours" ? ` · ${l.title}` : ""}` : l.title || "Занятие"}
-                  </span>
+                  <span className={`block text-navy ${cancelled ? "line-through" : ""}`}>{title}</span>
                   <span className="block text-xs text-muted">
-                    {cancelled ? "отменено" : durationLabel(l.duration_min)}
-                    {l.moved_from && !cancelled ? ` · перенесено с ${l.moved_from}` : ""}
-                    {l.topic ? ` · ${l.topic}` : ""}
-                    {personal && !cancelled ? " · лично для вас" : ""}
+                    {l ? (
+                      <>
+                        {cancelled ? "отменено" : durationLabel(l.duration_min)}
+                        {l.moved_from && !cancelled ? ` · перенесено с ${l.moved_from}` : ""}
+                        {l.topic ? ` · ${l.topic}` : ""}
+                        {personal && !cancelled ? " · лично для вас" : ""}
+                      </>
+                    ) : (
+                      it.sub
+                    )}
                   </span>
-                  {oh && !cancelled ? (
+                  {l && oh && !cancelled ? (
                     read ? (
                       <span className="mt-1 inline-block text-xs text-emerald-600">✓ Прочитано</span>
                     ) : (
@@ -440,7 +536,7 @@ function Schedule({
           })}
         </ul>
       ) : (
-        <p className="mt-3 text-sm text-muted">{all ? "На 4 недели вперёд занятий нет." : "На этой неделе занятий нет."}</p>
+        <p className="mt-3 text-sm text-muted">{all ? "На 4 недели вперёд ничего нет." : "На этой неделе ничего нет."}</p>
       )}
       {later > 0 || all ? (
         <button type="button" onClick={() => setAll((v) => !v)} className="mt-3 text-sm text-gold hover:underline">

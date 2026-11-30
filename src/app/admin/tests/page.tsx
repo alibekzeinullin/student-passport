@@ -6,11 +6,24 @@ import { useRouter } from "next/navigation";
 import { RequireAuth } from "@/components/RequireAuth";
 import { canOpenGroups } from "@/lib/staff";
 import { Button } from "@/components/ui/Button";
-import { Input, Label, Textarea } from "@/components/ui/Field";
+import { Input, Label, Select, Textarea } from "@/components/ui/Field";
 import { MathText } from "@/components/tests/MathText";
 import { loadResults, type TopicRow } from "@/lib/results";
 import { htmlToBlocks, parseTestBlocks, textToBlocks, type ImportResult } from "@/lib/test-import";
-import { compressImage, createEmptyTest, createTestFromImport, loadTests, matchTopic, type AssignmentRow, type SectionRow, type TestRow } from "@/lib/tests";
+import {
+  compressImage,
+  createEmptyTest,
+  createTestFromImport,
+  loadTests,
+  matchTopic,
+  TEST_KIND_COLORS,
+  TEST_KIND_LABELS,
+  updateTest,
+  type AssignmentRow,
+  type SectionRow,
+  type TestKind,
+  type TestRow,
+} from "@/lib/tests";
 
 export default function TestsPage() {
   const router = useRouter();
@@ -21,6 +34,8 @@ export default function TestsPage() {
   const [parsed, setParsed] = useState<ImportResult | null>(null);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [paste, setPaste] = useState("");
+  const [kind, setKind] = useState<TestKind>("full_mock");
+  const [note, setNote] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -67,6 +82,7 @@ export default function TestsPage() {
     setError("");
     try {
       const id = await createTestFromImport(parsed, topics);
+      await updateTest(id, { kind, teacher_note: note.trim() });
       router.push(`/admin/tests/${id}`);
     } catch (err) {
       setError((err as Error).message);
@@ -97,6 +113,27 @@ export default function TestsPage() {
 
         {error ? <div className="rounded-2xl border border-burgundy/30 bg-burgundy/10 px-4 py-3 text-sm text-burgundy">{error}</div> : null}
 
+        <section className="sp-glass grid gap-3 rounded-3xl border px-5 py-4 sm:grid-cols-[14rem_1fr] sm:px-6" aria-label="Новый тест">
+          <div>
+            <Label htmlFor="new-kind">Тип нового теста</Label>
+            <Select id="new-kind" value={kind} onChange={(e) => setKind(e.target.value as TestKind)}>
+              {(Object.keys(TEST_KIND_LABELS) as TestKind[]).map((k) => (
+                <option key={k} value={k}>
+                  {TEST_KIND_LABELS[k]}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div>
+            <Label htmlFor="new-note">Заметка для учителей (ученики не видят)</Label>
+            <Input id="new-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Откуда тест: Bluebook Practice 4, сайт …" />
+          </div>
+          <p className="text-xs text-muted sm:col-span-2">
+            Full mock — полный пробный SAT, после одобрения учителей Verbal и Math баллы переносятся в моки. Partial mock — часть экзамена, только отчёт. Practice — практис по теме: результат сам
+            попадает в «Практисы», ученик может один раз перерешать.
+          </p>
+        </section>
+
         {!parsed ? (
           <section className="sp-glass flex flex-wrap items-center gap-3 rounded-3xl border px-5 py-5 sm:px-6">
             <label className={`inline-flex cursor-pointer items-center rounded-full bg-gold px-5 py-2.5 text-sm font-semibold text-gold-ink ${busy ? "opacity-60" : "hover:opacity-90"}`}>
@@ -124,7 +161,7 @@ export default function TestsPage() {
                 const title = window.prompt("Название теста", "Mock");
                 if (!title) return;
                 try {
-                  router.push(`/admin/tests/${await createEmptyTest(title)}`);
+                  router.push(`/admin/tests/${await createEmptyTest(title, kind, note)}`);
                 } catch (err) {
                   setError((err as Error).message);
                 }
@@ -209,8 +246,12 @@ export default function TestsPage() {
                 return (
                   <li key={t.id}>
                     <Link href={`/admin/tests/${t.id}`} className="sp-glass flex flex-wrap items-center gap-4 rounded-3xl border px-5 py-4 hover:border-gold/50">
+                      <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold text-white" style={{ background: TEST_KIND_COLORS[t.kind] ?? "#64748b" }}>
+                        {TEST_KIND_LABELS[t.kind] ?? t.kind}
+                      </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-lg text-navy">{t.title}</span>
+                        {t.teacher_note ? <span className="block truncate text-xs italic text-muted">для учителей: {t.teacher_note}</span> : null}
                         <span className="block text-xs text-muted">
                           {secs.map((s) => `${s.section === "math" ? "Math" : "Verbal"} ${s.minutes} мин`).join(" · ") || "нет модулей"} · вопросов: {data.counts.get(t.id) ?? 0}
                         </span>

@@ -114,16 +114,17 @@ with sync_playwright() as p:
 
     # 4. Ссылка «Практис по теме»
     page.goto(BASE + "/admin/results")
-    page.get_by_role("tab", name="Практисы").click()
+    page.get_by_role("tab", name="Таблица группы").click()
     page.get_by_role("button", name=re.compile("Ссылки «Практис по теме»")).click()
     topic = sql("select t.name from practices p join sat_topics t on t.id=p.topic_id limit 1")
     page.get_by_label(f"Ссылка: {topic}").fill("https://example.com/practice")
     page.locator("li", has=page.get_by_label(f"Ссылка: {topic}")).get_by_role("button", name="Сохранить").click()
     expect(page.get_by_text(f"Ссылка сохранена: {topic}")).to_be_visible()
+    page.get_by_role("button", name=re.compile("Ссылки «Практис по теме»")).click()  # свернуть
     # официальный SAT вносит учитель — в карточке ученика
     page.get_by_role("tab", name="Таблица группы").click()
     page.locator("#res-group").select_option(label="SAT-3B")
-    page.locator("tr", has_text="Ахметов Тимур").first.click()
+    page.locator("tr", has_text="Ахметов Тимур").first.get_by_role("button", name="Ахметов Тимур").click()
     page.get_by_role("button", name="+ Внести результат").click()
     page.locator("#of-verbal").fill("615")
     page.locator("#of-math").fill("650")
@@ -150,9 +151,11 @@ with sync_playwright() as p:
     hw = page.get_by_text("К следующему занятию").locator("..")
     expect(hw.get_by_role("link", name="https://example.com/hw")).to_be_visible()
     # место по моку — только своё
+    page.get_by_text("Место в группе по моку").locator("..").get_by_role("button", name="показать").click()
     rank_card = page.get_by_text("Место в группе по моку").locator("..")
     expect(rank_card.get_by_text(re.compile(r"из \d+"))).to_be_visible()
-    # официальный SAT: виден в графике, но вносить его ученик не может
+    # официальный SAT: виден в графике (динамика скрыта до нажатия), но вносить его ученик не может
+    page.get_by_role("button", name="Показать", exact=True).click()
     expect(page.get_by_text("Официальный SAT", exact=True).first).to_be_visible()
     ok(page.get_by_role("button", name=re.compile("Мой результат SAT")).count() == 0, "у ученика нет кнопки «Мой результат SAT»")
     # что перерешать: тема раскрывается, кнопка практиса

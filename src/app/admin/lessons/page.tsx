@@ -17,6 +17,7 @@ import {
   HOMEWORK,
   isMyLesson,
   isoDate,
+  LESSON_KIND_LABELS,
   lessonTeacher,
   loadAcks,
   loadGroupRoster,
@@ -30,12 +31,15 @@ import {
   setLessonStudents,
   updateLesson,
   WEEKDAYS,
+  type LessonKind,
   type LessonRow,
   type RosterMark,
   type WeekData,
 } from "@/lib/lessons";
 import { canManageSat, canOpenGroups } from "@/lib/staff";
 import { SatAttention } from "@/components/SatAttention";
+import { useLive } from "@/lib/live";
+import { lessonEventType, SAT_COLORS, SAT_EVENT_LABELS } from "@/lib/sat-colors";
 import { StudentDigestPanel } from "@/components/StudentDigestPanel";
 import { lastOhFeedback, loadStudentDigest, ohDraft, type Digest } from "@/lib/student-digest";
 
@@ -81,6 +85,12 @@ export default function LessonsPage() {
       cancelled = true;
     };
   }, [load]);
+
+  // учитель добавил занятие или поставил отметки — у всех открытых страниц обновится само
+  useLive(["lessons", "lesson_marks", "group_staff"], () => {
+    void load();
+    setAttentionKey((k) => k + 1);
+  });
 
   const run: Run = useCallback(
     async (fn, done) => {
@@ -128,7 +138,7 @@ export default function LessonsPage() {
   const unmarked = visible.filter(
     (l) =>
       l.status === "planned" &&
-      l.kind !== "office_hours" &&
+      (l.kind ?? "lesson") === "lesson" &&
       l.lesson_date <= today &&
       l.lesson_date >= addDays(today, manager ? -14 : -MARK_WINDOW_DAYS) &&
       !data?.marked.get(l.id) &&
@@ -259,9 +269,11 @@ export default function LessonsPage() {
                     {items.map((l) => {
                       const marked = data?.marked.get(l.id) ?? 0;
                       const cancelled = l.status === "cancelled";
-                      const oh = l.kind === "office_hours";
+                      const oh = l.kind !== "lesson" && l.kind !== undefined;
                       const tid = data ? lessonTeacher(l, data.staffLinks) : null;
-                      const color = scope === "all" && tid ? teacherColors.get(tid) : undefined;
+                      const ev = lessonEventType(l);
+                      // «Все группы» — полоска цвета учителя; «Мои» — цвет вида занятия (Math, Verbal, практис…)
+                      const color = scope === "all" && tid ? teacherColors.get(tid) : SAT_COLORS[ev];
                       return (
                         <button
                           key={l.id}
@@ -282,7 +294,13 @@ export default function LessonsPage() {
                         >
                           <span className={`block font-semibold text-navy ${cancelled ? "line-through" : ""}`}>{hhmm(l.starts_at)}</span>
                           <span className="block truncate text-navy">{l.groups?.name}</span>
-                          <span className="block truncate text-muted">{oh ? `Office hours${l.title && l.title !== "Office hours" ? ` · ${l.title}` : ""}${l.student_ids?.length ? ` · для ${l.student_ids.length} уч.` : ""}` : l.title || "занятие"}</span>
+                          <span className="block truncate text-muted">
+                            {l.kind === "office_hours"
+                              ? `Office hours${l.title && l.title !== "Office hours" ? ` · ${l.title}` : ""}${l.student_ids?.length ? ` · для ${l.student_ids.length} уч.` : ""}`
+                              : l.kind === "info_session" || l.kind === "mock"
+                                ? `${SAT_EVENT_LABELS[ev]}${l.title ? ` · ${l.title}` : ""}`
+                                : l.title || "занятие"}
+                          </span>
                           <span className="mt-1 block">
                             {oh ? null : cancelled ? (
                               <span className="text-muted">отменено</span>
@@ -394,6 +412,8 @@ function LessonPanel({
   const [topic, setTopic] = useState(lesson.topic);
   const [homework, setHomework] = useState(lesson.homework ?? "");
   const officeHours = lesson.kind === "office_hours";
+  // инфосессия и мок — без отметок посещаемости и ДЗ
+  const noMarks = lesson.kind === "info_session" || lesson.kind === "mock";
   const [busy, setBusy] = useState(false);
   const [action, setAction] = useState<"none" | "move" | "sub">("none");
   const [moveDate, setMoveDate] = useState(lesson.lesson_date);
@@ -465,7 +485,7 @@ function LessonPanel({
         <OfficeHoursNotes lessonId={lesson.id} roster={roster} future={future} initialHomework={lesson.homework ?? ""} run={run} label={`${lesson.groups?.name}, ${fmtDay(lesson.lesson_date)}`} />
       ) : null}
 
-      {!cancelled && !officeHours ? (
+      {!cancelled && !officeHours && !noMarks ? (
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
           <div>
             <Label htmlFor="topic">Тема занятия</Label>
@@ -486,7 +506,7 @@ function LessonPanel({
         </div>
       ) : null}
 
-      {roster && !cancelled && !officeHours ? (
+      {roster && !cancelled && !officeHours && !noMarks ? (
         roster.length === 0 ? (
           <p className="mt-4 text-sm text-muted">В группе на эту дату нет учеников.</p>
         ) : (
@@ -771,9 +791,9 @@ function ExtraForm({
 }: {
   groups: { id: string; name: string }[];
   today: string;
-  onSubmit: (input: { groupId: string; date: string; time: string; duration: number; title: string; kind: "lesson" | "office_hours"; studentIds: string[] | null }) => Promise<void>;
+  onSubmit: (input: { groupId: string; date: string; time: string; duration: number; title: string; kind: LessonKind; studentIds: string[] | null }) => Promise<void>;
 }) {
-  const [kind, setKind] = useState<"lesson" | "office_hours">("lesson");
+  const [kind, setKind] = useState<LessonKind>("lesson");
   const [forWhom, setForWhom] = useState<"all" | "some">("all");
   const [members, setMembers] = useState<{ student_id: string; full_name: string }[]>([]);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -799,9 +819,11 @@ function ExtraForm({
     <section className="sp-rise grid gap-4 rounded-3xl border border-gold/25 bg-[#162030] px-5 py-5 sm:grid-cols-6 sm:px-6">
       <div className="sm:col-span-6">
         <Label htmlFor="ex-kind">Вид</Label>
-        <Select id="ex-kind" value={kind} onChange={(e) => setKind(e.target.value as "lesson" | "office_hours")} className="sm:w-56">
+        <Select id="ex-kind" value={kind} onChange={(e) => setKind(e.target.value as LessonKind)} className="sm:w-56">
           <option value="lesson">Занятие</option>
           <option value="office_hours">Office hours</option>
+          <option value="info_session">Инфосессия</option>
+          <option value="mock">Мок (экзамен)</option>
         </Select>
       </div>
       <div className="sm:col-span-2">
@@ -861,7 +883,7 @@ function ExtraForm({
             setBusy(false);
           }}
         >
-          {busy ? "Добавляю…" : kind === "office_hours" ? "Добавить office hours" : "Добавить занятие"}
+          {busy ? "Добавляю…" : kind === "office_hours" ? "Добавить office hours" : kind === "lesson" ? "Добавить занятие" : `Добавить: ${LESSON_KIND_LABELS[kind].toLowerCase()}`}
         </Button>
       </div>
     </section>

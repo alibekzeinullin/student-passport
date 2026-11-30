@@ -1,33 +1,31 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { MathText } from "@/components/tests/MathText";
+import { SCALE, scaleColor } from "@/lib/score-scale";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Field";
 import type { GroupsData } from "@/lib/groups";
 import type { TopicRow } from "@/lib/results";
-import { deleteAttempt, rescoreTest, scaled, transferToMock, type AnswerRow, type AttemptRow, type TestFull } from "@/lib/tests";
+import {
+  approveSection,
+  canApproveSection,
+  deleteAttempt,
+  loadApprovals,
+  rescoreTest,
+  scaled,
+  transferToMock,
+  type AnswerRow,
+  type ApprovalRow,
+  type AttemptRow,
+  type TestFull,
+} from "@/lib/tests";
 
 type Run = (fn: () => Promise<unknown>, done?: string) => Promise<boolean>;
 
 function pct(a: number, b: number): number {
   return b > 0 ? Math.round((100 * a) / b) : 0;
-}
-
-/** 7 ступеней от ядовито-красного (критично мало) до зелёного (хорошо); p — проценты 0–100. */
-const SCALE = [
-  { upTo: 15, color: "#ff1744", label: "< 15%" },
-  { upTo: 30, color: "#ef4444", label: "15–29%" },
-  { upTo: 45, color: "#f97316", label: "30–44%" },
-  { upTo: 60, color: "#f59e0b", label: "45–59%" },
-  { upTo: 75, color: "#eab308", label: "60–74%" },
-  { upTo: 90, color: "#84cc16", label: "75–89%" },
-  { upTo: 101, color: "#16a34a", label: "90–100%" },
-];
-
-function scaleColor(p: number): string {
-  return (SCALE.find((x) => p < x.upTo) ?? SCALE[SCALE.length - 1]).color;
 }
 
 /** Плашка с процентом/счётом, цвет — по шкале. */
@@ -56,7 +54,7 @@ export function TestReport({
   full,
   groups,
   topics,
-  attempts,
+  attempts: allAttempts,
   answers,
   canEditGroup,
   canEdit,
@@ -74,6 +72,11 @@ export function TestReport({
   const [groupId, setGroupId] = useState<string>("all");
   const [openTopic, setOpenTopic] = useState<string | null>(null);
   const [view, setView] = useState<"students" | "topics" | "questions" | "matrix">("matrix");
+  const [openWeak, setOpenWeak] = useState<Set<string>>(new Set());
+  // Отчёт — по первой попытке; перерешивание практиса показываем отдельно
+  const attempts = useMemo(() => allAttempts.filter((a) => (a.try_no ?? 1) === 1), [allAttempts]);
+  const retakeOf = useMemo(() => new Map(allAttempts.filter((a) => a.try_no === 2).map((a) => [a.student_id, a])), [allAttempts]);
+  const isPractice = full.test.kind === "practice";
 
   const assignmentGroup = useMemo(() => new Map(full.assignments.map((a) => [a.id, a.group_id])), [full.assignments]);
   const groupName = (id: string) => groups.groups.find((g) => g.id === id)?.name ?? "группа";
@@ -158,6 +161,10 @@ export function TestReport({
   };
   const weakOf = (sid: string) => byTopic.filter((t) => t.weak.includes(sid)).map((t) => t.topic);
 
+  // Модули по разделам: Verbal М1, М2…, Math М1, М2…
+  const bySection = (["verbal", "math"] as const)
+    .map((k) => ({ kind: k, mods: full.sections.filter((s) => s.section === k).sort((a, b) => a.position - b.position) }))
+    .filter((x) => x.mods.length);
   const avg = finished.length ? Math.round(finished.reduce((s, a) => s + pct(a.score ?? 0, a.max_score ?? 0), 0) / finished.length) : null;
   const hasBoth = full.sections.some((s) => s.section === "verbal") && full.sections.some((s) => s.section === "math");
 
@@ -187,30 +194,12 @@ export function TestReport({
               Пересчитать
             </Button>
           ) : null}
-          {hasBoth && finished.length && groupId !== "all" ? (
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => {
-                const g = groups.groups.find((x) => x.id === groupId);
-                if (!window.confirm(`Создать пробный экзамен «${full.test.title} (онлайн)» и перенести баллы ${finished.length} учеников группы ${g?.name}? Шкала 200–800 примерная — по доле баллов.`)) return;
-                void run(
-                  () =>
-                    transferToMock({
-                      title: `${full.test.title} (онлайн)`,
-                      date: new Date().toISOString().slice(0, 10),
-                      streamId: g?.stream_id ?? null,
-                      rows: finished.map((a) => ({ studentId: a.student_id, verbalPct: sectionPct(a.id, "verbal"), mathPct: sectionPct(a.id, "math") })),
-                    }),
-                  "Баллы перенесены в «Результаты → Пробные экзамены»",
-                );
-              }}
-            >
-              Перенести в моки
-            </Button>
-          ) : null}
         </div>
       </div>
+
+      {full.test.kind === "full_mock" && finished.length ? (
+        <Approvals full={full} groups={groups} attempts={attempts} canEditGroup={canEditGroup} run={run} />
+      ) : null}
 
       <div role="tablist" className="flex w-fit flex-wrap rounded-full border border-white/10 p-1 text-sm">
         {(
@@ -282,17 +271,45 @@ export function TestReport({
         <section className="sp-glass overflow-x-auto rounded-3xl border">
           <table className="w-full min-w-[760px] text-sm">
             <thead>
-              <tr className="border-b border-white/[0.07] text-left text-xs uppercase tracking-[0.12em] text-muted">
-                <th className="px-4 py-2.5 font-normal">Ученик</th>
-                <th className="px-3 py-2.5 font-normal">Итог</th>
-                {full.sections.map((s) => (
-                  <th key={s.id} className="px-3 py-2.5 font-normal">
-                    {s.title.replace(/—.*$/, "").trim() || `Модуль ${s.position}`}
+              <tr className="text-left text-xs uppercase tracking-[0.12em] text-muted">
+                <th rowSpan={2} className="px-4 py-2.5 align-bottom font-normal">
+                  Ученик
+                </th>
+                {bySection.map((g) => (
+                  <th key={g.kind} colSpan={g.mods.length + (g.mods.length > 1 ? 1 : 0)} className="border-b border-white/[0.07] px-3 pt-2.5 pb-1 text-center font-semibold" style={{ color: g.kind === "math" ? "#2a9d8f" : "#4f6bd8" }}>
+                    {g.kind === "math" ? "Math" : "Reading and Writing"}
                   </th>
                 ))}
-                {hasBoth ? <th className="px-3 py-2.5 font-normal">≈ SAT</th> : null}
-                <th className="px-3 py-2.5 font-normal">Слабые темы</th>
-                <th className="px-3 py-2.5 font-normal" />
+                {hasBoth ? (
+                  <th rowSpan={2} className="px-3 py-2.5 align-bottom font-normal">
+                    ≈ SAT
+                  </th>
+                ) : null}
+                {isPractice ? (
+                  <th rowSpan={2} className="px-3 py-2.5 align-bottom font-normal">
+                    Перерешал
+                  </th>
+                ) : null}
+                <th rowSpan={2} className="px-3 py-2.5 align-bottom font-normal">
+                  Слабые темы
+                </th>
+                <th rowSpan={2} className="px-3 py-2.5 font-normal" />
+              </tr>
+              <tr className="border-b border-white/[0.07] text-left text-xs text-muted">
+                {bySection.flatMap((g) => [
+                  ...g.mods.map((m, i) => (
+                    <th key={m.id} className="px-3 pb-2 text-center font-normal">
+                      Модуль {i + 1}
+                    </th>
+                  )),
+                  ...(g.mods.length > 1
+                    ? [
+                        <th key={`${g.kind}-sum`} className="px-3 pb-2 text-center font-semibold text-navy">
+                          Раздел
+                        </th>,
+                      ]
+                    : []),
+                ])}
               </tr>
             </thead>
             <tbody>
@@ -300,40 +317,82 @@ export function TestReport({
                 .map((sid) => ({ sid, a: attemptOf.get(sid) }))
                 .sort((x, y) => (y.a?.score ?? -1) / (y.a?.max_score || 1) - (x.a?.score ?? -1) / (x.a?.max_score || 1))
                 .map(({ sid, a }) => {
-                  const p = a?.finished_at ? pct(a.score ?? 0, a.max_score ?? 0) : null;
                   const gid = a ? assignmentGroup.get(a.assignment_id) : groups.roster.find((r) => r.student_id === sid)?.group_id;
+                  const done = Boolean(a?.finished_at);
+                  const weak = done ? weakOf(sid) : [];
+                  const retake = retakeOf.get(sid);
                   return (
-                    <tr key={sid} className="border-b border-white/[0.04]">
+                    <tr key={sid} className="border-b border-white/[0.04] align-top">
                       <td className="px-4 py-2.5 text-navy">
                         {nameOf.get(sid) ?? "Ученик"}
                         {a && a.tab_switches > 0 ? <span className="block text-xs text-gold">уходил со страницы: {a.tab_switches}</span> : null}
+                        {!a ? <span className="block text-xs text-muted">не начинал</span> : !done ? <span className="block text-xs text-gold">проходит</span> : null}
                       </td>
-                      <td className="px-3 py-2.5">
-                        {a?.finished_at ? (
-                          <Chip p={p ?? 0}>
-                            {a.score}/{a.max_score} · {p}%
-                          </Chip>
-                        ) : a ? (
-                          <span className="text-xs text-gold">проходит</span>
-                        ) : (
-                          <span className="text-xs text-muted">не начинал</span>
-                        )}
-                      </td>
-                      {full.sections.map((s) => {
-                        if (!a?.finished_at) return <td key={s.id} className="px-3 py-2.5 text-muted">—</td>;
-                        const r = sectionScore(a.id, s.id);
-                        return (
-                          <td key={s.id} className="px-3 py-2.5 text-navy">
-                            {r.got}/{r.max}
-                          </td>
-                        );
+                      {bySection.flatMap((g) => {
+                        const cells = g.mods.map((m) => {
+                          if (!done || !a) return <td key={m.id} className="px-3 py-2.5 text-center text-muted">—</td>;
+                          const r = sectionScore(a.id, m.id);
+                          return (
+                            <td key={m.id} className="px-3 py-2.5 text-center">
+                              <Chip p={pct(r.got, r.max)} title={`${pct(r.got, r.max)}%`}>
+                                {r.got}/{r.max}
+                              </Chip>
+                            </td>
+                          );
+                        });
+                        if (g.mods.length > 1) {
+                          let got = 0;
+                          let max = 0;
+                          if (done && a)
+                            g.mods.forEach((m) => {
+                              const r = sectionScore(a.id, m.id);
+                              got += r.got;
+                              max += r.max;
+                            });
+                          cells.push(
+                            <td key={`${g.kind}-sum`} className="px-3 py-2.5 text-center font-semibold text-navy">
+                              {done ? `${got}/${max} · ${pct(got, max)}%` : "—"}
+                            </td>,
+                          );
+                        }
+                        return cells;
                       })}
                       {hasBoth ? (
+                        <td className="px-3 py-2.5 text-navy">{done && a ? `${scaled(sectionPct(a.id, "verbal") ?? 0) + scaled(sectionPct(a.id, "math") ?? 0)}` : "—"}</td>
+                      ) : null}
+                      {isPractice ? (
                         <td className="px-3 py-2.5 text-navy">
-                          {a?.finished_at ? `${scaled(sectionPct(a.id, "verbal") ?? 0) + scaled(sectionPct(a.id, "math") ?? 0)}` : "—"}
+                          {retake?.finished_at ? (
+                            <Chip p={pct(retake.score ?? 0, retake.max_score ?? 0)}>
+                              {retake.score}/{retake.max_score}
+                            </Chip>
+                          ) : retake ? (
+                            <span className="text-xs text-gold">решает</span>
+                          ) : (
+                            <span className="text-xs text-muted">—</span>
+                          )}
                         </td>
                       ) : null}
-                      <td className="px-3 py-2.5 text-xs text-navy">{a?.finished_at ? weakOf(sid).slice(0, 3).join(", ") || "—" : ""}</td>
+                      <td className="px-3 py-2.5 text-xs text-navy">
+                        {weak.length ? (
+                          openWeak.has(sid) ? (
+                            <>
+                              {weak.join(", ")}{" "}
+                              <button type="button" className="text-muted hover:underline" onClick={() => setOpenWeak((v) => new Set([...v].filter((x) => x !== sid)))}>
+                                скрыть
+                              </button>
+                            </>
+                          ) : (
+                            <button type="button" className="text-gold hover:underline" onClick={() => setOpenWeak((v) => new Set(v).add(sid))}>
+                              показать ({weak.length})
+                            </button>
+                          )
+                        ) : done ? (
+                          "—"
+                        ) : (
+                          ""
+                        )}
+                      </td>
                       <td className="px-3 py-2.5 text-right">
                         {a && gid && canEditGroup(gid) ? (
                           <button
@@ -352,7 +411,9 @@ export function TestReport({
                 })}
             </tbody>
           </table>
-          {hasBoth ? <p className="px-4 pb-3 pt-1 text-xs text-muted">≈ SAT — примерный балл: каждый раздел 200–800 по доле набранных баллов.</p> : null}
+          <p className="px-4 pb-3 pt-1 text-xs text-muted">
+            Баллы по модулям: набрано / максимум. {hasBoth ? "≈ SAT — примерный балл: каждый раздел 200–800 по доле набранных баллов." : ""} Слабые темы — меньше 50% верных.
+          </p>
         </section>
       ) : (
         <section className="sp-glass overflow-x-auto rounded-3xl border">
@@ -709,5 +770,120 @@ function QuestionDetail({
       )}
       {by.get("")?.length ? <p className="mt-2 text-xs text-muted">Без ответа: {by.get("")!.join(", ")}</p> : null}
     </div>
+  );
+}
+
+/** Одобрение результатов учителями Verbal и Math (по группам) и перенос в моки — только после обоих. */
+function Approvals({
+  full,
+  groups,
+  attempts,
+  canEditGroup,
+  run,
+}: {
+  full: TestFull;
+  groups: GroupsData;
+  attempts: AttemptRow[];
+  canEditGroup: (groupId: string) => boolean;
+  run: Run;
+}) {
+  const [list, setList] = useState<ApprovalRow[]>([]);
+  const [can, setCan] = useState<Record<string, boolean>>({});
+  const [tick, setTick] = useState(0);
+  const sections = (["verbal", "math"] as const).filter((k) => full.sections.some((s) => s.section === k));
+  const ids = full.assignments.map((a) => a.id).join(",");
+
+  useEffect(() => {
+    let cancelled = false;
+    const asg = ids ? ids.split(",") : [];
+    void (async () => {
+      const rows = await loadApprovals(asg);
+      const checks = await Promise.all(asg.flatMap((id) => sections.map(async (k) => [`${id}:${k}`, await canApproveSection(id, k)] as const)));
+      if (cancelled) return;
+      setList(rows);
+      setCan(Object.fromEntries(checks));
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // sections меняется только вместе с тестом
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ids, tick, full.assignments]);
+
+  const name = (uid: string) => groups.staff.find((s) => s.user_id === uid)?.full_name ?? "учитель";
+  const groupName = (gid: string) => groups.groups.find((g) => g.id === gid)?.name ?? "группа";
+  const act = async (fn: () => Promise<unknown>, done: string) => {
+    if (await run(fn, done)) setTick((t) => t + 1);
+  };
+
+  return (
+    <section className="sp-glass rounded-3xl border px-5 py-4" aria-label="Одобрение и перенос в моки">
+      <h3 className="text-base text-navy">Перенос в моки</h3>
+      <p className="mt-0.5 text-xs text-muted">Учитель Verbal и учитель Math проверяют свои разделы и одобряют. Когда одобрены оба — баллы можно перенести в «Пробные экзамены».</p>
+      <ul className="mt-3 space-y-2">
+        {full.assignments.map((asg) => {
+          const done = attempts.filter((a) => a.assignment_id === asg.id && a.finished_at).length;
+          const approved = (k: string) => list.find((x) => x.assignment_id === asg.id && x.section === k);
+          const all = sections.every((k) => approved(k));
+          return (
+            <li key={asg.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-white/10 px-3 py-2 text-sm">
+              <span className="min-w-[8rem] font-semibold text-navy">
+                {groupName(asg.group_id)} <span className="text-xs font-normal text-muted">· сдали {done}</span>
+              </span>
+              {sections.map((k) => {
+                const ap = approved(k);
+                const mine = can[`${asg.id}:${k}`];
+                return (
+                  <span key={k} className="inline-flex items-center gap-1.5">
+                    <span className="text-xs font-semibold" style={{ color: k === "math" ? "#2a9d8f" : "#4f6bd8" }}>
+                      {k === "math" ? "Math" : "Verbal"}:
+                    </span>
+                    {ap ? (
+                      <span className="text-xs text-emerald-600">
+                        ✓ {name(ap.approved_by)}
+                        {mine && !asg.mock_id ? (
+                          <button type="button" className="ml-1 text-muted hover:underline" onClick={() => void act(() => approveSection(asg.id, k, false), "Одобрение снято")}>
+                            снять
+                          </button>
+                        ) : null}
+                      </span>
+                    ) : mine && !asg.mock_id ? (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        aria-label={`Одобрить ${k === "math" ? "Math" : "Verbal"}`}
+                        className="!px-3 !py-1 text-xs"
+                        onClick={() => void act(() => approveSection(asg.id, k, true), `${k === "math" ? "Math" : "Verbal"} одобрен`)}
+                      >
+                        Одобрить
+                      </Button>
+                    ) : (
+                      <span className="text-xs text-muted">ждём учителя</span>
+                    )}
+                  </span>
+                );
+              })}
+              <span className="ml-auto">
+                {asg.mock_id ? (
+                  <span className="text-xs text-emerald-600">✓ перенесено в моки</span>
+                ) : (
+                  <Button
+                    type="button"
+                    disabled={!all || !done || !canEditGroup(asg.group_id)}
+                    title={!all ? "Нужны одобрения обоих учителей" : undefined}
+                    onClick={() => {
+                      if (!window.confirm(`Перенести баллы ${done} учеников группы ${groupName(asg.group_id)} в «Пробные экзамены»? Шкала 200–800 примерная — по доле баллов.`)) return;
+                      void act(() => transferToMock(asg.id), "Баллы перенесены в «Результаты → Пробные экзамены»");
+                    }}
+                  >
+                    Перенести в моки
+                  </Button>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

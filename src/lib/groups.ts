@@ -29,6 +29,8 @@ export interface GroupStaffRow {
   role: GroupStaffRole;
   starts_on: string;
   ends_on: string | null;
+  /** предмет учителя: math / verbal; null — ведёт оба */
+  subject?: "math" | "verbal" | null;
 }
 
 export interface StaffOption {
@@ -87,7 +89,7 @@ export async function loadGroupsData(): Promise<GroupsData> {
   const [streams, groups, links, members, roster] = await Promise.all([
     supabase.from("streams").select("*").eq("course_id", "sat").order("created_at"),
     supabase.from("groups").select("id, course_id, stream_id, name, city, note, archived").eq("course_id", "sat").order("name"),
-    supabase.from("group_staff").select("id, group_id, user_id, role, starts_on, ends_on").order("starts_on"),
+    supabase.from("group_staff").select("id, group_id, user_id, role, starts_on, ends_on, subject").order("starts_on"),
     supabase.from("staff_members").select("user_id, full_name, active, staff_roles(role)").order("full_name"),
     supabase.rpc("sat_roster"),
   ]);
@@ -135,19 +137,20 @@ export async function updateGroup(id: string, patch: Partial<Pick<GroupRow, "nam
   fail(error);
 }
 
-export async function replaceGroupStaff(groupId: string, role: GroupStaffRole, userId: string | null, date: string) {
+export async function replaceGroupStaff(groupId: string, role: GroupStaffRole, userId: string | null, date: string, subject: "math" | "verbal" | null = null) {
   const { error } = await createClient().rpc("replace_group_staff", {
     p_group: groupId,
     p_role: role,
     p_user: userId,
     p_date: date,
+    p_subject: subject,
   });
   fail(error);
 }
 
 /** Добавить ещё одного учителя/куратора, не снимая текущих. */
-export async function addGroupStaff(groupId: string, role: GroupStaffRole, userId: string, date: string) {
-  const { error } = await createClient().from("group_staff").insert({ group_id: groupId, role, user_id: userId, starts_on: date });
+export async function addGroupStaff(groupId: string, role: GroupStaffRole, userId: string, date: string, subject: "math" | "verbal" | null = null) {
+  const { error } = await createClient().from("group_staff").insert({ group_id: groupId, role, user_id: userId, starts_on: date, subject });
   fail(error);
 }
 
