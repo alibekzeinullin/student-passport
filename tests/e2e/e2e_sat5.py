@@ -113,7 +113,7 @@ with sync_playwright() as p:
     ok(code == 409, "занятый логин — понятная ошибка")
 
     # 3. Office hours: кто пришёл + обратная связь + домашка
-    page.get_by_role("link", name="Занятия").click()
+    page.get_by_role("link", name="Расписание").click()
     page.get_by_role("button", name=re.compile(r"07:00.*SAT-3B")).first.click()
     expect(page.get_by_text("видят только учителя и руководители", exact=False)).to_be_visible()
     page.get_by_label("Обратная связь: Ахметов Тимур").fill("Разобрали Words in Context, нужен словарь")

@@ -41,6 +41,8 @@ import { lastOhFeedback, loadStudentDigest, ohDraft, type Digest } from "@/lib/s
 
 type Run = (fn: () => Promise<void>, done?: string) => Promise<boolean>;
 
+const TEACHER_COLORS = ["#2563eb", "#db2777", "#16a34a", "#ea580c", "#7c3aed", "#0891b2", "#ca8a04", "#dc2626", "#4f46e5", "#0d9488"];
+
 export default function LessonsPage() {
   const { user } = useAuth();
   const today = isoDate(new Date());
@@ -99,10 +101,28 @@ export default function LessonsPage() {
   );
 
   const userId = user?.id ?? "";
+  // «Мои» — только занятия, которые ведёт сам (с учётом замен). Куратор без своих уроков видит занятия своих групп.
+  const mine = useCallback(
+    (l: LessonRow) => {
+      if (!data) return false;
+      const teaches = data.staffLinks.some((s) => s.user_id === userId && s.role === "teacher") || data.lessons.some((x) => x.teacher_id === userId);
+      return teaches ? lessonTeacher(l, data.staffLinks) === userId : isMyLesson(l, data.staffLinks, userId);
+    },
+    [data, userId],
+  );
   const visible = useMemo(() => {
     if (!data) return [];
-    return data.lessons.filter((l) => !l.groups?.archived && (scope === "all" || isMyLesson(l, data.staffLinks, userId)));
-  }, [data, scope, userId]);
+    return data.lessons.filter((l) => !l.groups?.archived && (scope === "all" || mine(l)));
+  }, [data, scope, mine]);
+  // В «Все группы» у каждого учителя свой цвет
+  const teacherColors = useMemo(() => {
+    const map = new Map<string, string>();
+    if (!data) return map;
+    const ids = [...new Set(data.lessons.map((l) => lessonTeacher(l, data.staffLinks)).filter((x): x is string => !!x))];
+    ids.sort((a, b) => (data.staff.find((s) => s.user_id === a)?.full_name ?? "").localeCompare(data.staff.find((s) => s.user_id === b)?.full_name ?? "", "ru"));
+    ids.forEach((id, i) => map.set(id, TEACHER_COLORS[i % TEACHER_COLORS.length]));
+    return map;
+  }, [data]);
 
   const week = visible.filter((l) => l.lesson_date >= weekStart && l.lesson_date <= weekEnd);
   const unmarked = visible.filter(
@@ -112,7 +132,7 @@ export default function LessonsPage() {
       l.lesson_date <= today &&
       l.lesson_date >= addDays(today, manager ? -14 : -MARK_WINDOW_DAYS) &&
       !data?.marked.get(l.id) &&
-      (manager || isMyLesson(l, data?.staffLinks ?? [], userId)),
+      (manager || mine(l)),
   );
   const open = data?.lessons.find((l) => l.id === openId) ?? null;
   const staffName = (id: string | null) => (id ? (data?.staff.find((s) => s.user_id === id)?.full_name ?? "—") : "не назначен");
@@ -128,7 +148,7 @@ export default function LessonsPage() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-xs font-medium uppercase tracking-[0.16em] text-gold">SAT</p>
-            <h2 className="mt-1 text-3xl font-light tracking-tight text-navy sm:text-4xl">Занятия</h2>
+            <h2 className="mt-1 text-3xl font-light tracking-tight text-navy sm:text-4xl">Расписание</h2>
             <p className="mt-2 max-w-2xl text-sm text-muted">
               Занятия создаются из расписания групп. Отметки: присутствие, ДЗ и активность — пара нажатий на ученика. Исправить можно {MARK_WINDOW_DAYS} дня после занятия.
             </p>
@@ -240,12 +260,16 @@ export default function LessonsPage() {
                       const marked = data?.marked.get(l.id) ?? 0;
                       const cancelled = l.status === "cancelled";
                       const oh = l.kind === "office_hours";
+                      const tid = data ? lessonTeacher(l, data.staffLinks) : null;
+                      const color = scope === "all" && tid ? teacherColors.get(tid) : undefined;
                       return (
                         <button
                           key={l.id}
                           type="button"
                           onClick={() => setOpenId((id) => (id === l.id ? null : l.id))}
                           aria-pressed={openId === l.id}
+                          style={color ? { borderLeftColor: color, borderLeftWidth: 5 } : undefined}
+                          title={tid ? `Ведёт: ${staffName(tid)}` : undefined}
                           className={`w-full rounded-xl border px-2.5 py-2 text-left text-xs transition ${
                             openId === l.id
                               ? "border-gold bg-gold/15"
@@ -278,6 +302,17 @@ export default function LessonsPage() {
               );
             })}
           </div>
+          {scope === "all" && teacherColors.size ? (
+            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-white/10 pt-3 text-xs text-muted" aria-label="Цвета учителей">
+              <span>Кто ведёт:</span>
+              {[...teacherColors].map(([id, c]) => (
+                <span key={id} className="inline-flex items-center gap-1.5 text-navy">
+                  <span className="inline-block h-3 w-3 rounded-sm" style={{ background: c }} />
+                  {staffName(id)}
+                </span>
+              ))}
+            </div>
+          ) : null}
           {data && week.length === 0 ? (
             <p className="mt-4 text-sm text-muted">
               {scope === "mine" ? "На этой неделе у вас нет занятий. Переключитесь на «Все группы» или задайте расписание на странице групп." : "Занятий нет — задайте расписание групп на странице «SAT · группы»."}

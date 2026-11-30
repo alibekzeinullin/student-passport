@@ -83,7 +83,7 @@ with sync_playwright() as p:
 
     # 3. Руководитель отмечает сегодняшнее занятие
     page.goto(BASE + "/admin/lessons")
-    expect(page.get_by_role("heading", name="Занятия")).to_be_visible()
+    expect(page.get_by_role("heading", name="Расписание")).to_be_visible()
     page.wait_for_timeout(1500)
     page.screenshot(path=f"{SHOTS}/12a-lessons-head.png", full_page=True)
     page.get_by_role("button", name=re.compile("09:00.*SAT-3B")).first.click()
@@ -120,7 +120,7 @@ with sync_playwright() as p:
     page.locator("#np2").fill("Erlan-New-2026")
     page.get_by_role("button", name="Сохранить пароль").click()
     page.wait_for_url(BASE + "/admin/lessons")
-    expect(page.get_by_role("heading", name="Занятия")).to_be_visible()
+    expect(page.get_by_role("heading", name="Расписание")).to_be_visible()
     expect(page.get_by_role("button", name="Мои")).to_have_attribute("aria-pressed", "true")
     ok(page.get_by_role("button", name=re.compile("Office hours")).count() == 0, "вчерашнее занятие (до назначения учителя) не в его «Мои»")
     page.screenshot(path=f"{SHOTS}/13-teacher-week.png", full_page=True)

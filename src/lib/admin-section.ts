@@ -2,7 +2,7 @@
 
 /** Разделы SAT — одинаковые для руководителя и сотрудников SAT. */
 export const SAT_MAIN: { href: string; label: string }[] = [
-  { href: "/admin/lessons", label: "Занятия" },
+  { href: "/admin/lessons", label: "Расписание" },
   { href: "/admin/results", label: "Результаты" },
   { href: "/admin/tests", label: "Тесты" },
   { href: "/admin/groups", label: "Группы" },

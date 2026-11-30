@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { MathText } from "@/components/tests/MathText";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Field";
 import type { GroupsData } from "@/lib/groups";
@@ -13,12 +15,40 @@ function pct(a: number, b: number): number {
   return b > 0 ? Math.round((100 * a) / b) : 0;
 }
 
-function tone(p: number): string {
-  return p < 50 ? "bg-burgundy/80" : p < 80 ? "bg-gold" : "bg-emerald-500";
+/** 7 ступеней от ядовито-красного (критично мало) до зелёного (хорошо); p — проценты 0–100. */
+const SCALE = [
+  { upTo: 15, color: "#ff1744", label: "< 15%" },
+  { upTo: 30, color: "#ef4444", label: "15–29%" },
+  { upTo: 45, color: "#f97316", label: "30–44%" },
+  { upTo: 60, color: "#f59e0b", label: "45–59%" },
+  { upTo: 75, color: "#eab308", label: "60–74%" },
+  { upTo: 90, color: "#84cc16", label: "75–89%" },
+  { upTo: 101, color: "#16a34a", label: "90–100%" },
+];
+
+function scaleColor(p: number): string {
+  return (SCALE.find((x) => p < x.upTo) ?? SCALE[SCALE.length - 1]).color;
 }
 
-function toneText(p: number): string {
-  return p < 50 ? "text-burgundy" : p < 80 ? "text-gold" : "text-emerald-300";
+/** Плашка с процентом/счётом, цвет — по шкале. */
+function Chip({ p, children, title }: { p: number; children: React.ReactNode; title?: string }) {
+  return (
+    <span title={title} className="inline-block min-w-[2.4rem] rounded px-1.5 py-0.5 text-center font-semibold tabular-nums text-white" style={{ background: scaleColor(p) }}>
+      {children}
+    </span>
+  );
+}
+
+function ScaleLegend() {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1 text-[11px] text-muted">
+      {SCALE.map((x) => (
+        <span key={x.label} className="rounded px-1.5 py-0.5 text-white" style={{ background: x.color }}>
+          {x.label}
+        </span>
+      ))}
+    </span>
+  );
 }
 
 /** Отчёт по тесту: ученики, темы (у кого проблемы), отдельные вопросы. */
@@ -43,7 +73,7 @@ export function TestReport({
 }) {
   const [groupId, setGroupId] = useState<string>("all");
   const [openTopic, setOpenTopic] = useState<string | null>(null);
-  const [view, setView] = useState<"students" | "topics" | "questions" | "matrix" | "time">("matrix");
+  const [view, setView] = useState<"students" | "topics" | "questions" | "matrix">("matrix");
 
   const assignmentGroup = useMemo(() => new Map(full.assignments.map((a) => [a.id, a.group_id])), [full.assignments]);
   const groupName = (id: string) => groups.groups.find((g) => g.id === id)?.name ?? "группа";
@@ -189,7 +219,6 @@ export function TestReport({
             ["topics", "По темам"],
             ["students", "По ученикам"],
             ["questions", "По вопросам"],
-            ["time", "Время"],
           ] as const
         ).map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={`rounded-full px-4 py-1.5 ${view === k ? "bg-gold font-semibold text-gold-ink" : "text-muted hover:text-navy"}`}>
@@ -212,9 +241,11 @@ export function TestReport({
                     {t.topic} <span className="text-xs text-muted">· {t.section === "math" ? "Math" : "Verbal"}</span>
                   </span>
                   <span className="h-1.5 w-32 rounded-full bg-navy/10">
-                    <span className={`block h-1.5 rounded-full ${tone(t.pct)}`} style={{ width: `${t.pct}%` }} />
+                    <span className="block h-1.5 rounded-full" style={{ width: `${t.pct}%`, background: scaleColor(t.pct) }} />
                   </span>
-                  <span className={`w-12 text-right font-semibold ${toneText(t.pct)}`}>{t.pct}%</span>
+                  <span className="w-14 text-right">
+                    <Chip p={t.pct}>{t.pct}%</Chip>
+                  </span>
                   <span className="w-28 text-right text-xs text-muted">{t.weak.length ? `слабо у ${t.weak.length}` : "у всех ок"}</span>
                 </button>
                 {openTopic === t.topic ? (
@@ -246,25 +277,7 @@ export function TestReport({
           </ul>
         </section>
       ) : view === "matrix" ? (
-        <Matrix
-          sections={full.sections}
-          questions={full.questions}
-          attempts={finished}
-          answers={scopeAnswers}
-          nameOf={nameOf}
-          topicOf={topicOf}
-          mode="answers"
-        />
-      ) : view === "time" ? (
-        <Matrix
-          sections={full.sections}
-          questions={full.questions}
-          attempts={finished}
-          answers={scopeAnswers}
-          nameOf={nameOf}
-          topicOf={topicOf}
-          mode="time"
-        />
+        <Matrix sections={full.sections} questions={full.questions} attempts={finished} answers={scopeAnswers} nameOf={nameOf} topicOf={topicOf} />
       ) : view === "students" ? (
         <section className="sp-glass overflow-x-auto rounded-3xl border">
           <table className="w-full min-w-[760px] text-sm">
@@ -297,9 +310,9 @@ export function TestReport({
                       </td>
                       <td className="px-3 py-2.5">
                         {a?.finished_at ? (
-                          <span className={`font-semibold ${toneText(p ?? 0)}`}>
+                          <Chip p={p ?? 0}>
                             {a.score}/{a.max_score} · {p}%
-                          </span>
+                          </Chip>
                         ) : a ? (
                           <span className="text-xs text-gold">проходит</span>
                         ) : (
@@ -365,7 +378,7 @@ export function TestReport({
                       <span className="block max-w-xs truncate text-xs text-muted">{(q.stem || q.passage).slice(0, 80)}</span>
                     </td>
                     <td className="px-3 py-2 text-xs text-navy">{topicOf(q.id)}</td>
-                    <td className={`px-3 py-2 font-semibold ${toneText(p)}`}>{total ? `${p}% (${right}/${total})` : "—"}</td>
+                    <td className="px-3 py-2">{total ? <Chip p={p}>{`${p}% (${right}/${total})`}</Chip> : "—"}</td>
                     <td className="px-3 py-2 text-xs text-navy">{top ? `${top[0]} — ${top[1]} уч.` : "—"}</td>
                     <td className="px-3 py-2 text-xs text-muted">{empty || "—"}</td>
                     <td className="max-w-[16rem] px-3 py-2 text-xs text-navy">{wrongNames.length ? wrongNames.join(", ") : "—"}</td>
@@ -392,10 +405,19 @@ function median(xs: number[]): number {
   return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
 }
 
+/** Вариант ответа с текстом: «B — текст варианта». */
+function answerText(q: TestFull["questions"][number], a: string): string {
+  if (!a) return "";
+  if (q.kind !== "choice") return a;
+  const i = a.toUpperCase().charCodeAt(0) - 65;
+  const opt = q.options[i];
+  return opt ? `${a.toUpperCase()} — ${opt}` : a;
+}
+
 /**
- * Таблица «ученик × вопрос».
- * answers — ✓/✗ с ответом ученика, итоги по ученику и по вопросу;
- * time — секунды на вопрос: оранжевым долго (в 1,5 раза дольше медианы группы), голубым быстро (в 2 раза быстрее).
+ * Таблица «ученик × вопрос»: ✓/✗ с ответом ученика, итоги по ученику и по вопросу (цвет — по шкале из 7 ступеней).
+ * «Показать время» — секунды на вопрос в каждой клетке: оранжевым долго (в 1,5 раза дольше медианы группы), голубым быстро.
+ * Наведение на клетку — весь ответ ученика и верный ответ; нажатие — подробности по вопросу под таблицей.
  */
 function Matrix({
   sections,
@@ -404,7 +426,6 @@ function Matrix({
   answers,
   nameOf,
   topicOf,
-  mode,
 }: {
   sections: TestFull["sections"];
   questions: TestFull["questions"];
@@ -412,8 +433,10 @@ function Matrix({
   answers: AnswerRow[];
   nameOf: Map<string, string>;
   topicOf: (qid: string) => string;
-  mode: "answers" | "time";
 }) {
+  const [showTime, setShowTime] = useState(false);
+  const [hover, setHover] = useState<{ qid: string; attemptId: string | null; x: number; y: number } | null>(null);
+  const [openQ, setOpenQ] = useState<string | null>(null);
   const cols = sections
     .slice()
     .sort((a, b) => a.position - b.position)
@@ -433,40 +456,64 @@ function Matrix({
       const time = list.reduce((s, x) => s + (x?.time_ms ?? 0), 0);
       return { a, list, right, wrong: cols.length - right - empty, empty, time };
     })
-    .sort((x, y) => (mode === "time" ? y.time - x.time : y.right - x.right));
+    .sort((x, y) => y.right - x.right);
   const hasTime = answers.some((a) => a.time_ms > 0);
-
-  if (mode === "time" && !hasTime) {
-    return <p className="rounded-3xl border border-dashed border-white/15 px-4 py-8 text-center text-sm text-muted">Время на вопросы записывается для попыток, начатых после обновления сайта.</p>;
-  }
+  const label = (qid: string) => {
+    const c = cols.find((x) => x.q.id === qid);
+    return c ? `${c.s.section === "math" ? "Math" : "Verbal"} ${c.s.position}.${c.q.position}` : "";
+  };
+  const point = (e: React.MouseEvent, qid: string, attemptId: string | null) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    setHover({ qid, attemptId, x: r.left + r.width / 2, y: r.bottom });
+  };
+  const open = (qid: string) => {
+    setOpenQ((v) => (v === qid ? null : qid));
+    setHover(null);
+    window.setTimeout(() => document.getElementById("matrix-question")?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
+  };
+  const hq = hover ? cols.find((c) => c.q.id === hover.qid)?.q : null;
+  const hx = hover && hover.attemptId ? ans.get(`${hover.attemptId}:${hover.qid}`) : undefined;
+  const ha = hover && hover.attemptId ? attempts.find((a) => a.id === hover.attemptId) : undefined;
 
   return (
     <section className="sp-glass rounded-3xl border">
-      <p className="px-4 pt-3 text-xs text-muted">
-        {mode === "answers" ? (
-          <>
-            <span className="text-emerald-600">✓</span> верно · <span className="text-burgundy">✗ B</span> неверно (что выбрал) · <span className="text-muted">—</span> без ответа. Наведите на
-            номер — тема вопроса.
-          </>
-        ) : (
-          <>
-            Секунды на вопрос. <span className="rounded bg-orange-400/30 px-1">долго</span> — в 1,5 раза дольше, чем у группы обычно;{" "}
-            <span className="rounded bg-sky-400/30 px-1">быстро</span> — в 2 раза быстрее. Красная рамка — ответ неверный.
-          </>
-        )}
-      </p>
+      <div className="flex flex-wrap items-center gap-3 px-4 pt-3 text-xs text-muted">
+        <span>
+          <span className="text-emerald-600">✓</span> верно · <span className="text-burgundy">✗ B</span> неверно (что выбрал) · — без ответа. Наведите на клетку — весь ответ, нажмите — разбор вопроса.
+        </span>
+        {hasTime ? (
+          <button
+            type="button"
+            aria-pressed={showTime}
+            onClick={() => setShowTime((v) => !v)}
+            className={`rounded-full border px-3 py-1 text-xs font-semibold ${showTime ? "border-gold bg-gold text-gold-ink" : "border-white/20 text-navy hover:border-gold/60"}`}
+          >
+            {showTime ? "Скрыть время" : "Показать время"}
+          </button>
+        ) : null}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 px-4 pt-2 text-xs text-muted">
+        Доля верных: <ScaleLegend />
+        {showTime ? (
+          <span className="ml-2">
+            Время, сек: <span className="rounded bg-orange-400/30 px-1">долго</span> — в 1,5 раза дольше, чем у группы обычно; <span className="rounded bg-sky-400/30 px-1">быстро</span> — в 2 раза быстрее.
+          </span>
+        ) : null}
+      </div>
       <div className="overflow-x-auto">
         <table className="mt-2 text-xs">
           <thead>
             <tr className="border-b border-white/[0.07] text-muted">
               <th className="sticky left-0 z-10 bg-[var(--background)] px-3 py-2 text-left font-normal">Ученик</th>
               {cols.map(({ q, s }) => (
-                <th key={q.id} title={topicOf(q.id)} className="px-1 py-2 text-center font-normal">
-                  <span className={s.section === "math" ? "text-[#4f6bd8]" : "text-gold"}>{s.section === "math" ? "M" : "V"}</span>
-                  {q.position}
+                <th key={q.id} className="px-1 py-2 text-center font-normal">
+                  <button type="button" onClick={() => open(q.id)} title={topicOf(q.id)} className={`rounded px-0.5 hover:underline ${openQ === q.id ? "ring-1 ring-gold" : ""}`}>
+                    <span className={s.section === "math" ? "text-[#4f6bd8]" : "text-gold"}>{s.section === "math" ? "M" : "V"}</span>
+                    {q.position}
+                  </button>
                 </th>
               ))}
-              <th className="px-3 py-2 text-left font-normal">{mode === "answers" ? "✓ / ✗ / —" : "Всего"}</th>
+              <th className="px-3 py-2 text-left font-normal">✓ / ✗ / —{showTime ? " · время" : ""}</th>
             </tr>
           </thead>
           <tbody>
@@ -475,69 +522,192 @@ function Matrix({
                 <td className="sticky left-0 z-10 max-w-[12rem] truncate bg-[var(--background)] px-3 py-1.5 text-sm text-navy">{nameOf.get(a.student_id) ?? "Ученик"}</td>
                 {list.map((x, i) => {
                   const q = cols[i].q;
-                  if (mode === "time") {
-                    const ms = x?.time_ms ?? 0;
-                    const m = med.get(q.id) ?? 0;
-                    const tone = !ms || !m ? "" : ms > m * 1.5 ? "bg-orange-400/30" : ms < m / 2 ? "bg-sky-400/30" : "";
-                    return (
-                      <td key={q.id} className="px-0.5 py-1 text-center">
-                        <span
-                          title={`${topicOf(q.id)} · ${x?.is_correct ? "верно" : x?.answer ? "неверно" : "без ответа"}`}
-                          className={`inline-block min-w-[2.2rem] rounded px-1 py-0.5 tabular-nums text-navy ${tone} ${x && !x.is_correct ? "ring-1 ring-burgundy/60" : ""}`}
-                        >
-                          {ms ? Math.round(ms / 1000) : "—"}
-                        </span>
-                      </td>
-                    );
-                  }
+                  const ms = x?.time_ms ?? 0;
+                  const m = med.get(q.id) ?? 0;
+                  const slow = !ms || !m ? "" : ms > m * 1.5 ? "bg-orange-400/30" : ms < m / 2 ? "bg-sky-400/30" : "";
                   return (
-                    <td key={q.id} className="px-0.5 py-1 text-center">
-                      <span
-                        title={`${topicOf(q.id)}${x?.answer ? ` · ответ: ${x.answer}` : ""}`}
+                    <td key={q.id} className="px-0.5 py-1 text-center align-top">
+                      <button
+                        type="button"
+                        onMouseEnter={(e) => point(e, q.id, a.id)}
+                        onMouseLeave={() => setHover(null)}
+                        onFocus={(e) => point(e as unknown as React.MouseEvent, q.id, a.id)}
+                        onBlur={() => setHover(null)}
+                        onClick={() => open(q.id)}
+                        aria-label={`${nameOf.get(a.student_id) ?? "Ученик"}, ${label(q.id)}: ${x?.is_correct ? "верно" : x?.answer ? `неверно, ответ ${x.answer}` : "без ответа"}`}
                         className={`inline-block min-w-[1.9rem] rounded px-1 py-0.5 ${x?.is_correct ? "bg-emerald-500/15 text-emerald-700" : x?.answer ? "bg-burgundy/15 text-burgundy" : "text-muted"}`}
                       >
                         {x?.is_correct ? "✓" : x?.answer ? `✗ ${x.answer.length > 3 ? x.answer.slice(0, 3) + "…" : x.answer}` : "—"}
-                      </span>
+                      </button>
+                      {showTime ? <span className={`mt-0.5 block rounded tabular-nums text-navy ${slow}`}>{ms ? Math.round(ms / 1000) : "—"}</span> : null}
                     </td>
                   );
                 })}
                 <td className="whitespace-nowrap px-3 py-1.5 text-sm">
-                  {mode === "answers" ? (
-                    <>
-                      <span className="text-emerald-600">{right}</span> / <span className="text-burgundy">{wrong}</span> / <span className="text-muted">{empty}</span>
-                    </>
-                  ) : (
-                    <span className="text-navy">{secLabel(Math.round(time / 1000))}</span>
-                  )}
+                  <Chip p={pct(right, cols.length)} title={`${pct(right, cols.length)}% верно`}>
+                    {right}
+                  </Chip>{" "}
+                  / <span className="text-burgundy">{wrong}</span> / <span className="text-muted">{empty}</span>
+                  {showTime ? <span className="block text-xs text-navy">{secLabel(Math.round(time / 1000))}</span> : null}
                 </td>
               </tr>
             ))}
           </tbody>
           <tfoot>
             <tr className="text-muted">
-              <td className="sticky left-0 z-10 bg-[var(--background)] px-3 py-2 text-left">{mode === "answers" ? "Верно" : "Обычно"}</td>
-              {cols.map(({ q }) => {
-                if (mode === "time") {
-                  const m = med.get(q.id) ?? 0;
-                  return (
-                    <td key={q.id} className="px-0.5 py-2 text-center tabular-nums">
-                      {m ? Math.round(m / 1000) : "—"}
-                    </td>
-                  );
-                }
-                const c = rows.filter((r) => r.list[cols.findIndex((x) => x.q.id === q.id)]?.is_correct).length;
-                const p = rows.length ? c / rows.length : 0;
+              <td className="sticky left-0 z-10 bg-[var(--background)] px-3 py-2 text-left">Верно</td>
+              {cols.map(({ q }, idx) => {
+                const c = rows.filter((r) => r.list[idx]?.is_correct).length;
+                const p = pct(c, rows.length);
                 return (
-                  <td key={q.id} className={`px-0.5 py-2 text-center font-semibold ${p < 0.5 ? "text-burgundy" : p < 0.8 ? "text-gold" : "text-emerald-600"}`}>
-                    {c}/{rows.length}
+                  <td key={q.id} className="px-0.5 py-2 text-center">
+                    <button type="button" onClick={() => open(q.id)} onMouseEnter={(e) => point(e, q.id, null)} onMouseLeave={() => setHover(null)}>
+                      <Chip p={p}>
+                        {c}/{rows.length}
+                      </Chip>
+                    </button>
                   </td>
                 );
               })}
               <td />
             </tr>
+            {showTime ? (
+              <tr className="text-muted">
+                <td className="sticky left-0 z-10 bg-[var(--background)] px-3 py-1 text-left">Обычно, сек</td>
+                {cols.map(({ q }) => {
+                  const m = med.get(q.id) ?? 0;
+                  return (
+                    <td key={q.id} className="px-0.5 py-1 text-center tabular-nums">
+                      {m ? Math.round(m / 1000) : "—"}
+                    </td>
+                  );
+                })}
+                <td />
+              </tr>
+            ) : null}
           </tfoot>
         </table>
       </div>
+
+      {openQ ? (
+        <QuestionDetail
+          q={cols.find((c) => c.q.id === openQ)!.q}
+          label={label(openQ)}
+          topic={topicOf(openQ)}
+          rows={rows.map((r) => ({ name: nameOf.get(r.a.student_id) ?? "Ученик", x: r.list[cols.findIndex((c) => c.q.id === openQ)] }))}
+          medianMs={med.get(openQ) ?? 0}
+          onClose={() => setOpenQ(null)}
+        />
+      ) : null}
+
+      {hover && hq && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              role="tooltip"
+              className="pointer-events-none fixed z-[100] w-[min(90vw,22rem)] -translate-x-1/2 rounded-xl border border-navy/15 bg-white p-3 text-xs leading-relaxed text-[#1f2a44] shadow-2xl"
+              style={{ left: Math.min(Math.max(hover.x, 180), window.innerWidth - 180), top: hover.y + 6 }}
+            >
+              <p className="font-semibold">
+                {label(hq.id)} · {topicOf(hq.id)}
+              </p>
+              {ha ? (
+                <>
+                  <p className="mt-1">{nameOf.get(ha.student_id) ?? "Ученик"}</p>
+                  {hx?.answer ? (
+                    <p className={hx.is_correct ? "text-emerald-700" : "text-[#b4232f]"}>
+                      {hx.is_correct ? "✓ " : "✗ "}Ответ: <MathText text={answerText(hq, hx.answer)} />
+                    </p>
+                  ) : (
+                    <p className="text-[#6b7280]">Без ответа</p>
+                  )}
+                  {hx && hx.time_ms > 0 ? <p className="text-[#6b7280]">Время: {secLabel(Math.round(hx.time_ms / 1000))}</p> : null}
+                </>
+              ) : null}
+              {!hx?.is_correct ? (
+                <p className="mt-1 text-emerald-700">
+                  Верно: <MathText text={answerText(hq, hq.answer)} />
+                </p>
+              ) : null}
+              <p className="mt-1 text-[#6b7280]">Нажмите — разбор вопроса</p>
+            </div>,
+            document.body,
+          )
+        : null}
     </section>
+  );
+}
+
+/** Разбор вопроса под таблицей: текст, варианты, верный ответ, кто что ответил. */
+function QuestionDetail({
+  q,
+  label,
+  topic,
+  rows,
+  medianMs,
+  onClose,
+}: {
+  q: TestFull["questions"][number];
+  label: string;
+  topic: string;
+  rows: { name: string; x: AnswerRow | undefined }[];
+  medianMs: number;
+  onClose: () => void;
+}) {
+  const by = new Map<string, string[]>();
+  rows.forEach(({ name, x }) => {
+    const k = x?.answer ? x.answer.toUpperCase() : "";
+    by.set(k, [...(by.get(k) ?? []), name]);
+  });
+  const right = rows.filter((r) => r.x?.is_correct).length;
+  const p = pct(right, rows.length);
+  return (
+    <div id="matrix-question" className="m-4 rounded-2xl border border-gold/40 bg-white/[0.03] p-4 text-sm">
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="font-semibold text-navy">
+          {label} · {topic}
+        </p>
+        <Chip p={p}>
+          {right}/{rows.length} верно
+        </Chip>
+        {medianMs ? <span className="text-xs text-muted">обычно {secLabel(Math.round(medianMs / 1000))}</span> : null}
+        <button type="button" onClick={onClose} className="ml-auto text-xs text-muted hover:text-navy">
+          ✕ закрыть
+        </button>
+      </div>
+      {q.passage ? (
+        <details className="mt-2">
+          <summary className="cursor-pointer text-xs text-muted">Текст к вопросу</summary>
+          <MathText text={q.passage} className="mt-1 block text-navy" />
+        </details>
+      ) : null}
+      <MathText text={q.stem} className="mt-2 block text-navy" />
+      {q.kind === "choice" ? (
+        <ul className="mt-3 space-y-1.5">
+          {q.options.map((o, i) => {
+            const L = String.fromCharCode(65 + i);
+            const ok = q.answer.toUpperCase() === L;
+            const who = by.get(L) ?? [];
+            return (
+              <li key={L} className={`rounded-xl border px-3 py-2 ${ok ? "border-emerald-500/60 bg-emerald-500/10" : who.length ? "border-burgundy/30 bg-burgundy/5" : "border-white/10"}`}>
+                <span className="font-semibold text-navy">{L}.</span> <MathText text={o} className="text-navy" /> {ok ? <span className="text-xs font-semibold text-emerald-600">— верный</span> : null}
+                {who.length ? <span className="mt-0.5 block text-xs text-muted">{who.length}: {who.join(", ")}</span> : null}
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <div className="mt-3 space-y-1 text-sm">
+          <p className="text-emerald-600">Верный ответ: {q.answer}</p>
+          {[...by.entries()]
+            .filter(([k]) => k)
+            .map(([k, names]) => (
+              <p key={k} className="text-navy">
+                <span className="font-mono">{k}</span> — {names.join(", ")}
+              </p>
+            ))}
+        </div>
+      )}
+      {by.get("")?.length ? <p className="mt-2 text-xs text-muted">Без ответа: {by.get("")!.join(", ")}</p> : null}
+    </div>
   );
 }

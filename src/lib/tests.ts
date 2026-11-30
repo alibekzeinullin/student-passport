@@ -394,6 +394,8 @@ export interface RunState {
   current?: { position: number; title: string; section: "verbal" | "math"; minutes: number; calculator: boolean; seconds_left: number };
   questions?: RunQuestion[];
   answers?: Record<string, { answer: string; flagged: boolean }>;
+  /** Перерыв между Verbal и Math: сколько секунд осталось (0 — перерыва нет). */
+  break_seconds_left?: number;
 }
 
 export async function loadAttemptState(attemptId: string): Promise<RunState> {

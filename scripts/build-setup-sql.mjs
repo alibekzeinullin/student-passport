@@ -31,6 +31,7 @@ const ORDER = [
   "migration-sat-6b.sql",
   "migration-mentoring-goals.sql",
   "migration-sat-7.sql",
+  "migration-sat-8.sql",
   "migration-parent-reports.sql",
   "migration-program-plan.sql",
   "migration-pinned.sql",

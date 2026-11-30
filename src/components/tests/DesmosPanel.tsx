@@ -37,22 +37,22 @@ export function DesmosPanel({ onClose }: { onClose: () => void }) {
   }, []);
 
   return (
-    <aside className="flex w-full max-w-[28rem] shrink-0 flex-col border-l border-navy/10 bg-white" aria-label="Калькулятор Desmos">
+    <aside className="flex w-full max-w-[28rem] shrink-0 flex-col border-l border-navy/10 bg-white" aria-label="Desmos calculator">
       <div className="flex items-center justify-between border-b border-navy/10 px-3 py-2">
         <span className="text-sm font-semibold text-navy">Desmos</span>
         <button type="button" onClick={onClose} className="text-xs text-muted hover:text-navy">
-          скрыть
+          Hide
         </button>
       </div>
       {failed ? (
         <div className="space-y-3 p-4 text-sm text-navy">
-          <p>Калькулятор откроется в отдельном окне — держите его рядом с тестом.</p>
+          <p>The calculator opens in a separate window — keep it next to the test.</p>
           <button
             type="button"
             className="rounded-full bg-gold px-4 py-2 font-semibold text-gold-ink"
             onClick={() => window.open("https://www.desmos.com/calculator", "desmos", "width=520,height=720,noopener")}
           >
-            Открыть Desmos
+            Open Desmos
           </button>
         </div>
       ) : (

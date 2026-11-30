@@ -114,6 +114,16 @@ with sync_playwright() as p:
     if other_id:
         rest("PATCH", f"/rest/v1/groups?id=eq.{other_id}", te, {"name": "взлом"})
         ok(sql(f"select name from groups where id='{other_id}'") == "SAT-3A", "чужую группу не переименовать")
+    # Расписание: в «Мои» только свои занятия; во «Все группы» — цвета учителей
+    page.goto(BASE + "/admin/lessons")
+    expect(page.get_by_role("heading", name="Расписание")).to_be_visible()
+    page.wait_for_timeout(1200)
+    titles = page.locator("button[title^='Ведёт:']").evaluate_all("els => els.map(e => e.title)")
+    ok(all("Ерлан" in t for t in titles), f"в «Мои» только занятия Ерлана ({len(titles)})")
+    page.get_by_role("button", name="Все группы").click()
+    expect(page.get_by_label("Цвета учителей")).to_be_visible()
+    others = page.locator("button[title^='Ведёт:']").evaluate_all("els => els.map(e => e.title)")
+    ok(len(others) >= len(titles), "во «Все группы» видны и чужие занятия, с цветом учителя")
     code, _ = rest("DELETE", f"/rest/v1/groups?id=eq.{gid}", te)
     ok(sql(f"select count(*) from groups where id='{gid}'") == "1", "удалить группу учитель не может")
     logout(page)
