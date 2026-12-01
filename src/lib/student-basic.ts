@@ -17,9 +17,11 @@ export interface StudentBasic {
   entrance_verbal: number | null;
   entrance_math: number | null;
   entrance_note: string;
+  /** вступительный в свободном формате: «SAT 1350», «17/20», «12/14» */
+  entrance_result: string;
 }
 
-const COLS = "id, school, class_name, birth_date, phone, parent_name, parent_phone, sat_note, entrance_date, entrance_verbal, entrance_math, entrance_note";
+const COLS = "id, school, class_name, birth_date, phone, parent_name, parent_phone, sat_note, entrance_date, entrance_verbal, entrance_math, entrance_note, entrance_result";
 
 export async function loadStudentBasic(studentId: string): Promise<StudentBasic | null> {
   const { data, error } = await createClient().from("students").select(COLS).eq("id", studentId).maybeSingle();
@@ -41,15 +43,14 @@ export async function saveStudentBasic(b: StudentBasic) {
   if (error) throw new Error(friendly(error.message));
 }
 
-export async function saveStudentEntrance(b: Pick<StudentBasic, "id" | "entrance_date" | "entrance_verbal" | "entrance_math" | "entrance_note">) {
+export async function saveStudentEntrance(b: Pick<StudentBasic, "id" | "entrance_date" | "entrance_result" | "entrance_note">) {
   const { error } = await createClient().rpc("set_student_entrance", {
     p_student: b.id,
     p_date: b.entrance_date || null,
-    p_verbal: b.entrance_verbal,
-    p_math: b.entrance_math,
+    p_result: b.entrance_result,
     p_note: b.entrance_note,
   });
-  if (error) throw new Error(error.message.includes("check") ? "Баллы вступительного — от 200 до 800" : friendly(error.message));
+  if (error) throw new Error(friendly(error.message));
 }
 
 /** Возраст по дате рождения (полных лет). */

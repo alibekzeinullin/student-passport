@@ -22,7 +22,7 @@ export function StudentSatStats({
   studentId: string;
   results: ResultsData;
   target: number | null;
-  entrance?: { date: string | null; verbal: number | null; math: number | null; note: string } | null;
+  entrance?: { date: string | null; result: string; note: string } | null;
   forStudent?: boolean;
 }) {
   const [ranks, setRanks] = useState<RankPoint[]>([]);
@@ -43,9 +43,6 @@ export function StudentSatStats({
   const mocks = studentMocks(studentId, results);
   const practices = studentPractices(studentId, results);
   const rows = [
-    ...(entrance && entrance.verbal && entrance.math
-      ? [{ key: "entrance", label: "Вступительный", date: entrance.date ?? "", verbal: entrance.verbal, math: entrance.math, total: entrance.verbal + entrance.math, kind: "entrance" as const, place: null as RankPoint | null }]
-      : []),
     ...mocks.map((m) => ({
       key: m.mock.id,
       label: m.mock.title,
@@ -59,7 +56,7 @@ export function StudentSatStats({
     ...official.map((o) => ({ key: o.id, label: "Официальный SAT", date: o.exam_date, verbal: o.verbal, math: o.math, total: o.total, kind: "official" as const, place: null as RankPoint | null })),
   ].sort((a, b) => (a.date || "").localeCompare(b.date || ""));
   const best = rows.reduce((m, r) => Math.max(m, r.total), 0);
-  const first = rows.find((r) => r.kind !== "official")?.total ?? null;
+  const first = rows[0]?.total ?? null;
   const last = rows.at(-1)?.total ?? null;
 
   const bySection = (k: "verbal" | "math") => practices.filter((p) => p.section === k);
@@ -105,7 +102,7 @@ export function StudentSatStats({
                       <td className="py-1.5 pr-3 text-navy">
                         <span
                           className="mr-2 inline-block h-2.5 w-2.5 rounded-full align-middle"
-                          style={{ background: r.kind === "official" ? "#b8892c" : r.kind === "entrance" ? "#64748b" : SAT_COLORS.mock }}
+                          style={{ background: r.kind === "official" ? "#b8892c" : SAT_COLORS.mock }}
                         />
                         {r.label}
                       </td>
@@ -133,7 +130,12 @@ export function StudentSatStats({
         ) : (
           <p className="mt-2 text-sm text-muted">Моков пока не было.</p>
         )}
-        {entrance?.note ? <p className="mt-2 text-xs text-muted">Вступительный: {entrance.note}</p> : null}
+        {entrance?.result ? (
+          <p className="mt-2 text-sm text-navy">
+            <span className="text-muted">Вступительный{entrance.date ? ` (${fmtDay(entrance.date)})` : ""}:</span> <span className="font-semibold">{entrance.result}</span>
+            {entrance.note ? <span className="text-muted"> · {entrance.note}</span> : null}
+          </p>
+        ) : null}
       </section>
 
       {/* Практисы по темам */}

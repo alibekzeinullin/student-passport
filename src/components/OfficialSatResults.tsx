@@ -7,9 +7,9 @@ import { fmtDay, isoDate } from "@/lib/lessons";
 import { addOfficial, deleteOfficial, loadOfficial, type OfficialResult } from "@/lib/sat-student";
 
 /** Официальный SAT ученика — вносят и удаляют только учителя SAT (ученик видит у себя в графике). */
-export function OfficialSatResults({ studentId }: { studentId: string }) {
+export function OfficialSatResults({ studentId, startAdding = false }: { studentId: string; startAdding?: boolean }) {
   const [list, setList] = useState<OfficialResult[]>([]);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(startAdding);
   const [date, setDate] = useState(isoDate(new Date()));
   const [verbal, setVerbal] = useState("");
   const [math, setMath] = useState("");

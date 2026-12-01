@@ -819,7 +819,7 @@ function Approvals({
   return (
     <section className="sp-glass rounded-3xl border px-5 py-4" aria-label="Одобрение и перенос в моки">
       <h3 className="text-base text-navy">Перенос в моки</h3>
-      <p className="mt-0.5 text-xs text-muted">Учитель Verbal и учитель Math проверяют свои разделы и одобряют. Когда одобрены оба — баллы можно перенести в «Пробные экзамены».</p>
+      <p className="mt-0.5 text-xs text-muted">Учитель Verbal и учитель Math проверяют свои разделы и одобряют. Когда одобрены оба — баллы можно перенести в «Моки».</p>
       <ul className="mt-3 space-y-2">
         {full.assignments.map((asg) => {
           const done = attempts.filter((a) => a.assignment_id === asg.id && a.finished_at).length;
@@ -872,8 +872,8 @@ function Approvals({
                     disabled={!all || !done || !canEditGroup(asg.group_id)}
                     title={!all ? "Нужны одобрения обоих учителей" : undefined}
                     onClick={() => {
-                      if (!window.confirm(`Перенести баллы ${done} учеников группы ${groupName(asg.group_id)} в «Пробные экзамены»? Шкала 200–800 примерная — по доле баллов.`)) return;
-                      void act(() => transferToMock(asg.id), "Баллы перенесены в «Результаты → Пробные экзамены»");
+                      if (!window.confirm(`Перенести баллы ${done} учеников группы ${groupName(asg.group_id)} в «Моки»? Шкала 200–800 примерная — по доле баллов.`)) return;
+                      void act(() => transferToMock(asg.id), "Баллы перенесены в «Результаты → Моки»");
                     }}
                   >
                     Перенести в моки

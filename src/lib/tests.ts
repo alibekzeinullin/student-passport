@@ -498,7 +498,7 @@ export async function compressImage(dataUrl: string, maxWidth = 1000, quality = 
 }
 
 /**
- * Перенести результаты группы в «Пробные экзамены» (для динамики и места по моку). Считает сервер:
+ * Перенести результаты группы в «Моки» (для динамики и места по моку). Считает сервер:
  * Verbal и Math 200–800 по доле набранных баллов. Только Full mock и только после одобрения обоих учителей.
  */
 export async function transferToMock(assignmentId: string): Promise<number> {

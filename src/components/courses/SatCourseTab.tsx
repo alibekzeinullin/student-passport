@@ -637,7 +637,7 @@ function MockChart({
         </>
       ) : (
         <p className="mt-4 text-sm text-muted">
-          Пробных экзаменов пока не было.
+          Моков пока не было.
         </p>
       )}
 

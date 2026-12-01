@@ -125,7 +125,7 @@ with sync_playwright() as p:
     page.get_by_role("tab", name="Таблица группы").click()
     page.locator("#res-group").select_option(label="SAT-3B")
     page.locator("tr", has_text="Ахметов Тимур").first.get_by_role("button", name="Ахметов Тимур").click()
-    page.get_by_role("button", name="+ Внести результат").click()
+    page.get_by_role("button", name="+ Официальный SAT").click()
     page.locator("#of-verbal").fill("615")
     page.locator("#of-math").fill("650")
     page.get_by_role("button", name="Сохранить", exact=True).click()

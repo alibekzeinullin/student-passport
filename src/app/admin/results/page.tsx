@@ -15,7 +15,6 @@ import {
   loadComments,
   loadResults,
   parsePaste,
-  pathToTarget,
   pctOf,
   saveMockResults,
   setTopicPracticeUrl,
@@ -133,7 +132,7 @@ export default function ResultsPage() {
           {(
             [
               ["overview", "Таблица группы"],
-              ["mocks", "Пробные экзамены"],
+              ["mocks", "Моки"],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -253,7 +252,7 @@ function Overview({
   canEdit: boolean;
   today: string;
 }) {
-  const [openStudent, setOpenStudent] = useState<{ id: string; full: boolean } | null>(null);
+  const [openStudent, setOpenStudent] = useState<string | null>(null);
   const group = groupsData.groups.find((g) => g.id === groupId);
   const roster = groupsData.roster.filter((r) => r.group_id === groupId);
   const streamMocks = results.mocks.filter((m) => m.stream_id === group?.stream_id).slice(-6);
@@ -261,7 +260,9 @@ function Overview({
   const groupPractices = results.practices.filter((p) => p.group_id === groupId).sort((a, b) => a.practice_date.localeCompare(b.practice_date));
   const topicName = (id: string | null, title: string) => (id ? (results.topics.find((t) => t.id === id)?.name ?? title) : title || "Практис");
   const topicSection = (id: string | null) => (id ? (results.topics.find((t) => t.id === id)?.section ?? null) : null);
-  const open = roster.find((r) => r.student_id === openStudent?.id) ?? null;
+  const open = roster.find((r) => r.student_id === openStudent) ?? null;
+  // ДЗ и посещаемость: ниже 80% — красный, 100% — зелёный
+  const pctClass = (v: number | null | undefined) => (v == null ? "text-muted" : v < 80 ? "font-semibold text-burgundy" : v >= 100 ? "font-semibold text-emerald-600" : "text-navy");
 
   if (roster.length === 0) return <p className="text-sm text-muted">В группе пока нет учеников.</p>;
 
@@ -286,8 +287,8 @@ function Overview({
 
   return (
     <>
-      <div className="sp-glass overflow-x-auto rounded-3xl border">
-        <table className="w-full min-w-[920px] text-sm">
+      <div className="sp-glass overflow-x-auto rounded-3xl border pb-3">
+        <table className="w-full min-w-[720px] text-sm">
           <thead>
             <tr className="text-left text-xs uppercase tracking-[0.1em] text-muted">
               <th rowSpan={2} className="sticky left-0 z-10 bg-[var(--card)] px-4 py-2 align-bottom font-normal">
@@ -307,9 +308,6 @@ function Overview({
                 Цель
               </th>
               <th rowSpan={2} className="px-3 py-2 align-bottom font-normal">
-                Путь к цели
-              </th>
-              <th rowSpan={2} className="px-3 py-2 align-bottom font-normal">
                 ДЗ
               </th>
               <th rowSpan={2} className="px-3 py-2 align-bottom font-normal">
@@ -318,7 +316,6 @@ function Overview({
               <th rowSpan={2} className="px-3 py-2 align-bottom font-normal">
                 Статус
               </th>
-              <th rowSpan={2} className="px-3 py-2 align-bottom font-normal" />
             </tr>
             <tr className="border-b border-white/[0.07] text-left text-[11px] text-muted">
               {streamMocks.map((m) => (
@@ -344,21 +341,20 @@ function Overview({
               const mocks = studentMocks(r.student_id, results);
               const totals = mocks.map((m) => m.result.total as number);
               const st = stats.get(r.student_id);
-              const path = pathToTarget(totals[0] ?? null, totals.at(-1) ?? null, r.target_score);
               const status = studentStatus(totals, st?.attendance_pct ?? null, st?.homework_pct ?? null);
-              const isOpen = openStudent?.id === r.student_id;
+              const isOpen = openStudent === r.student_id;
               return (
                 <tr
                   key={r.student_id}
-                  onClick={() => setOpenStudent(isOpen ? null : { id: r.student_id, full: false })}
-                  className={`cursor-pointer border-b border-white/[0.04] transition hover:bg-white/[0.03] ${isOpen ? "bg-gold/[0.06]" : ""}`}
+                  onClick={() => setOpenStudent(isOpen ? null : r.student_id)}
+                  className={`cursor-pointer border-b border-white/[0.04] transition last:border-b-0 hover:bg-white/[0.03] ${isOpen ? "bg-gold/[0.06]" : ""}`}
                 >
                   <td className="sticky left-0 z-10 bg-[var(--card)] px-4 py-2.5">
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        setOpenStudent(isOpen ? null : { id: r.student_id, full: false });
+                        setOpenStudent(isOpen ? null : r.student_id);
                       }}
                       className="text-left text-navy hover:underline"
                     >
@@ -380,7 +376,7 @@ function Overview({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        setOpenStudent({ id: r.student_id, full: true });
+                        setOpenStudent(r.student_id);
                       }}
                       title="Вся статистика ученика"
                       className="rounded-lg border border-gold/60 bg-gold/15 px-2 py-0.5 font-semibold text-gold hover:bg-gold/25"
@@ -388,34 +384,10 @@ function Overview({
                       {r.target_score ?? "—"}
                     </button>
                   </td>
-                  <td className="px-3 py-2.5">
-                    {path === null ? (
-                      <span className="text-muted">—</span>
-                    ) : (
-                      <div className="flex items-center gap-2">
-                        <div className="h-1.5 w-16 rounded-full bg-white/10">
-                          <div className="h-1.5 rounded-full bg-gold" style={{ width: `${path}%` }} />
-                        </div>
-                        <span className="text-xs text-muted">{path}%</span>
-                      </div>
-                    )}
-                  </td>
-                  <td className="px-3 py-2.5 text-navy">{st?.homework_pct != null ? `${st.homework_pct}%` : "—"}</td>
-                  <td className="px-3 py-2.5 text-navy">{st?.attendance_pct != null ? `${st.attendance_pct}%` : "—"}</td>
+                  <td className={`px-3 py-2.5 ${pctClass(st?.homework_pct)}`}>{st?.homework_pct != null ? `${st.homework_pct}%` : "—"}</td>
+                  <td className={`px-3 py-2.5 ${pctClass(st?.attendance_pct)}`}>{st?.attendance_pct != null ? `${st.attendance_pct}%` : "—"}</td>
                   <td className="px-3 py-2.5">
                     <span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_CLASS[status]}`}>{STATUS_LABELS[status]}</span>
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setOpenStudent({ id: r.student_id, full: true });
-                      }}
-                      className="whitespace-nowrap text-xs text-gold hover:underline"
-                    >
-                      подробнее
-                    </button>
                   </td>
                 </tr>
               );
@@ -425,7 +397,7 @@ function Overview({
       </div>
       <p className="text-xs text-muted">
         Практисы попадают в таблицу сами, когда ученики решают практис на сайте (первая попытка → перерешивание). Статус: «риск» — посещаемость ниже 75%, ДЗ ниже 60% или балл упал между моками;
-        «растёт» — +30 и больше. Нажмите на ученика — краткая сводка, на цель или «подробнее» — вся информация.
+        «растёт» — +30 и больше. ДЗ и посещаемость: ниже 80% — красным, 100% — зелёным. Нажмите на ученика — вся информация.
       </p>
       {open ? (
         <StudentPanel
@@ -435,8 +407,6 @@ function Overview({
           run={run}
           canEdit={canEdit}
           today={today}
-          full={openStudent?.full ?? false}
-          onFull={(v) => setOpenStudent({ id: open.student_id, full: v })}
           onClose={() => setOpenStudent(null)}
         />
       ) : null}
@@ -450,8 +420,6 @@ function StudentPanel({
   run,
   canEdit,
   today,
-  full,
-  onFull,
   onClose,
 }: {
   student: RosterRow;
@@ -459,10 +427,9 @@ function StudentPanel({
   run: Run;
   canEdit: boolean;
   today: string;
-  full: boolean;
-  onFull: (v: boolean) => void;
   onClose: () => void;
 }) {
+  const [extra, setExtra] = useState<"official" | "entrance" | null>(null);
   const [basic, setBasic] = useState<StudentBasic | null>(null);
   const [basicRev, setBasicRev] = useState(0);
   useEffect(() => {
@@ -475,8 +442,8 @@ function StudentPanel({
     };
   }, [student.student_id, basicRev]);
   useEffect(() => {
-    if (full) document.getElementById("student-full")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [full]);
+    document.getElementById("student-full")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [student.student_id]);
   const { user } = useAuth();
   const [comments, setComments] = useState<CommentRow[] | null>(null);
   const [body, setBody] = useState("");
@@ -526,7 +493,7 @@ function StudentPanel({
   }, [student.student_id, version]);
 
   return (
-    <section className="sp-rise sp-glass rounded-3xl border border-gold/30 px-5 py-5 sm:px-6">
+    <section id="student-full" className="sp-rise sp-glass scroll-mt-4 rounded-3xl border border-gold/30 px-5 py-5 sm:px-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-2xl font-light text-navy">{student.full_name}</h3>
@@ -536,14 +503,9 @@ function StudentPanel({
           </p>
           {weak.length ? <p className="mt-1 text-sm text-muted">Слабые темы: {weak.map((w) => `${w.name} ${w.pct}%`).join(", ")}</p> : null}
         </div>
-        <div className="flex items-center gap-3">
-          <Button type="button" variant={full ? "secondary" : "primary"} onClick={() => onFull(!full)}>
-            {full ? "Краткая версия" : "Полная информация"}
-          </Button>
-          <button type="button" onClick={onClose} className="text-sm text-muted hover:text-navy">
-            Закрыть
-          </button>
-        </div>
+        <button type="button" onClick={onClose} className="text-sm text-muted hover:text-navy">
+          Закрыть
+        </button>
       </div>
 
       {basic ? (
@@ -556,25 +518,14 @@ function StudentPanel({
         />
       ) : null}
 
-      {full ? (
-        <div id="student-full" className="mt-4 space-y-4 border-t border-white/10 pt-4">
-          <StudentSatStats
-            studentId={student.student_id}
-            results={results}
-            target={student.target_score}
-            entrance={basic ? { date: basic.entrance_date, verbal: basic.entrance_verbal, math: basic.entrance_math, note: basic.entrance_note } : null}
-          />
-          {basic && canEdit ? (
-            <EntranceForm
-              key={`e-${basic.id}-${basicRev}`}
-              basic={basic}
-              onSave={(b) => run(() => saveStudentEntrance(b), "Вступительный экзамен сохранён").then((ok) => (ok ? setBasicRev((v) => v + 1) : undefined))}
-            />
-          ) : null}
-        </div>
-      ) : null}
-
-      <OfficialSatResults studentId={student.student_id} />
+      <div className="mt-4 space-y-4 border-t border-white/10 pt-4">
+        <StudentSatStats
+          studentId={student.student_id}
+          results={results}
+          target={student.target_score}
+          entrance={basic ? { date: basic.entrance_date, result: basic.entrance_result, note: basic.entrance_note } : null}
+        />
+      </div>
 
       {oh.length ? (
         <div className="mt-4 rounded-2xl border border-violet-500/30 bg-violet-500/[0.05] px-4 py-3">
@@ -670,6 +621,35 @@ function StudentPanel({
         ))}
         {comments && comments.length === 0 ? <li className="text-sm text-muted">Комментариев пока нет.</li> : null}
       </ul>
+
+      {/* Редко нужно: официальный SAT и вступительный — по кнопке */}
+      {canEdit ? (
+        <div className="mt-5 border-t border-white/10 pt-4">
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant={extra === "official" ? "secondary" : "ghost"} onClick={() => setExtra((v) => (v === "official" ? null : "official"))}>
+              {extra === "official" ? "Скрыть" : "+ Официальный SAT"}
+            </Button>
+            <Button type="button" variant={extra === "entrance" ? "secondary" : "ghost"} onClick={() => setExtra((v) => (v === "entrance" ? null : "entrance"))}>
+              {extra === "entrance" ? "Скрыть" : basic?.entrance_result ? "Вступительный экзамен" : "+ Вступительный экзамен"}
+            </Button>
+          </div>
+          {extra === "official" ? <OfficialSatResults studentId={student.student_id} startAdding /> : null}
+          {extra === "entrance" && basic ? (
+            <EntranceForm
+              key={`e-${basic.id}-${basicRev}`}
+              basic={basic}
+              onSave={(b) =>
+                run(() => saveStudentEntrance(b), "Вступительный экзамен сохранён").then((ok) => {
+                  if (ok) {
+                    setBasicRev((v) => v + 1);
+                    setExtra(null);
+                  }
+                })
+              }
+            />
+          ) : null}
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -719,7 +699,7 @@ function Mocks({
         </div>
         {manager ? (
           <Button type="button" variant={creating ? "secondary" : "primary"} onClick={() => setCreating((v) => !v)} className="ml-auto">
-            {creating ? "Отмена" : "+ Пробный экзамен"}
+            {creating ? "Отмена" : "+ Мок"}
           </Button>
         ) : null}
       </div>
@@ -752,7 +732,7 @@ function Mocks({
             </button>
           );
         })}
-        {mocks.length === 0 ? <p className="text-sm text-muted">Пробных экзаменов в этом потоке пока нет.</p> : null}
+        {mocks.length === 0 ? <p className="text-sm text-muted">Моков в этом потоке пока нет.</p> : null}
       </div>
 
       {open ? (
@@ -784,7 +764,7 @@ function Mocks({
                   void run(async () => {
                     await deleteMock(open.id);
                     setOpenMock(null);
-                  }, "Пробный экзамен удалён");
+                  }, "Мок удалён");
                 }
               : undefined
           }
@@ -820,7 +800,7 @@ function NewMockForm({ defaultTitle, today, onSubmit }: { defaultTitle: string; 
       >
         Создать
       </Button>
-      <p className="text-xs text-muted">Пробный экзамен общий для всего потока: баллы вносят учителя групп.</p>
+      <p className="text-xs text-muted">Мок общий для всего потока: баллы вносят учителя групп.</p>
     </section>
   );
 }
@@ -1075,37 +1055,27 @@ function Info({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Вступительный экзамен: старые результаты вносит учитель (для новеньких — после онлайн-теста). */
+/** Вступительный экзамен в свободном формате: «SAT 1350», «17/20», «12/14». */
 function EntranceForm({ basic, onSave }: { basic: StudentBasic; onSave: (b: StudentBasic) => Promise<unknown> }) {
   const [b, setB] = useState(basic);
-  const changed =
-    b.entrance_date !== basic.entrance_date || b.entrance_verbal !== basic.entrance_verbal || b.entrance_math !== basic.entrance_math || b.entrance_note !== basic.entrance_note;
+  const changed = b.entrance_date !== basic.entrance_date || b.entrance_result !== basic.entrance_result || b.entrance_note !== basic.entrance_note;
   return (
-    <details className="rounded-2xl border border-white/10 px-4 py-3" open={!basic.entrance_verbal}>
-      <summary className="cursor-pointer text-xs uppercase tracking-[0.12em] text-muted">Вступительный экзамен{basic.entrance_verbal && basic.entrance_math ? ` · ${basic.entrance_verbal + basic.entrance_math}` : " · не внесён"}</summary>
-      <div className="mt-3 grid gap-3 sm:grid-cols-5">
-        <div>
-          <Label htmlFor="en-date">Дата</Label>
-          <Input id="en-date" type="date" value={b.entrance_date ?? ""} onChange={(e) => setB({ ...b, entrance_date: e.target.value || null })} />
-        </div>
-        <div>
-          <Label htmlFor="en-v">Verbal</Label>
-          <Input id="en-v" inputMode="numeric" value={b.entrance_verbal ?? ""} onChange={(e) => setB({ ...b, entrance_verbal: toInt(e.target.value) })} placeholder="200–800" />
-        </div>
-        <div>
-          <Label htmlFor="en-m">Math</Label>
-          <Input id="en-m" inputMode="numeric" value={b.entrance_math ?? ""} onChange={(e) => setB({ ...b, entrance_math: toInt(e.target.value) })} placeholder="200–800" />
-        </div>
-        <div className="sm:col-span-2">
-          <Label htmlFor="en-note">Комментарий к вступительному</Label>
-          <Input id="en-note" value={b.entrance_note} onChange={(e) => setB({ ...b, entrance_note: e.target.value })} placeholder="Где писал, что показал" />
-        </div>
-        <div className="sm:col-span-5">
-          <Button type="button" variant="secondary" disabled={!changed} onClick={() => void onSave(b)}>
-            Сохранить вступительный
-          </Button>
-        </div>
+    <div className="mt-3 grid gap-3 rounded-2xl border border-white/10 px-4 py-3 sm:grid-cols-[10rem_14rem_1fr_auto] sm:items-end">
+      <div>
+        <Label htmlFor="en-date">Дата</Label>
+        <Input id="en-date" type="date" value={b.entrance_date ?? ""} onChange={(e) => setB({ ...b, entrance_date: e.target.value || null })} />
       </div>
-    </details>
+      <div>
+        <Label htmlFor="en-result">Результат</Label>
+        <Input id="en-result" value={b.entrance_result} onChange={(e) => setB({ ...b, entrance_result: e.target.value })} placeholder="SAT 1350 · 17/20 · 12/14" />
+      </div>
+      <div>
+        <Label htmlFor="en-note">Комментарий к вступительному</Label>
+        <Input id="en-note" value={b.entrance_note} onChange={(e) => setB({ ...b, entrance_note: e.target.value })} placeholder="Где писал, что показал" />
+      </div>
+      <Button type="button" disabled={!changed} onClick={() => void onSave(b)}>
+        Сохранить
+      </Button>
+    </div>
   );
 }
