@@ -79,7 +79,7 @@ export default function TestEditorPage({ params }: { params: Promise<{ id: strin
 
   return (
     <RequireAuth role={["admin", "staff"]} allow={canOpenGroups}>
-      <div className="sp-rise mx-auto min-w-0 max-w-6xl space-y-5 px-4 py-6 sm:px-6 sm:py-8">
+      <div className="sp-rise mx-auto w-full min-w-0 max-w-[1920px] space-y-5 px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
         <Link href="/admin/tests" className="text-sm text-muted hover:text-navy">
           ← Все тесты
         </Link>

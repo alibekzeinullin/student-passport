@@ -120,7 +120,7 @@ export default function ResultsPage() {
 
   return (
     <RequireAuth role={["admin", "staff"]} allow={canOpenGroups}>
-      <div className="sp-rise mx-auto min-w-0 max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+      <div className="sp-rise mx-auto w-full min-w-0 max-w-[1920px] space-y-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
         <div>
           <p className="text-xs font-medium uppercase tracking-[0.16em] text-gold">SAT</p>
           <h2 className="mt-1 text-3xl font-light tracking-tight text-navy sm:text-4xl">Результаты</h2>
@@ -290,7 +290,7 @@ function Overview({
         <table className="w-full min-w-[920px] text-sm">
           <thead>
             <tr className="text-left text-xs uppercase tracking-[0.1em] text-muted">
-              <th rowSpan={2} className="sticky left-0 z-10 bg-[var(--background)] px-4 py-2 align-bottom font-normal">
+              <th rowSpan={2} className="sticky left-0 z-10 bg-[var(--card)] px-4 py-2 align-bottom font-normal">
                 Ученик
               </th>
               {streamMocks.length ? (
@@ -322,14 +322,14 @@ function Overview({
             </tr>
             <tr className="border-b border-white/[0.07] text-left text-[11px] text-muted">
               {streamMocks.map((m) => (
-                <th key={m.id} className="max-w-[7rem] px-3 pb-2 font-normal" title={`${m.title} · ${fmtDay(m.mock_date)}`}>
+                <th key={m.id} className="max-w-[9rem] px-3 pb-2 font-normal" title={`${m.title} · ${fmtDay(m.mock_date)}`}>
                   <span className="line-clamp-2">{m.title}</span>
                 </th>
               ))}
               {groupPractices.map((p) => {
                 const sec = topicSection(p.topic_id);
                 return (
-                  <th key={p.id} className="max-w-[7rem] px-2 pb-2 font-normal" title={`${topicName(p.topic_id, p.title)} · ${fmtDay(p.practice_date)} · задач: ${p.max_score}`}>
+                  <th key={p.id} className="max-w-[9rem] px-2 pb-2 font-normal" title={`${topicName(p.topic_id, p.title)} · ${fmtDay(p.practice_date)} · задач: ${p.max_score}`}>
                     <span className="line-clamp-2" style={{ color: sec ? SAT_COLORS[sec] : undefined }}>
                       {topicName(p.topic_id, p.title)}
                     </span>
@@ -353,7 +353,7 @@ function Overview({
                   onClick={() => setOpenStudent(isOpen ? null : { id: r.student_id, full: false })}
                   className={`cursor-pointer border-b border-white/[0.04] transition hover:bg-white/[0.03] ${isOpen ? "bg-gold/[0.06]" : ""}`}
                 >
-                  <td className="sticky left-0 z-10 bg-[var(--background)] px-4 py-2.5">
+                  <td className="sticky left-0 z-10 bg-[var(--card)] px-4 py-2.5">
                     <button
                       type="button"
                       onClick={(e) => {

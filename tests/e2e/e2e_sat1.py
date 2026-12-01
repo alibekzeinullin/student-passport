@@ -258,10 +258,13 @@ with sync_playwright() as p:
     # замена учителя SAT-3A на Марата с будущей даты
     panel = page.get_by_text("Учителя и куратор").locator("..")
     panel.get_by_label("Сотрудник").select_option(label="Марат Сейтов")
-    panel.get_by_label("С даты", exact=True).fill("2026-12-01")
+    import datetime as _dt
+    _swap = _dt.date.today() + _dt.timedelta(days=1)
+    _months = ["янв.", "февр.", "мар.", "апр.", "мая", "июн.", "июл.", "авг.", "сент.", "окт.", "нояб.", "дек."]
+    panel.get_by_label("С даты", exact=True).fill(_swap.isoformat())
     panel.get_by_role("button", name="Назначить").click()
-    expect(page.get_by_text("с 1 дек. 2026 г. учитель Марат Сейтов", exact=False)).to_be_visible()
-    ok(sql("select ends_on from group_staff gs join staff_members m using(user_id) where m.full_name='Асель Нурланова'") == "2026-11-30", "текущий учитель работает до дня перед заменой")
+    expect(page.get_by_text(f"с {_swap.day} {_months[_swap.month - 1]} {_swap.year} г. учитель Марат Сейтов", exact=False)).to_be_visible()
+    ok(sql("select ends_on from group_staff gs join staff_members m using(user_id) where m.full_name='Асель Нурланова'") == _dt.date.today().isoformat(), "текущий учитель работает до дня перед заменой")
     page.screenshot(path=f"{SHOTS}/06-replace-teacher.png", full_page=True)
 
     page.goto(BASE + "/admin/team")

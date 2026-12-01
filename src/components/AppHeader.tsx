@@ -43,6 +43,7 @@ export function AppHeader() {
   const isParentGuest = pathname.startsWith("/parent/");
   // разделы SAT (и все страницы сотрудника SAT) — в светлой теме
   const sat = inSatSection(pathname);
+  const wide = /^\/admin\/(lessons|results|tests|groups)/.test(pathname);
   setThemeUser(Boolean(user));
   // запоминаем раздел, чтобы общие страницы («Аккаунты», «Команда»…) открывались в нём же
   useEffect(() => rememberSection(pathname), [pathname]);
@@ -66,7 +67,8 @@ export function AppHeader() {
 
   return (
     <header className="relative z-40 border-b print:hidden border-white/[0.07] bg-[#121b29]/70 text-navy backdrop-blur-md">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6">
+      {/* страницы SAT для сотрудников — во всю ширину экрана (широкие таблицы), шапка вместе с ними */}
+      <div className={`mx-auto px-4 sm:px-6 ${wide ? "w-full max-w-[1920px] lg:px-10" : "max-w-6xl"}`}>
         <div className="flex flex-wrap items-center justify-between gap-3 py-3">
           <div className="flex min-w-0 items-center gap-5">
             <Link href={isParentGuest ? "/" : homeHref} className="flex min-w-0 items-center gap-3">
