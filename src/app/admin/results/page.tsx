@@ -12,6 +12,7 @@ import {
   createMock,
   deleteComment,
   deleteMock,
+  updateMock,
   loadComments,
   loadResults,
   parsePaste,
@@ -324,7 +325,7 @@ function Overview({
                 </th>
               ))}
               {groupPractices.map((p) => {
-                const sec = topicSection(p.topic_id);
+                const sec = topicSection(p.topic_id) ?? p.section ?? null;
                 return (
                   <th key={p.id} className="max-w-[9rem] px-2 pb-2 font-normal" title={`${topicName(p.topic_id, p.title)} · ${fmtDay(p.practice_date)} · задач: ${p.max_score}`}>
                     <span className="line-clamp-2" style={{ color: sec ? SAT_COLORS[sec] : undefined }}>
@@ -708,8 +709,8 @@ function Mocks({
         <NewMockForm
           defaultTitle={`Mock ${mocks.length + 1}`}
           today={today}
-          onSubmit={async (title, date) => {
-            if (await run(() => createMock({ streamId, title, date }), `${title} добавлен`)) setCreating(false);
+          onSubmit={async (title, date, note) => {
+            if (await run(() => createMock({ streamId, title, date, note }), `${title} добавлен`)) setCreating(false);
           }}
         />
       ) : null}
@@ -729,11 +730,14 @@ function Mocks({
               <span className="block text-xs text-muted">
                 {fmtDay(m.mock_date)} · {n} из {roster.length}
               </span>
+              {m.note ? <span className="block max-w-[14rem] truncate text-xs italic text-muted">{m.note}</span> : null}
             </button>
           );
         })}
         {mocks.length === 0 ? <p className="text-sm text-muted">Моков в этом потоке пока нет.</p> : null}
       </div>
+
+      {open && manager ? <MockMeta key={`meta-${open.id}-${open.mock_date}-${open.note}-${open.title}`} mock={open} run={run} /> : open?.note ? <p className="text-sm text-muted">Комментарий: {open.note}</p> : null}
 
       {open ? (
         <ScoreEditor
@@ -775,33 +779,65 @@ function Mocks({
   );
 }
 
-function NewMockForm({ defaultTitle, today, onSubmit }: { defaultTitle: string; today: string; onSubmit: (title: string, date: string) => Promise<void> }) {
+function NewMockForm({ defaultTitle, today, onSubmit }: { defaultTitle: string; today: string; onSubmit: (title: string, date: string | null, note: string) => Promise<void> }) {
   const [title, setTitle] = useState(defaultTitle);
   const [date, setDate] = useState(today);
+  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   return (
     <section className="sp-rise flex flex-wrap items-end gap-3 rounded-3xl border border-gold/25 bg-[#162030] px-5 py-5 sm:px-6">
       <div>
         <Label htmlFor="nm-title">Название</Label>
-        <Input id="nm-title" value={title} onChange={(e) => setTitle(e.target.value)} className="w-48" />
+        <Input id="nm-title" value={title} onChange={(e) => setTitle(e.target.value)} className="w-48" placeholder="BB 8" />
       </div>
       <div>
-        <Label htmlFor="nm-date">Дата</Label>
+        <Label htmlFor="nm-date">Дата (можно позже)</Label>
         <Input id="nm-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-44" />
+      </div>
+      <div className="min-w-56 flex-1">
+        <Label htmlFor="nm-note">Комментарий</Label>
+        <Input id="nm-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Bluebook 8, писали в 8:00…" />
       </div>
       <Button
         type="button"
-        disabled={busy || !title.trim() || !date}
+        disabled={busy || !title.trim()}
         onClick={async () => {
           setBusy(true);
-          await onSubmit(title, date);
+          await onSubmit(title, date || null, note);
           setBusy(false);
         }}
       >
         Создать
       </Button>
-      <p className="text-xs text-muted">Мок общий для всего потока: баллы вносят учителя групп.</p>
+      <p className="w-full text-xs text-muted">Мок общий для всего потока: баллы вносят учителя групп. Дату можно оставить пустой и добавить позже.</p>
     </section>
+  );
+}
+
+/** Название, дата (можно пустая) и комментарий мока — правит руководитель. */
+function MockMeta({ mock, run }: { mock: ResultsData["mocks"][number]; run: Run }) {
+  const [title, setTitle] = useState(mock.title);
+  const [date, setDate] = useState(mock.mock_date ?? "");
+  const [note, setNote] = useState(mock.note);
+  const changed = title.trim() !== mock.title || (date || null) !== mock.mock_date || note.trim() !== mock.note;
+  return (
+    <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-white/10 px-4 py-3">
+      <div>
+        <Label htmlFor="mm-title">Название</Label>
+        <Input id="mm-title" value={title} onChange={(e) => setTitle(e.target.value)} className="w-44" />
+      </div>
+      <div>
+        <Label htmlFor="mm-date">Дата</Label>
+        <Input id="mm-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-44" />
+      </div>
+      <div className="min-w-56 flex-1">
+        <Label htmlFor="mm-note">Комментарий к моку</Label>
+        <Input id="mm-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Что за тест, условия, общая цель…" />
+      </div>
+      <Button type="button" variant="secondary" disabled={!changed || !title.trim()} onClick={() => void run(() => updateMock(mock.id, { title: title.trim(), mock_date: date || null, note: note.trim() }), "Мок сохранён")}>
+        Сохранить мок
+      </Button>
+    </div>
   );
 }
 

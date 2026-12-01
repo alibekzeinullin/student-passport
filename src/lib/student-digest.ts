@@ -2,7 +2,7 @@
 
 import { createClient } from "@/lib/supabase/client";
 import { addDays, isoDate } from "@/lib/lessons";
-import { loadResults, studentMocks, studentPractices, weakTopics, type ResultsData, type TopicScore } from "@/lib/results";
+import { loadResults, mockSortKey, studentMocks, studentPractices, weakTopics, type ResultsData, type TopicScore } from "@/lib/results";
 import { loadOfficial, type OfficialResult } from "@/lib/sat-student";
 
 /**
@@ -14,7 +14,8 @@ export interface Digest {
   /** true — с даты прошлой обратной связи, false — за месяц */
   sinceFeedback: boolean;
   lessons: { total: number; present: number; late: number; absent: number; hwDone: number; hwPartial: number; hwNone: number; activeHigh: number; activeLow: number };
-  mocks: { title: string; date: string; verbal: number; math: number; total: number }[];
+  /** date — дата мока (может быть пустой); sort — ключ сортировки */
+  mocks: { title: string; date: string | null; sort: string; verbal: number; math: number; total: number }[];
   official: OfficialResult[];
   target: number | null;
   satDate: string | null;
@@ -131,6 +132,7 @@ export async function loadStudentDigest(studentId: string, lastFeedback: string 
     mocks: studentMocks(studentId, res).map((m) => ({
       title: m.mock.title,
       date: m.mock.mock_date,
+      sort: mockSortKey(m.mock),
       verbal: m.result.verbal ?? 0,
       math: m.result.math ?? 0,
       total: m.result.total ?? 0,
@@ -165,11 +167,11 @@ function pct(a: number, b: number): number {
 }
 
 /** Последний результат (мок или официальный SAT) и предыдущий — для динамики. */
-export function lastScores(d: Digest): { last: { label: string; date: string; total: number; verbal: number; math: number } | null; prev: number | null } {
+export function lastScores(d: Digest): { last: { label: string; date: string | null; total: number; verbal: number; math: number } | null; prev: number | null } {
   const all = [
-    ...d.mocks.map((m) => ({ label: `мок «${m.title}»`, date: m.date, total: m.total, verbal: m.verbal, math: m.math })),
-    ...d.official.map((o) => ({ label: "официальный SAT", date: o.exam_date, total: o.total, verbal: o.verbal, math: o.math })),
-  ].sort((a, b) => a.date.localeCompare(b.date));
+    ...d.mocks.map((m) => ({ label: `мок «${m.title}»`, date: m.date, sort: m.sort, total: m.total, verbal: m.verbal, math: m.math })),
+    ...d.official.map((o) => ({ label: "официальный SAT", date: o.exam_date as string | null, sort: o.exam_date, total: o.total, verbal: o.verbal, math: o.math })),
+  ].sort((a, b) => a.sort.localeCompare(b.sort));
   return { last: all.at(-1) ?? null, prev: all.length > 1 ? all[all.length - 2].total : null };
 }
 
@@ -193,7 +195,7 @@ export function familyDraft(firstName: string, d: Digest): string {
   if (last) {
     const delta = prev !== null ? last.total - prev : null;
     lines.push(
-      `— Последний результат: ${last.label} (${dayMonth(last.date)}) — ${last.total} (Verbal ${last.verbal}, Math ${last.math})${delta ? `, ${delta > 0 ? "+" : ""}${delta} к предыдущему` : ""}.`,
+      `— Последний результат: ${last.label}${last.date ? ` (${dayMonth(last.date)})` : ""} — ${last.total} (Verbal ${last.verbal}, Math ${last.math})${delta ? `, ${delta > 0 ? "+" : ""}${delta} к предыдущему` : ""}.`,
     );
     if (d.target) lines.push(last.total >= d.target ? `— Цель ${d.target} достигнута.` : `— До цели ${d.target} осталось ${d.target - last.total} баллов.`);
   }

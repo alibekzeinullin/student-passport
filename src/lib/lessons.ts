@@ -128,7 +128,8 @@ export function hhmm(time: string): string {
   return time.slice(0, 5);
 }
 
-export function fmtDay(iso: string): string {
+export function fmtDay(iso: string | null): string {
+  if (!iso) return "без даты";
   return new Date(`${iso}T12:00:00Z`).toLocaleDateString("ru-RU", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 }
 

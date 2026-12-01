@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { fmtDay } from "@/lib/lessons";
-import { SECTION_LABELS, studentMocks, studentPractices, weakTopics, type ResultsData, type TopicScore } from "@/lib/results";
+import { mockSortKey, SECTION_LABELS, studentMocks, studentPractices, weakTopics, type ResultsData, type TopicScore } from "@/lib/results";
 import { loadOfficial, loadRankHistory, type OfficialResult, type RankPoint } from "@/lib/sat-student";
 import { SAT_COLORS } from "@/lib/sat-colors";
 import { ScaleLegend, ScoreChip } from "@/components/sat/ScoreChip";
@@ -47,14 +47,15 @@ export function StudentSatStats({
       key: m.mock.id,
       label: m.mock.title,
       date: m.mock.mock_date,
+      sort: mockSortKey(m.mock),
       verbal: m.result.verbal ?? 0,
       math: m.result.math ?? 0,
       total: m.result.total ?? 0,
       kind: "mock" as const,
       place: ranks.find((r) => r.mock_id === m.mock.id) ?? null,
     })),
-    ...official.map((o) => ({ key: o.id, label: "Официальный SAT", date: o.exam_date, verbal: o.verbal, math: o.math, total: o.total, kind: "official" as const, place: null as RankPoint | null })),
-  ].sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+    ...official.map((o) => ({ key: o.id, label: "Официальный SAT", date: o.exam_date, sort: o.exam_date, verbal: o.verbal, math: o.math, total: o.total, kind: "official" as const, place: null as RankPoint | null })),
+  ].sort((a, b) => a.sort.localeCompare(b.sort));
   const best = rows.reduce((m, r) => Math.max(m, r.total), 0);
   const first = rows[0]?.total ?? null;
   const last = rows.at(-1)?.total ?? null;

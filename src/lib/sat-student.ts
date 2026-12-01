@@ -2,7 +2,7 @@
 
 import { createClient } from "@/lib/supabase/client";
 import { LESSON_COLUMNS, type LessonRow } from "@/lib/lessons";
-import type { MockRow, MockResultRow, ResultsData } from "@/lib/results";
+import { mockSortKey, type MockRow, type MockResultRow, type ResultsData } from "@/lib/results";
 
 /** Данные кабинета SAT ученика сверх занятий и результатов: офиц. экзамены, место по моку, отметки, домашка. */
 
@@ -181,7 +181,7 @@ export function computeAchievements(input: AchievementInput): Achievement[] {
 
   // 2) Рост по мокам (вместе с официальным SAT)
   const totals = [
-    ...input.mocks.map((m) => ({ date: m.mock.mock_date, total: m.result.total ?? 0 })),
+    ...input.mocks.map((m) => ({ date: mockSortKey(m.mock), total: m.result.total ?? 0 })),
     ...input.official.map((o) => ({ date: o.exam_date, total: o.total })),
   ]
     .filter((t) => t.total > 0)

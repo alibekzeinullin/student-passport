@@ -16,7 +16,16 @@ export interface MockRow {
   id: string;
   stream_id: string | null;
   title: string;
-  mock_date: string;
+  /** может быть пустой — дату внесут позже */
+  mock_date: string | null;
+  /** комментарий к моку: что за тест, условия и т.п. */
+  note: string;
+  created_at: string;
+}
+
+/** Ключ сортировки мока: дата, а у мока без даты — когда его завели. */
+export function mockSortKey(m: Pick<MockRow, "mock_date" | "created_at">): string {
+  return m.mock_date ?? m.created_at.slice(0, 10);
 }
 
 export interface MockResultRow {
@@ -34,6 +43,8 @@ export interface PracticeRow {
   topic_id: string | null;
   title: string;
   max_score: number;
+  /** раздел практиса без темы (Verbal / Math) */
+  section?: "math" | "verbal" | null;
 }
 
 export interface PracticeResultRow {
@@ -78,9 +89,9 @@ export async function loadResults(): Promise<ResultsData> {
   const supabase = createClient();
   const [topics, mocks, mr, practices, pr] = await Promise.all([
     supabase.from("sat_topics").select("id, section, name, sort, practice_url").eq("active", true).order("section").order("sort"),
-    supabase.from("mocks").select("id, stream_id, title, mock_date").order("mock_date"),
+    supabase.from("mocks").select("id, stream_id, title, mock_date, note, created_at").order("created_at"),
     supabase.from("mock_results").select("mock_id, student_id, verbal, math, total"),
-    supabase.from("practices").select("id, group_id, practice_date, topic_id, title, max_score").order("practice_date"),
+    supabase.from("practices").select("id, group_id, practice_date, topic_id, title, max_score, section").order("practice_date"),
     supabase.from("practice_results").select("practice_id, student_id, attempt, correct"),
   ]);
   fail(topics.error);
@@ -90,7 +101,7 @@ export async function loadResults(): Promise<ResultsData> {
   fail(pr.error);
   return {
     topics: (topics.data as TopicRow[]) ?? [],
-    mocks: (mocks.data as MockRow[]) ?? [],
+    mocks: ((mocks.data as MockRow[]) ?? []).sort((a, b) => mockSortKey(a).localeCompare(mockSortKey(b)) || a.created_at.localeCompare(b.created_at)),
     mockResults: (mr.data as MockResultRow[]) ?? [],
     practices: (practices.data as PracticeRow[]) ?? [],
     practiceResults: (pr.data as PracticeResultRow[]) ?? [],
@@ -105,8 +116,16 @@ export async function setTopicPracticeUrl(topicId: string, url: string) {
   fail(error);
 }
 
-export async function createMock(input: { streamId: string | null; title: string; date: string }) {
-  const { error } = await createClient().from("mocks").insert({ stream_id: input.streamId, title: input.title.trim(), mock_date: input.date });
+export async function createMock(input: { streamId: string | null; title: string; date: string | null; note?: string }) {
+  const { error } = await createClient()
+    .from("mocks")
+    .insert({ stream_id: input.streamId, title: input.title.trim(), mock_date: input.date || null, note: (input.note ?? "").trim() });
+  fail(error);
+}
+
+/** Поменять название, дату (можно убрать) и комментарий мока. */
+export async function updateMock(id: string, patch: { title?: string; mock_date?: string | null; note?: string }) {
+  const { error } = await createClient().from("mocks").update(patch).eq("id", id);
   fail(error);
 }
 
@@ -209,7 +228,7 @@ export function studentMocks(studentId: string, data: Pick<ResultsData, "mocks" 
   return data.mockResults
     .filter((r) => r.student_id === studentId && r.total !== null && byId.has(r.mock_id))
     .map((r) => ({ mock: byId.get(r.mock_id) as MockRow, result: r }))
-    .sort((a, b) => a.mock.mock_date.localeCompare(b.mock.mock_date));
+    .sort((a, b) => mockSortKey(a.mock).localeCompare(mockSortKey(b.mock)) || a.mock.created_at.localeCompare(b.mock.created_at));
 }
 
 /** Сколько пройдено от первого мока до цели, 0–100. */
@@ -263,7 +282,7 @@ export function studentPractices(
       return {
         topicId: p.topic_id,
         name: topic?.name ?? (p.title || "Практис"),
-        section: topic?.section ?? null,
+        section: topic?.section ?? p.section ?? null,
         pct: pctOf(best, p.max_score),
         attempts: rs.length,
         practiceId: p.id,

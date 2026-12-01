@@ -18,6 +18,7 @@ import {
 import {
   loadComments,
   loadResults,
+  mockSortKey,
   pathToTarget,
   pctTone,
   SECTION_LABELS,
@@ -197,6 +198,7 @@ export function SatCourseTab({
       key: m.mock.id,
       label: m.mock.title,
       date: m.mock.mock_date,
+      sort: mockSortKey(m.mock),
       verbal: m.result.verbal ?? 0,
       math: m.result.math ?? 0,
       total: m.result.total ?? 0,
@@ -206,12 +208,13 @@ export function SatCourseTab({
       key: o.id,
       label: "SAT",
       date: o.exam_date,
+      sort: o.exam_date,
       verbal: o.verbal,
       math: o.math,
       total: o.total,
       official: true,
     })),
-  ].sort((a, b) => a.date.localeCompare(b.date));
+  ].sort((a, b) => a.sort.localeCompare(b.sort));
   const last = points.at(-1) ?? null;
   const path = pathToTarget(
     points[0]?.total ?? null,
@@ -516,7 +519,8 @@ export function SatCourseTab({
 interface Point {
   key: string;
   label: string;
-  date: string;
+  date: string | null;
+  sort: string;
   verbal: number;
   math: number;
   total: number;
