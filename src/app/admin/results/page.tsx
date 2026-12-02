@@ -264,19 +264,22 @@ function Overview({
   // в таблице — последние 5 практисов (остальные по кнопке); средний считается по всем
   const groupPractices = allPractices ? everyPractice : everyPractice.slice(-5);
   const hiddenPractices = everyPractice.length - groupPractices.length;
-  const allStreamMocks = results.mocks.filter((m) => m.stream_id === group?.stream_id);
-  /** Средний % по практисам группы (первая попытка) и средний общий балл по мокам потока. */
-  const practiceAvg = (sid: string): number | null => {
-    const pcts = everyPractice.flatMap((p) => {
-      const first = results.practiceResults.filter((r) => r.practice_id === p.id && r.student_id === sid).sort((a, b) => a.attempt - b.attempt)[0];
-      return first ? [pctOf(first.correct, p.max_score)] : [];
-    });
-    return pcts.length ? Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length) : null;
+  // Средний результат группы по каждому моку и каждому практису (практис — первая попытка)
+  const groupIds = new Set(roster.map((r) => r.student_id));
+  const mockGroupAvg = (mockId: string): number | null => {
+    const ts = results.mockResults.filter((x) => x.mock_id === mockId && groupIds.has(x.student_id) && (x.total ?? 0) > 0).map((x) => x.total as number);
+    return ts.length ? Math.round(ts.reduce((a, b) => a + b, 0) / ts.length) : null;
   };
-  const mockAvg = (sid: string): number | null => {
-    const ids = new Set(allStreamMocks.map((m) => m.id));
-    const ts = results.mockResults.filter((x) => ids.has(x.mock_id) && x.student_id === sid && (x.total ?? 0) > 0).map((x) => x.total as number);
-    return ts.length ? Math.round(ts.reduce((a, b) => a + b, 0) / ts.length / 10) * 10 : null;
+  const practiceGroupAvg = (practiceId: string, max: number): number | null => {
+    const firsts = new Map<string, { attempt: number; correct: number }>();
+    results.practiceResults
+      .filter((r) => r.practice_id === practiceId && groupIds.has(r.student_id))
+      .forEach((r) => {
+        const cur = firsts.get(r.student_id);
+        if (!cur || r.attempt < cur.attempt) firsts.set(r.student_id, r);
+      });
+    const pcts = [...firsts.values()].map((r) => pctOf(r.correct, max));
+    return pcts.length ? Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length) : null;
   };
   const topicName = (id: string | null, title: string) => (id ? (results.topics.find((t) => t.id === id)?.name ?? title) : title || "Практис");
   const topicSection = (id: string | null) => (id ? (results.topics.find((t) => t.id === id)?.section ?? null) : null);
@@ -330,9 +333,6 @@ function Overview({
                   Моки
                 </th>
               ) : null}
-              <th rowSpan={2} className="px-3 py-2 align-bottom font-normal" title="Средний общий балл по всем мокам потока">
-                Ср. мок
-              </th>
               {groupPractices.length ? (
                 <th colSpan={groupPractices.length} className="border-b border-white/[0.07] px-3 pt-2 pb-1 text-center font-semibold" style={{ color: SAT_COLORS.practice }}>
                   {allPractices ? "Все практисы" : "Последние практисы"}
@@ -343,9 +343,6 @@ function Overview({
                   ) : null}
                 </th>
               ) : null}
-              <th rowSpan={2} className="px-3 py-2 align-bottom font-normal" title={`Средний % по всем практисам группы (${everyPractice.length}), первая попытка`}>
-                Ср. практис
-              </th>
               <th rowSpan={2} className="px-3 py-2 align-bottom font-normal">
                 Цель
               </th>
@@ -408,18 +405,11 @@ function Overview({
                       {results.mockResults.find((x) => x.mock_id === m.id && x.student_id === r.student_id)?.total ?? "—"}
                     </td>
                   ))}
-                  <td className="px-3 py-2.5 font-semibold text-navy">{mockAvg(r.student_id) ?? <span className="font-normal text-muted">—</span>}</td>
                   {groupPractices.map((p) => (
                     <td key={p.id} className="px-2 py-2.5">
                       {practiceCell(p.id, p.max_score, r.student_id)}
                     </td>
                   ))}
-                  <td className="px-3 py-2.5">
-                    {(() => {
-                      const a = practiceAvg(r.student_id);
-                      return a === null ? <span className="text-muted">—</span> : <ScoreChip p={a}>{a}%</ScoreChip>;
-                    })()}
-                  </td>
                   <td className="px-3 py-2.5">
                     <button
                       type="button"
@@ -442,11 +432,32 @@ function Overview({
               );
             })}
           </tbody>
+          <tfoot>
+            <tr className="border-t-2 border-gold/30 text-navy">
+              <th scope="row" className="sticky left-0 z-10 bg-[var(--card)] px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-[0.1em] text-muted">
+                Среднее по группе
+              </th>
+              {streamMocks.map((m) => (
+                <td key={m.id} className="px-3 py-2.5 font-semibold">
+                  {mockGroupAvg(m.id) ?? <span className="font-normal text-muted">—</span>}
+                </td>
+              ))}
+              {groupPractices.map((p) => {
+                const a = practiceGroupAvg(p.id, p.max_score);
+                return (
+                  <td key={p.id} className="px-2 py-2.5">
+                    {a === null ? <span className="text-muted">—</span> : <ScoreChip p={a}>{a}%</ScoreChip>}
+                  </td>
+                );
+              })}
+              <td colSpan={4} />
+            </tr>
+          </tfoot>
         </table>
       </div>
       <p className="text-xs text-muted">
         Практисы попадают в таблицу сами, когда ученики решают практис на сайте (первая попытка → перерешивание). Видны последние 5{hiddenPractices > 0 ? `, ещё ${hiddenPractices} — по кнопке «показать все»` : ""};
-        средние считаются по всем практисам и всем мокам. Статус: «риск» — посещаемость ниже 75%, ДЗ ниже 60% или балл упал между моками;
+        в последней строке — средний результат группы по каждому моку и практису (практис — по первой попытке). Статус: «риск» — посещаемость ниже 75%, ДЗ ниже 60% или балл упал между моками;
         «растёт» — +30 и больше. ДЗ и посещаемость: ниже 80% — красным, 100% — зелёным. Нажмите на ученика — вся информация.
       </p>
       {open ? (
