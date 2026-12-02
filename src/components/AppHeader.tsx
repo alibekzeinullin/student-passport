@@ -76,7 +76,6 @@ export function AppHeader() {
               <img src="/logo-shield.png" alt="" width={34} height={40} className="h-10 w-auto shrink-0" />
               <span className="min-w-0">
                 <span className="block whitespace-nowrap text-sm font-medium tracking-[0.12em] sm:text-[15px]">TODAY SCHOLARS</span>
-                <span className="block text-xs font-light text-muted sm:text-sm">Digital Passport</span>
               </span>
             </Link>
             {showSwitch ? <SectionSwitch sat={sat} /> : null}

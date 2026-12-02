@@ -142,7 +142,7 @@ export async function downloadBackup(onProgress?: (table: string) => void): Prom
   );
   files["README.txt"] = strToU8(
     [
-      "Резервная копия Digital Passport TODAY Scholars",
+      "Резервная копия TODAY Scholars",
       `Создана: ${new Date().toLocaleString("ru-RU")}`,
       "",
       "csv/ — каждая таблица отдельным файлом, открывается в Excel / Google Sheets.",

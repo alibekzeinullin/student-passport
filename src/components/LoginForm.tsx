@@ -63,11 +63,8 @@ export function LoginForm() {
   return (
     <div className="mx-auto flex w-full max-w-lg flex-col gap-6">
       <div className="text-center">
-        <p className="text-xs font-medium uppercase tracking-[0.2em] text-gold">
+        <h2 className="text-3xl font-light tracking-tight text-navy sm:text-4xl">
           TODAY Scholars
-        </p>
-        <h2 className="mt-3 text-3xl font-light tracking-tight text-navy sm:text-4xl">
-          Digital Passport TODAY Scholars
         </h2>
         <p className="mt-3 text-sm leading-relaxed text-muted">
           Личный кабинет ученика программы: дедлайны, проекты, эссе и прогресс.

@@ -330,6 +330,9 @@ function Overview({
                   Моки
                 </th>
               ) : null}
+              <th rowSpan={2} className="px-3 py-2 align-bottom font-normal" title="Средний общий балл по всем мокам потока">
+                Ср. мок
+              </th>
               {groupPractices.length ? (
                 <th colSpan={groupPractices.length} className="border-b border-white/[0.07] px-3 pt-2 pb-1 text-center font-semibold" style={{ color: SAT_COLORS.practice }}>
                   {allPractices ? "Все практисы" : "Последние практисы"}
@@ -340,9 +343,6 @@ function Overview({
                   ) : null}
                 </th>
               ) : null}
-              <th rowSpan={2} className="px-3 py-2 align-bottom font-normal" title="Средний общий балл по всем мокам потока">
-                Ср. мок
-              </th>
               <th rowSpan={2} className="px-3 py-2 align-bottom font-normal" title={`Средний % по всем практисам группы (${everyPractice.length}), первая попытка`}>
                 Ср. практис
               </th>
@@ -408,12 +408,12 @@ function Overview({
                       {results.mockResults.find((x) => x.mock_id === m.id && x.student_id === r.student_id)?.total ?? "—"}
                     </td>
                   ))}
+                  <td className="px-3 py-2.5 font-semibold text-navy">{mockAvg(r.student_id) ?? <span className="font-normal text-muted">—</span>}</td>
                   {groupPractices.map((p) => (
                     <td key={p.id} className="px-2 py-2.5">
                       {practiceCell(p.id, p.max_score, r.student_id)}
                     </td>
                   ))}
-                  <td className="px-3 py-2.5 font-semibold text-navy">{mockAvg(r.student_id) ?? <span className="font-normal text-muted">—</span>}</td>
                   <td className="px-3 py-2.5">
                     {(() => {
                       const a = practiceAvg(r.student_id);

@@ -5,9 +5,9 @@ import "./globals.css";
 import { SAT_THEME_BOOT } from "@/lib/sat-theme";
 
 export const metadata: Metadata = {
-  title: "Digital Passport TODAY Scholars",
+  title: "TODAY Scholars",
   description:
-    "Digital Passport ученика TODAY Scholars: GPA, SAT/IELTS, спринты, менторство и отчёты для родителей.",
+    "Личный кабинет ученика TODAY Scholars: GPA, SAT/IELTS, спринты, менторство и отчёты для родителей.",
 };
 
 export const viewport = {

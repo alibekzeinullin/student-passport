@@ -52,7 +52,7 @@ export interface AccountRow {
 export function inviteMessage(params: { name: string; login: string; password: string; url: string }): string {
   const first = params.name.trim().split(/\s+/)[0] || "";
   return [
-    `Привет${first ? `, ${first}` : ""}! Твой вход в Digital Passport TODAY Scholars:`,
+    `Привет${first ? `, ${first}` : ""}! Твой вход в TODAY Scholars:`,
     params.url,
     `Логин: ${params.login}`,
     `Пароль: ${params.password}`,

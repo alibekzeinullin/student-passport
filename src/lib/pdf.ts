@@ -80,7 +80,7 @@ function drawHeader(doc: JsPdf, pageWidth: number, reportType: ReportType) {
 
   doc.setFontSize(13);
   doc.setTextColor(255, 255, 255);
-  doc.text("Digital Passport TODAY Scholars", MARGIN, 17);
+  doc.text("TODAY Scholars", MARGIN, 17);
 
   doc.setFont(FONT, "normal");
   doc.setFontSize(9);
@@ -95,7 +95,7 @@ function drawFooter(doc: JsPdf) {
     doc.setFontSize(8);
     doc.setTextColor(...MUTED);
     doc.text(
-      `Сформировано системой «Digital Passport TODAY Scholars»  |  стр. ${i} из ${pageCount}`,
+      `Сформировано системой TODAY Scholars  |  стр. ${i} из ${pageCount}`,
       MARGIN,
       290,
     );

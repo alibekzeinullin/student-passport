@@ -138,7 +138,7 @@ export const AUDIT_LABELS: Record<string, string> = {
 export function staffInviteMessage(params: { name: string; login: string; password: string; url: string; roles: StaffRole[] }): string {
   const first = params.name.trim().split(/\s+/)[0] || "";
   return [
-    `Здравствуйте${first ? `, ${first}` : ""}! Ваш вход в Digital Passport TODAY Scholars:`,
+    `Здравствуйте${first ? `, ${first}` : ""}! Ваш вход в TODAY Scholars:`,
     params.url,
     `Логин: ${params.login}`,
     `Пароль: ${params.password}`,
