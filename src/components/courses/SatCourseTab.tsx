@@ -20,14 +20,10 @@ import {
   loadResults,
   mockSortKey,
   pathToTarget,
-  pctTone,
-  SECTION_LABELS,
   studentMocks,
   studentPractices,
-  weakTopics,
   type CommentRow,
   type ResultsData,
-  type TopicScore,
 } from "@/lib/results";
 import {
   computeAchievements,
@@ -43,6 +39,7 @@ import {
 } from "@/lib/sat-student";
 import { MyTests } from "@/components/tests/MyTests";
 import { StudentSatStats } from "@/components/sat/StudentSatStats";
+import { Redo } from "@/components/sat/Redo";
 import {
   buildScheduleItems,
   ScheduleLegend,
@@ -72,16 +69,6 @@ function daysBetween(from: string, to: string): number {
 /** Цвета разделов: Verbal и Math различимы и в светлой теме. */
 const VERBAL = "#4f6bd8";
 const MATH = "#2a9d8f";
-const TONE_BAR = {
-  low: "bg-burgundy/80",
-  mid: "bg-gold",
-  high: "bg-emerald-500",
-} as const;
-const TONE_CARD = {
-  low: "bg-burgundy/[0.07] border-burgundy/30",
-  mid: "bg-gold/[0.08] border-gold/30",
-  high: "bg-emerald-500/[0.07] border-emerald-500/25",
-} as const;
 const HW_LABEL = {
   done: "сделано",
   partial: "частично",
@@ -187,9 +174,10 @@ export function SatCourseTab({
             practiceResults: results.practiceResults,
             practices: results.practices,
             studentId,
+            target: course.target_score,
           })
         : [],
-    [results, marks, mocks, official, studentId],
+    [results, marks, mocks, official, studentId, course.target_score],
   );
 
   const target = course.target_score;
@@ -342,7 +330,7 @@ export function SatCourseTab({
             </button>
             <section className="sp-glass rounded-3xl border px-5 py-4">
               <p className="flex items-center justify-between text-xs uppercase tracking-[0.12em] text-muted">
-                Место
+                Место в группе
                 {rank ? (
                   <button
                     type="button"
@@ -355,7 +343,8 @@ export function SatCourseTab({
               </p>
               {rank && !showRank ? (
                 <p className="mt-2 text-sm text-muted">
-                  Скрыто — нажмите «показать».
+                  Ваше место в группе по последнему моку. Скрыто — нажмите
+                  «показать».
                 </p>
               ) : rank ? (
                 <>
@@ -367,9 +356,13 @@ export function SatCourseTab({
                     </span>
                   </p>
                   <p className="mt-1 text-sm text-muted">
-                    {rank.mock_title} · {fmtDay(rank.mock_date)}
+                    по последнему моку: {rank.mock_title}
+                    {rank.mock_date ? ` (${fmtDay(rank.mock_date)})` : ""}
                   </p>
-                  <p className="mt-1 text-xs text-muted">Видите только вы.</p>
+                  <p className="mt-1 text-xs text-muted">
+                    Место среди учеников группы по общему баллу. Видите только
+                    вы.
+                  </p>
                 </>
               ) : (
                 <p className="mt-1 text-sm text-muted">
@@ -377,27 +370,34 @@ export function SatCourseTab({
                 </p>
               )}
             </section>
-            <section className="sp-glass flex flex-col justify-center gap-3 rounded-3xl border px-5 py-4">
-              <div className="flex items-baseline justify-between gap-2">
-                <p className="text-xs uppercase tracking-[0.12em] text-muted">
-                  Посещаемость
-                </p>
-                <p className="text-2xl font-light text-navy">
-                  {info?.attendance_pct != null
-                    ? `${info.attendance_pct}%`
-                    : "—"}
-                </p>
-              </div>
-              <div className="flex items-baseline justify-between gap-2">
-                <p className="text-xs uppercase tracking-[0.12em] text-muted">
-                  Домашки
-                </p>
-                <p className="text-2xl font-light text-navy">
-                  {info?.homework_pct != null ? `${info.homework_pct}%` : "—"}
-                </p>
-              </div>
+            <section className="sp-glass flex flex-col justify-center gap-4 rounded-3xl border px-5 py-4">
+              <RateRow label="Посещаемость" pct={info?.attendance_pct ?? null} />
+              <RateRow label="Домашки" pct={info?.homework_pct ?? null} />
             </section>
           </div>
+          {statsOpen && results ? (
+            <section
+              className="sp-rise sp-glass rounded-3xl border border-gold/50 px-5 py-5 sm:px-6"
+              aria-label="Вся статистика"
+            >
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-lg text-navy">Вся статистика</h3>
+                <button
+                  type="button"
+                  onClick={() => setStatsOpen(false)}
+                  className="text-sm text-muted hover:text-navy"
+                >
+                  Закрыть
+                </button>
+              </div>
+              <StudentSatStats
+                studentId={studentId}
+                results={results}
+                target={target}
+                forStudent
+              />
+            </section>
+          ) : null}
           <MyTests />
           {showChart ? (
             <MockChart
@@ -454,33 +454,9 @@ export function SatCourseTab({
               )}
             </div>
           </section>
-          <Redo practices={practices} results={results} />
+          <Redo practices={practices} results={results} limit={5} />
         </div>
       </div>
-
-      {statsOpen && results ? (
-        <section
-          className="sp-rise sp-glass rounded-3xl border border-gold/50 px-5 py-5 sm:px-6"
-          aria-label="Вся статистика"
-        >
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-lg text-navy">Вся статистика</h3>
-            <button
-              type="button"
-              onClick={() => setStatsOpen(false)}
-              className="text-sm text-muted hover:text-navy"
-            >
-              Закрыть
-            </button>
-          </div>
-          <StudentSatStats
-            studentId={studentId}
-            results={results}
-            target={target}
-            forStudent
-          />
-        </section>
-      ) : null}
 
       <Achievements list={achievements} />
 
@@ -760,122 +736,43 @@ function Linkified({ text }: { text: string }) {
 
 // ---------- Что перерешать: все темы, раскрываются ----------
 
-function Redo({
-  practices,
-  results,
-}: {
-  practices: TopicScore[];
-  results: ResultsData | null;
-}) {
-  const [open, setOpen] = useState<string | null>(null);
-  const weak = weakTopics(practices);
-  const urlOf = (topicId: string | null) =>
-    topicId
-      ? (results?.topics.find((t) => t.id === topicId)?.practice_url ?? "")
-      : "";
-
+/** Посещаемость / домашки: подпись, процент и полоска; меньше 80% — красный, 100% — зелёный. */
+function RateRow({ label, pct }: { label: string; pct: number | null }) {
+  const tone =
+    pct === null
+      ? "text-muted"
+      : pct < 80
+        ? "text-burgundy"
+        : pct >= 100
+          ? "text-emerald-600"
+          : "text-navy";
+  const bar =
+    pct === null
+      ? ""
+      : pct < 80
+        ? "bg-burgundy/80"
+        : pct >= 100
+          ? "bg-emerald-500"
+          : "bg-gold";
   return (
-    <section className="sp-glass rounded-3xl border px-5 py-4">
-      <h3 className="text-lg text-navy">Что перерешать</h3>
-      <p className="mt-1 text-sm text-muted">
-        Все темы ваших практисов — от самой слабой. Нажмите на тему, чтобы
-        увидеть историю.
-      </p>
-      {weak.length ? (
-        <ul className="mt-3 space-y-2">
-          {weak.map((w) => {
-            const key = w.topicId ?? w.name;
-            const isOpen = open === key;
-            const history = practices.filter(
-              (p) => (p.topicId ?? p.name) === key,
-            );
-            const url = urlOf(w.topicId);
-            const tone = pctTone(w.pct);
-            return (
-              <li key={key} className={`rounded-2xl border ${TONE_CARD[tone]}`}>
-                <button
-                  type="button"
-                  aria-expanded={isOpen}
-                  onClick={() => setOpen(isOpen ? null : key)}
-                  className="flex w-full items-center gap-3 px-4 py-3 text-left"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold text-navy">
-                      {w.name}
-                    </span>
-                    <span className="block text-xs text-muted">
-                      {w.section ? SECTION_LABELS[w.section] : "Практис"} ·{" "}
-                      {w.pct < 50
-                        ? "приоритет: перерешать на этой неделе"
-                        : w.pct < 80
-                          ? "повторить в течение 2 недель"
-                          : "можно не трогать"}
-                    </span>
-                  </span>
-                  <span className="h-1.5 w-20 rounded-full bg-navy/10">
-                    <span
-                      className={`block h-1.5 rounded-full ${TONE_BAR[tone]}`}
-                      style={{ width: `${w.pct}%` }}
-                    />
-                  </span>
-                  <span className="w-11 text-right text-sm font-semibold text-navy">
-                    {w.pct}%
-                  </span>
-                  <span
-                    aria-hidden
-                    className={`text-[10px] text-muted ${isOpen ? "rotate-180" : ""}`}
-                  >
-                    ▼
-                  </span>
-                </button>
-                {isOpen ? (
-                  <div className="border-t border-navy/10 px-4 py-3">
-                    <ul className="space-y-1 text-sm">
-                      {history.map((h) => (
-                        <li
-                          key={h.practiceId}
-                          className="flex justify-between gap-3 text-navy"
-                        >
-                          <span>
-                            {fmtDay(h.date)}
-                            {h.attempts > 1 ? (
-                              <span className="text-muted">
-                                {" "}
-                                · попыток: {h.attempts}
-                              </span>
-                            ) : null}
-                          </span>
-                          <span className="font-semibold">{h.pct}%</span>
-                        </li>
-                      ))}
-                    </ul>
-                    {url ? (
-                      <a
-                        href={url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="mt-3 inline-flex rounded-full bg-gold px-4 py-2 text-sm font-semibold text-gold-ink hover:opacity-90"
-                      >
-                        Практис по теме →
-                      </a>
-                    ) : (
-                      <p className="mt-3 text-xs text-muted">
-                        Материалы для практиса по этой теме учитель добавит
-                        позже.
-                      </p>
-                    )}
-                  </div>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className="mt-3 text-sm text-muted">
-          Появится после первых практисов.
+    <div>
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-xs uppercase tracking-[0.12em] text-muted">
+          {label}
         </p>
-      )}
-    </section>
+        <p className={`text-2xl font-semibold tabular-nums ${tone}`}>
+          {pct !== null ? `${pct}%` : "—"}
+        </p>
+      </div>
+      <div className="mt-1.5 h-1.5 rounded-full bg-navy/10">
+        {pct !== null ? (
+          <div
+            className={`h-1.5 rounded-full ${bar}`}
+            style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+          />
+        ) : null}
+      </div>
+    </div>
   );
 }
 

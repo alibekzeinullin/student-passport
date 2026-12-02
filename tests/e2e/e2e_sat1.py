@@ -225,7 +225,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(400)
     expect(page.get_by_text("Асель Нурланова")).to_be_visible()
     expect(page.get_by_text("Дана Ерланова")).to_be_visible()
-    expect(page.get_by_text("1500")).to_be_visible()
+    expect(page.get_by_text("1500", exact=True)).to_be_visible()
     page.screenshot(path=f"{SHOTS}/05-student-sat-tab.png", full_page=True)
     logout(page)
     # SAT-only ученик: только вкладка SAT, без менторского кабинета

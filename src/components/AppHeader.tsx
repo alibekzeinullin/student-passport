@@ -68,7 +68,7 @@ export function AppHeader() {
   return (
     <header className="relative z-40 border-b print:hidden border-white/[0.07] bg-[#121b29]/70 text-navy backdrop-blur-md">
       {/* страницы SAT для сотрудников — во всю ширину экрана (широкие таблицы), шапка вместе с ними */}
-      <div className={`mx-auto px-4 sm:px-6 ${wide ? "w-full max-w-[1920px] lg:px-10" : "max-w-6xl"}`}>
+      <div className={`mx-auto px-4 sm:px-6 ${wide ? "w-full max-w-[1920px] lg:px-10" : `${pathname === "/dashboard" ? "sp-wide-sat " : ""}max-w-6xl`}`}>
         <div className="flex flex-wrap items-center justify-between gap-3 py-3">
           <div className="flex min-w-0 items-center gap-5">
             <Link href={isParentGuest ? "/" : homeHref} className="flex min-w-0 items-center gap-3">

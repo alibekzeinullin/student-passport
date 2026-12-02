@@ -164,53 +164,77 @@ export interface AchievementInput {
   practiceResults: ResultsData["practiceResults"];
   practices: ResultsData["practices"];
   studentId: string;
+  /** цель ученика — для ачивки «Цель достигнута» */
+  target?: number | null;
 }
 
+/**
+ * Ачивки SAT. Пороги подобраны по данным потока 2 за первые 3 месяца (≈44 учебных дня, 20 практисов, 5 моков),
+ * чтобы к середине курса у лучших было примерно половина уровней, а верхние — только к концу курса и за сильный рост.
+ */
 export function computeAchievements(input: AchievementInput): Achievement[] {
   const out: Achievement[] = [];
-  const attended = input.marks.filter((m) => m.attendance !== null);
-  const hw = input.marks.filter((m) => m.homework !== null);
+  const isPresent = (m: MyMark) => m.attendance === "present" || m.attendance === "late";
 
-  // 1) Серии
-  const att = streaks(attended, (m) => m.attendance === "present" || m.attendance === "late");
+  // 1) Серии. Посещаемость — по учебным дням (отметка ставится на оба урока дня), домашки — по заданиям
+  const days = new Map<string, MyMark[]>();
+  input.marks
+    .filter((m) => m.attendance !== null)
+    .forEach((m) => days.set(m.lesson_date, [...(days.get(m.lesson_date) ?? []), m]));
+  const dayList = [...days.entries()].sort((x, y) => x[0].localeCompare(y[0])).map(([, l]) => l);
+  const att = streaks(dayList, (l) => l.every(isPresent));
   out.push(
-    ...tiered("att", "streak", "🔥", att.best, [5, 10, 20], (n) => `${n} занятий подряд`, (n) => `Без пропусков ${n} занятий подряд`),
+    ...tiered("att", "streak", "🔥", att.best, [25, 50, 75], (n) => `${n} дней подряд`, (n) => `${n} учебных дней подряд без единого пропуска`),
   );
+  const hw = input.marks.filter((m) => m.homework !== null);
   const hws = streaks(hw, (m) => m.homework === "done");
-  out.push(...tiered("hw", "streak", "📚", hws.best, [5, 10, 20], (n) => `ДЗ ×${n} подряд`, (n) => `${n} домашних заданий подряд сделаны полностью`));
+  out.push(...tiered("hw", "streak", "📚", hws.best, [20, 40, 60, 80], (n) => `ДЗ ×${n} подряд`, (n) => `${n} домашних заданий подряд сделаны полностью`));
+  const hwShare = hw.length >= 30 ? Math.round((100 * hw.filter((m) => m.homework === "done").length) / hw.length) : 0;
+  out.push({
+    id: "hw-95",
+    group: "streak",
+    icon: "🎯",
+    title: "ДЗ 95%+",
+    hint: "Сделано полностью 95% домашек и больше (от 30 заданий)",
+    earned: hwShare >= 95,
+    progress: hw.length >= 30 ? { value: hwShare, goal: 95 } : undefined,
+  });
 
-  // 2) Рост по мокам (вместе с официальным SAT)
+  // 2) Моки (вместе с официальным SAT)
   const totals = [
-    ...input.mocks.map((m) => ({ date: mockSortKey(m.mock), total: m.result.total ?? 0 })),
-    ...input.official.map((o) => ({ date: o.exam_date, total: o.total })),
+    ...input.mocks.map((m) => ({ date: mockSortKey(m.mock), total: m.result.total ?? 0, verbal: m.result.verbal ?? 0, math: m.result.math ?? 0 })),
+    ...input.official.map((o) => ({ date: o.exam_date, total: o.total, verbal: o.verbal, math: o.math })),
   ]
     .filter((t) => t.total > 0)
     .sort((a, b) => a.date.localeCompare(b.date));
+  const top = totals.length ? Math.max(...totals.map((t) => t.total)) : 0;
+  out.push(...tiered("mock-top", "mocks", "🏅", top, [1200, 1300, 1400, 1500, 1550], (n) => `Первые ${n}`, (n) => `Набрать ${n}+ на моке или SAT`));
+  const fromFirst = totals.length >= 2 ? Math.max(0, Math.max(...totals.slice(1).map((t) => t.total)) - totals[0].total) : 0;
+  out.push(
+    ...tiered("mock-grow", "mocks", "🚀", fromFirst, [150, 250, 350], (n) => `+${n} от первого`, (n) => `Лучший результат выше первого мока на ${n} баллов`),
+  );
   let bestJump = 0;
   for (let i = 1; i < totals.length; i++) bestJump = Math.max(bestJump, totals[i].total - totals[i - 1].total);
-  out.push({
-    id: "mock-jump",
-    group: "mocks",
-    icon: "📈",
-    title: "+50 к прошлому",
-    hint: "Результат выше прошлого мока на 50 баллов и больше",
-    earned: bestJump >= 50,
-    progress: totals.length >= 2 ? { value: Math.max(0, bestJump), goal: 50 } : undefined,
-  });
-  const fromFirst = totals.length >= 2 ? Math.max(...totals.slice(1).map((t) => t.total)) - totals[0].total : 0;
-  out.push({
-    id: "mock-100",
-    group: "mocks",
-    icon: "🚀",
-    title: "+100 от первого",
-    hint: "Лучший результат выше первого мока на 100 баллов",
-    earned: fromFirst >= 100,
-    progress: totals.length >= 2 ? { value: Math.max(0, fromFirst), goal: 100 } : undefined,
-  });
-  const top = totals.length ? Math.max(...totals.map((t) => t.total)) : 0;
-  out.push(...tiered("mock-top", "mocks", "🏅", top, [1200, 1300, 1400, 1500], (n) => `Первые ${n}`, (n) => `Набрать ${n}+ на моке или SAT`));
+  out.push(...tiered("mock-jump", "mocks", "📈", bestJump, [100, 150], (n) => `+${n} за один мок`, (n) => `Результат выше прошлого мока на ${n} баллов`));
+  const bestVerbal = totals.length ? Math.max(...totals.map((t) => t.verbal)) : 0;
+  const bestMath = totals.length ? Math.max(...totals.map((t) => t.math)) : 0;
+  out.push(
+    { id: "verbal-700", group: "mocks", icon: "📖", title: "Verbal 700+", hint: "700 и больше по Verbal на моке или SAT", earned: bestVerbal >= 700, progress: totals.length ? { value: bestVerbal, goal: 700 } : undefined },
+    { id: "math-750", group: "mocks", icon: "📐", title: "Math 750+", hint: "750 и больше по Math на моке или SAT", earned: bestMath >= 750, progress: totals.length ? { value: bestMath, goal: 750 } : undefined },
+  );
+  if (input.target) {
+    out.push({
+      id: "mock-target",
+      group: "mocks",
+      icon: "👑",
+      title: "Цель достигнута",
+      hint: `Набрать свою цель ${input.target} на моке или SAT`,
+      earned: top >= input.target,
+      progress: totals.length ? { value: top, goal: input.target } : undefined,
+    });
+  }
 
-  // 3) Практисы
+  // 3) Практисы (первая попытка — честный результат; перерешивание — отдельно)
   const mine = input.practiceResults.filter((r) => r.student_id === input.studentId);
   const byPractice = new Map<string, number[]>();
   mine
@@ -218,57 +242,45 @@ export function computeAchievements(input: AchievementInput): Achievement[] {
     .sort((a, b) => a.attempt - b.attempt)
     .forEach((r) => byPractice.set(r.practice_id, [...(byPractice.get(r.practice_id) ?? []), r.correct]));
   const maxOf = new Map(input.practices.map((p) => [p.id, p.max_score]));
-  const topicOf = new Map(input.practices.map((p) => [p.id, p.topic_id ?? p.id]));
-  out.push(...tiered("pr-count", "practice", "✏️", byPractice.size, [10, 25, 50], (n) => `${n} практисов`, (n) => `Сделать ${n} практисов`));
-  // тема закрыта: лучший результат по последнему практису темы ≥ 80%
-  const latestByTopic = new Map<string, number>();
-  input.practices
+  const done = input.practices
     .filter((p) => byPractice.has(p.id))
     .slice()
     .sort((a, b) => a.practice_date.localeCompare(b.practice_date))
-    .forEach((p) => latestByTopic.set(topicOf.get(p.id) as string, Math.max(...(byPractice.get(p.id) as number[])) / (maxOf.get(p.id) || 1)));
-  const closed = [...latestByTopic.values()].filter((v) => v >= 0.8).length;
-  out.push(...tiered("pr-closed", "practice", "✅", closed, [1, 5, 10], (n) => (n === 1 ? "Первая тема на 80%+" : `${n} тем на 80%+`), (n) => `Закрыть ${n} ${n === 1 ? "тему" : "тем"} на 80% и выше`));
+    .map((p) => ({ first: (byPractice.get(p.id) as number[])[0] / (maxOf.get(p.id) || 1), all: byPractice.get(p.id) as number[], max: maxOf.get(p.id) || 1 }));
+  out.push(...tiered("pr-count", "practice", "✏️", done.length, [25, 40, 50], (n) => `${n} практисов`, (n) => `Сделать ${n} практисов`));
+  const p80 = done.filter((d) => d.first >= 0.8).length;
+  out.push(...tiered("pr-80", "practice", "✅", p80, [5, 10, 20], (n) => `${n} практисов на 80%+`, (n) => `${n} практисов с первой попытки на 80% и выше`));
+  const p90 = done.filter((d) => d.first >= 0.9).length;
+  out.push(...tiered("pr-90", "practice", "💎", p90, [3, 8, 15], (n) => `${n} практисов на 90%+`, (n) => `${n} практисов с первой попытки на 90% и выше`));
+  const stable = streaks(done, (d) => d.first >= 0.7);
+  out.push(...tiered("pr-stable", "practice", "🧱", stable.best, [5, 10], (n) => `${n} подряд на 70%+`, (n) => `${n} практисов подряд с первой попытки на 70% и выше`));
   let redoGain = 0;
-  byPractice.forEach((list, id) => {
-    if (list.length > 1) redoGain = Math.max(redoGain, (Math.max(...list.slice(1)) - list[0]) / (maxOf.get(id) || 1));
+  done.forEach((d) => {
+    if (d.all.length > 1) redoGain = Math.max(redoGain, Math.round((100 * (Math.max(...d.all.slice(1)) - d.all[0])) / d.max));
   });
-  out.push({
-    id: "pr-redo",
-    group: "practice",
-    icon: "🔁",
-    title: "Перерешал +20%",
-    hint: "Перерешать практис и поднять результат на 20% и больше",
-    earned: redoGain >= 0.2,
-  });
+  out.push(...tiered("pr-redo", "practice", "🔁", redoGain, [20, 40], (n) => `Перерешал +${n}%`, (n) => `Перерешать практис и поднять результат на ${n}% и больше`));
 
-  // 4) Месяц без пропусков / ДЗ 100% (в месяце хотя бы 4 отмеченных занятия)
+  // 4) Месяцы: всё посещено / все ДЗ сделаны (в месяце не меньше 8 отмеченных занятий)
   const months = new Map<string, MyMark[]>();
   input.marks.forEach((m) => months.set(m.lesson_date.slice(0, 7), [...(months.get(m.lesson_date.slice(0, 7)) ?? []), m]));
   const fullAttendance = [...months.values()].filter((l) => {
     const a = l.filter((m) => m.attendance !== null);
-    return a.length >= 4 && a.every((m) => m.attendance === "present" || m.attendance === "late");
+    return a.length >= 8 && a.every(isPresent);
   }).length;
   const fullHomework = [...months.values()].filter((l) => {
     const h = l.filter((m) => m.homework !== null);
-    return h.length >= 4 && h.every((m) => m.homework === "done");
+    return h.length >= 8 && h.every((m) => m.homework === "done");
   }).length;
-  out.push({
-    id: "month-att",
-    group: "month",
-    icon: "📅",
-    title: fullAttendance > 1 ? `Месяц без пропусков ×${fullAttendance}` : "Месяц без пропусков",
-    hint: "Все занятия месяца посещены (от 4 занятий)",
-    earned: fullAttendance > 0,
-  });
-  out.push({
-    id: "month-hw",
-    group: "month",
-    icon: "🏆",
-    title: fullHomework > 1 ? `ДЗ 100% ×${fullHomework}` : "ДЗ 100% за месяц",
-    hint: "Все домашки месяца сделаны полностью (от 4 заданий)",
-    earned: fullHomework > 0,
-  });
+  const perfect = [...months.values()].filter((l) => {
+    const a = l.filter((m) => m.attendance !== null);
+    const h = l.filter((m) => m.homework !== null);
+    return a.length >= 8 && h.length >= 8 && a.every(isPresent) && h.every((m) => m.homework === "done");
+  }).length;
+  out.push(
+    ...tiered("month-att", "month", "📅", fullAttendance, [2, 4, 6], (n) => `${n} мес. без пропусков`, (n) => `${n} месяцев, в которых посещены все занятия`),
+  );
+  out.push(...tiered("month-hw", "month", "🏆", fullHomework, [1, 3], (n) => (n === 1 ? "Месяц ДЗ 100%" : `${n} мес. ДЗ 100%`), (n) => `${n === 1 ? "Месяц" : `${n} месяца`}, в котором сделаны все домашки полностью`));
+  out.push(...tiered("month-perfect", "month", "🌟", perfect, [1, 2], (n) => (n === 1 ? "Идеальный месяц" : `${n} идеальных месяца`), () => "Месяц без пропусков и со всеми домашками на 100%"));
 
   return out;
 }

@@ -73,7 +73,9 @@ export default function DashboardPage() {
 
   return (
     <RequireAuth role="student">
-      <div className="mx-auto min-w-0 max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <div
+        className={`mx-auto min-w-0 px-4 py-6 sm:px-6 sm:py-8 ${current === "sat" ? "w-full max-w-[1920px] lg:px-10" : "max-w-6xl"}`}
+      >
         {tabs.length > 1 ? (
           <div role="tablist" aria-label="Курсы" className="mb-6 flex gap-1 rounded-full border border-white/10 bg-white/[0.03] p-1 sm:w-fit">
             {tabs.map((t) => (

@@ -37,7 +37,7 @@ import { useLive } from "@/lib/live";
 import { StudentSatStats } from "@/components/sat/StudentSatStats";
 import { ScoreChip } from "@/components/sat/ScoreChip";
 import { SAT_COLORS } from "@/lib/sat-colors";
-import { ageOf, loadStudentBasic, saveStudentBasic, saveStudentEntrance, type StudentBasic } from "@/lib/student-basic";
+import { ageOf, loadStudentBasic, loadStudentsBasic, saveStudentBasic, saveStudentEntrance, telHref, waHref, type StudentBasic } from "@/lib/student-basic";
 
 type Run = (fn: () => Promise<void>, done?: string) => Promise<boolean>;
 type Tab = "overview" | "mocks";
@@ -254,11 +254,30 @@ function Overview({
   today: string;
 }) {
   const [openStudent, setOpenStudent] = useState<string | null>(null);
+  const [allPractices, setAllPractices] = useState(false);
+  const [contacts, setContacts] = useState(false);
   const group = groupsData.groups.find((g) => g.id === groupId);
   const roster = groupsData.roster.filter((r) => r.group_id === groupId);
   const streamMocks = results.mocks.filter((m) => m.stream_id === group?.stream_id).slice(-6);
   // Практисы группы — сами приходят из тестов на сайте; по теме, от старых к новым
-  const groupPractices = results.practices.filter((p) => p.group_id === groupId).sort((a, b) => a.practice_date.localeCompare(b.practice_date));
+  const everyPractice = results.practices.filter((p) => p.group_id === groupId).sort((a, b) => a.practice_date.localeCompare(b.practice_date));
+  // в таблице — последние 5 практисов (остальные по кнопке); средний считается по всем
+  const groupPractices = allPractices ? everyPractice : everyPractice.slice(-5);
+  const hiddenPractices = everyPractice.length - groupPractices.length;
+  const allStreamMocks = results.mocks.filter((m) => m.stream_id === group?.stream_id);
+  /** Средний % по практисам группы (первая попытка) и средний общий балл по мокам потока. */
+  const practiceAvg = (sid: string): number | null => {
+    const pcts = everyPractice.flatMap((p) => {
+      const first = results.practiceResults.filter((r) => r.practice_id === p.id && r.student_id === sid).sort((a, b) => a.attempt - b.attempt)[0];
+      return first ? [pctOf(first.correct, p.max_score)] : [];
+    });
+    return pcts.length ? Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length) : null;
+  };
+  const mockAvg = (sid: string): number | null => {
+    const ids = new Set(allStreamMocks.map((m) => m.id));
+    const ts = results.mockResults.filter((x) => ids.has(x.mock_id) && x.student_id === sid && (x.total ?? 0) > 0).map((x) => x.total as number);
+    return ts.length ? Math.round(ts.reduce((a, b) => a + b, 0) / ts.length / 10) * 10 : null;
+  };
   const topicName = (id: string | null, title: string) => (id ? (results.topics.find((t) => t.id === id)?.name ?? title) : title || "Практис");
   const topicSection = (id: string | null) => (id ? (results.topics.find((t) => t.id === id)?.section ?? null) : null);
   const open = roster.find((r) => r.student_id === openStudent) ?? null;
@@ -288,6 +307,17 @@ function Overview({
 
   return (
     <>
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={() => setContacts((v) => !v)}
+          aria-expanded={contacts}
+          className="rounded-full border border-navy/15 px-4 py-1.5 text-sm text-navy hover:border-gold"
+        >
+          {contacts ? "Скрыть контакты" : "Контакты учеников и родителей"}
+        </button>
+      </div>
+      {contacts ? <GroupContacts roster={roster} onClose={() => setContacts(false)} /> : null}
       <div className="sp-glass overflow-x-auto rounded-3xl border pb-3">
         <table className="w-full min-w-[720px] text-sm">
           <thead>
@@ -302,9 +332,20 @@ function Overview({
               ) : null}
               {groupPractices.length ? (
                 <th colSpan={groupPractices.length} className="border-b border-white/[0.07] px-3 pt-2 pb-1 text-center font-semibold" style={{ color: SAT_COLORS.practice }}>
-                  Практисы по темам
+                  {allPractices ? "Все практисы" : "Последние практисы"}
+                  {everyPractice.length > 5 ? (
+                    <button type="button" onClick={() => setAllPractices((v) => !v)} className="ml-2 font-normal normal-case tracking-normal text-gold hover:underline">
+                      {allPractices ? "только последние 5" : `показать все (${everyPractice.length})`}
+                    </button>
+                  ) : null}
                 </th>
               ) : null}
+              <th rowSpan={2} className="px-3 py-2 align-bottom font-normal" title="Средний общий балл по всем мокам потока">
+                Ср. мок
+              </th>
+              <th rowSpan={2} className="px-3 py-2 align-bottom font-normal" title={`Средний % по всем практисам группы (${everyPractice.length}), первая попытка`}>
+                Ср. практис
+              </th>
               <th rowSpan={2} className="px-3 py-2 align-bottom font-normal">
                 Цель
               </th>
@@ -372,6 +413,13 @@ function Overview({
                       {practiceCell(p.id, p.max_score, r.student_id)}
                     </td>
                   ))}
+                  <td className="px-3 py-2.5 font-semibold text-navy">{mockAvg(r.student_id) ?? <span className="font-normal text-muted">—</span>}</td>
+                  <td className="px-3 py-2.5">
+                    {(() => {
+                      const a = practiceAvg(r.student_id);
+                      return a === null ? <span className="text-muted">—</span> : <ScoreChip p={a}>{a}%</ScoreChip>;
+                    })()}
+                  </td>
                   <td className="px-3 py-2.5">
                     <button
                       type="button"
@@ -397,7 +445,8 @@ function Overview({
         </table>
       </div>
       <p className="text-xs text-muted">
-        Практисы попадают в таблицу сами, когда ученики решают практис на сайте (первая попытка → перерешивание). Статус: «риск» — посещаемость ниже 75%, ДЗ ниже 60% или балл упал между моками;
+        Практисы попадают в таблицу сами, когда ученики решают практис на сайте (первая попытка → перерешивание). Видны последние 5{hiddenPractices > 0 ? `, ещё ${hiddenPractices} — по кнопке «показать все»` : ""};
+        средние считаются по всем практисам и всем мокам. Статус: «риск» — посещаемость ниже 75%, ДЗ ниже 60% или балл упал между моками;
         «растёт» — +30 и больше. ДЗ и посещаемость: ниже 80% — красным, 100% — зелёным. Нажмите на ученика — вся информация.
       </p>
       {open ? (
@@ -1021,8 +1070,20 @@ function BasicInfo({ basic, canEdit, today, onSave }: { basic: StudentBasic; can
           <dl className="grid flex-1 gap-x-6 gap-y-1 sm:grid-cols-3">
             <Info label="Школа" value={[basic.school, basic.class_name].filter(Boolean).join(", ")} />
             <Info label="День рождения" value={birthday ? `${birthday}${age !== null ? ` (${age} лет)` : ""}` : ""} />
-            <Info label="Телефон" value={basic.phone} />
-            <Info label="Родитель" value={[basic.parent_name, basic.parent_phone].filter(Boolean).join(", ")} />
+            <div>
+              <dt className="text-[11px] uppercase tracking-[0.1em] text-muted">Телефон ученика</dt>
+              <dd className="text-navy">
+                <Phone value={basic.phone} />
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] uppercase tracking-[0.1em] text-muted">Родитель</dt>
+              <dd className="text-navy">
+                {basic.parent_name ? <span className="mr-1">{basic.parent_name}</span> : null}
+                {basic.parent_phone || !basic.parent_name ? <Phone value={basic.parent_phone} /> : null}
+              </dd>
+            </div>
+            <Info label="Логин" value={basic.email} />
           </dl>
           {canEdit ? (
             <button type="button" onClick={() => setEdit(true)} className="text-xs text-gold hover:underline">
@@ -1079,6 +1140,91 @@ function BasicInfo({ basic, canEdit, today, onSave }: { basic: StudentBasic; can
         </Button>
       </div>
     </div>
+  );
+}
+
+/** Телефон: звонок по нажатию и WhatsApp рядом. */
+function Phone({ value }: { value: string }) {
+  if (!value) return <span className="text-muted">—</span>;
+  const tel = telHref(value);
+  const wa = waHref(value);
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2">
+      {tel ? (
+        <a href={tel} className="whitespace-nowrap hover:underline">
+          {value}
+        </a>
+      ) : (
+        <span>{value}</span>
+      )}
+      {wa ? (
+        <a href={wa} target="_blank" rel="noopener noreferrer" className="text-xs text-emerald-600 hover:underline">
+          WhatsApp
+        </a>
+      ) : null}
+    </span>
+  );
+}
+
+/** Контакты всей группы одной таблицей: ученик, его телефон, родитель и телефон родителя. */
+function GroupContacts({ roster, onClose }: { roster: { student_id: string; full_name: string }[]; onClose: () => void }) {
+  const [list, setList] = useState<StudentBasic[] | null>(null);
+  const ids = roster.map((r) => r.student_id).join(",");
+  useEffect(() => {
+    let cancelled = false;
+    void loadStudentsBasic(ids ? ids.split(",") : []).then((l) => {
+      if (!cancelled) setList(l);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [ids]);
+  const byId = new Map((list ?? []).map((b) => [b.id, b]));
+  return (
+    <section className="sp-glass rounded-3xl border px-5 py-4" aria-label="Контакты группы">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-lg text-navy">Контакты группы</h3>
+        <button type="button" onClick={onClose} className="text-sm text-muted hover:text-navy">
+          Закрыть
+        </button>
+      </div>
+      {list === null ? (
+        <p className="mt-2 text-sm text-muted">Загрузка…</p>
+      ) : (
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full min-w-[640px] text-sm">
+            <thead>
+              <tr className="text-left text-xs uppercase tracking-[0.1em] text-muted">
+                <th className="py-1.5 pr-4 font-normal">Ученик</th>
+                <th className="py-1.5 pr-4 font-normal">Телефон ученика</th>
+                <th className="py-1.5 pr-4 font-normal">Родитель</th>
+                <th className="py-1.5 pr-4 font-normal">Телефон родителя</th>
+                <th className="py-1.5 font-normal">Логин</th>
+              </tr>
+            </thead>
+            <tbody>
+              {roster.map((r) => {
+                const b = byId.get(r.student_id);
+                return (
+                  <tr key={r.student_id} className="border-t border-white/[0.06]">
+                    <td className="py-2 pr-4 text-navy">{r.full_name}</td>
+                    <td className="py-2 pr-4 text-navy">
+                      <Phone value={b?.phone ?? ""} />
+                    </td>
+                    <td className="py-2 pr-4 text-navy">{b?.parent_name || <span className="text-muted">—</span>}</td>
+                    <td className="py-2 pr-4 text-navy">
+                      <Phone value={b?.parent_phone ?? ""} />
+                    </td>
+                    <td className="py-2 text-muted">{b?.email || "—"}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <p className="mt-2 text-xs text-muted">Пустые контакты можно заполнить в карточке ученика: нажмите на имя в таблице → «изменить».</p>
+        </div>
+      )}
+    </section>
   );
 }
 

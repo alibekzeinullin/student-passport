@@ -12,6 +12,8 @@ export interface StudentBasic {
   phone: string;
   parent_name: string;
   parent_phone: string;
+  /** логин ученика (почта); пусто, если аккаунта нет */
+  email: string;
   sat_note: string;
   entrance_date: string | null;
   entrance_verbal: number | null;
@@ -21,12 +23,30 @@ export interface StudentBasic {
   entrance_result: string;
 }
 
-const COLS = "id, school, class_name, birth_date, phone, parent_name, parent_phone, sat_note, entrance_date, entrance_verbal, entrance_math, entrance_note, entrance_result";
+/** Контакты и базовая информация — через функцию: команда SAT не читает таблицу учеников напрямую. */
+export async function loadStudentsBasic(ids: string[]): Promise<StudentBasic[]> {
+  if (!ids.length) return [];
+  const { data, error } = await createClient().rpc("sat_students_basic", { p_students: ids });
+  if (error) return [];
+  return (data as StudentBasic[]) ?? [];
+}
 
 export async function loadStudentBasic(studentId: string): Promise<StudentBasic | null> {
-  const { data, error } = await createClient().from("students").select(COLS).eq("id", studentId).maybeSingle();
-  if (error) return null;
-  return (data as StudentBasic) ?? null;
+  return (await loadStudentsBasic([studentId]))[0] ?? null;
+}
+
+/** Ссылка для звонка: только цифры и «+». */
+export function telHref(phone: string): string | null {
+  const d = phone.replace(/[^\d+]/g, "");
+  return d.replace(/\D/g, "").length >= 7 ? `tel:${d}` : null;
+}
+
+/** WhatsApp: казахстанский номер 8XXXXXXXXXX → 7XXXXXXXXXX. */
+export function waHref(phone: string): string | null {
+  let d = phone.replace(/\D/g, "");
+  if (d.length === 11 && d.startsWith("8")) d = `7${d.slice(1)}`;
+  if (d.length === 10) d = `7${d}`;
+  return d.length >= 11 ? `https://wa.me/${d}` : null;
 }
 
 export async function saveStudentBasic(b: StudentBasic) {

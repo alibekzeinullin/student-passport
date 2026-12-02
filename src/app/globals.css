@@ -292,3 +292,15 @@ html[data-theme="sat"] .text-emerald-300 {
 html[data-theme="sat"] .text-sky-200 {
   color: #2a5c8a;
 }
+
+/* Кабинет ученика на вкладке SAT — шапка во всю ширину, как у страницы под ней */
+html[data-theme="sat"] .sp-wide-sat {
+  width: 100%;
+  max-width: 1920px;
+}
+@media (min-width: 1024px) {
+  html[data-theme="sat"] .sp-wide-sat {
+    padding-left: 2.5rem;
+    padding-right: 2.5rem;
+  }
+}
