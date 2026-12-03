@@ -1,7 +1,7 @@
 "use client";
 
 import { MeetingHomeworkReview, MeetingNewTasks } from "@/components/homework/MeetingHomework";
-import { addDays, assignHomework, isClosed, loadStudentTasks, markAtMeeting, notifyHomeworkChanged, type HwMark, type HwTask } from "@/lib/homework";
+import { addDays, assignHomework, gradeOf, isClosed, loadStudentTasks, markAtMeeting, notifyHomeworkChanged, type HwGrade, type HwTask } from "@/lib/homework";
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
@@ -337,7 +337,7 @@ function StatsRow({
       label: "Посещаемость",
       value: attendance === null ? "—" : `${Math.round(attendance)}%`,
     },
-    { label: "Домашка, ср.", value: `${formatScore(homework)} / 10` },
+    { label: "Домашка, ср.", value: `${formatScore(homework)} / 5` },
   ];
   if (reflection !== undefined) {
     items.push({
@@ -411,7 +411,7 @@ function MeetingCard({
           ) : null}
           {hw !== null ? (
             <span className="rounded-full border border-light-gray px-2 py-0.5 text-navy">
-              Домашка {formatScore(hw)}/10
+              Домашка {formatScore(hw)}/5
             </span>
           ) : null}
           {showMentorNotes && self !== null ? (
@@ -435,9 +435,11 @@ function MeetingCard({
               label="Домашка с прошлой встречи"
               text={meeting.prevHomework}
               extra={
-                meeting.hwUnderstanding !== null || meeting.hwQuality !== null
-                  ? `Понимание: ${meeting.hwUnderstanding ?? "—"}/10 · Качество: ${meeting.hwQuality ?? "—"}/10`
-                  : undefined
+                meeting.hwAmount !== null && meeting.hwAmount !== undefined
+                  ? `Количество: ${formatScore(meeting.hwAmount)}/5 · Качество: ${meeting.hwQuality5 !== null && meeting.hwQuality5 !== undefined ? formatScore(meeting.hwQuality5) : "—"}/5`
+                  : meeting.hwUnderstanding !== null || meeting.hwQuality !== null
+                    ? `Понимание: ${meeting.hwUnderstanding ?? "—"}/10 · Качество: ${meeting.hwQuality ?? "—"}/10`
+                    : undefined
               }
             />
           ) : null}
@@ -561,7 +563,7 @@ function MeetingForm({
   const [templates, setTemplates] = useState<MeetingTemplate[]>(() => peekTemplates() ?? []);
   // Домашка с сайта: отметки ✓ / ½ / ✗ и новые задания
   const [hwTasks, setHwTasks] = useState<HwTask[]>([]);
-  const [hwMarks, setHwMarks] = useState<Record<string, HwMark | null>>({});
+  const [hwGrades, setHwGrades] = useState<Record<string, HwGrade>>({});
   const [carryDue, setCarryDue] = useState("");
   const [newTitles, setNewTitles] = useState<string[]>([]);
   const [newDue, setNewDue] = useState("");
@@ -574,7 +576,7 @@ function MeetingForm({
         if (cancelled) return;
         const shown = list.filter((t) => !isClosed(t) || (initial && t.meeting_id === initial.id));
         setHwTasks(shown);
-        setHwMarks(Object.fromEntries(shown.map((t) => [t.id, initial && t.meeting_id === initial.id ? t.mentor_mark : null])));
+        setHwGrades(Object.fromEntries(shown.map((t) => [t.id, initial && t.meeting_id === initial.id ? gradeOf(t) : null])));
       },
       () => undefined,
     );
@@ -614,7 +616,7 @@ function MeetingForm({
       if (hwTasks.length) {
         await markAtMeeting(
           id,
-          hwTasks.map((t) => ({ id: t.id, mark: hwMarks[t.id] ?? null })),
+          hwTasks.map((t) => ({ id: t.id, grade: hwGrades[t.id] ?? null })),
           carryDue || dueBase,
         );
       }
@@ -720,8 +722,8 @@ function MeetingForm({
       <FormBlock title="3. Домашка с прошлой встречи">
         <MeetingHomeworkReview
           tasks={hwTasks}
-          marks={hwMarks}
-          onMark={(id, mark) => setHwMarks((prev) => ({ ...prev, [id]: mark }))}
+          grades={hwGrades}
+          onGrade={(id, grade) => setHwGrades((prev) => ({ ...prev, [id]: grade }))}
           carryDue={carryDue || dueBase}
           onCarryDue={setCarryDue}
         />
@@ -734,18 +736,25 @@ function MeetingForm({
             aria-label="Домашка с прошлой встречи"
           />
         ) : null}
-        <RatingPicker
-          label="Понимание задания"
-          hint="Насколько ученик понял, что и зачем нужно было сделать"
-          value={meeting.hwUnderstanding}
-          onChange={(v) => patch({ hwUnderstanding: v })}
-        />
-        <RatingPicker
-          label="Качество выполнения"
-          hint="Насколько хорошо и аккуратно сделано"
-          value={meeting.hwQuality}
-          onChange={(v) => patch({ hwQuality: v })}
-        />
+        {/* Старые оценки по 10 — только у встреч, где их ставили раньше */}
+        {initial && (initial.hwUnderstanding !== null || initial.hwQuality !== null) ? (
+          <>
+            <RatingPicker
+              label="Понимание задания (старая оценка)"
+              hint="Раньше ставилась по 10-балльной шкале"
+              value={meeting.hwUnderstanding}
+              onChange={(v) => patch({ hwUnderstanding: v })}
+            />
+            <RatingPicker
+              label="Качество выполнения (старая оценка)"
+              hint="Раньше ставилась по 10-балльной шкале"
+              value={meeting.hwQuality}
+              onChange={(v) => patch({ hwQuality: v })}
+            />
+          </>
+        ) : !hwTasks.length ? (
+          <p className="text-xs text-muted">Заданий с сайта нет — оценка домашки появится, когда вы зададите задания в «Домашке» или ниже.</p>
+        ) : null}
       </FormBlock>
 
       {/* 4. Итог */}

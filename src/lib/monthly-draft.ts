@@ -120,7 +120,7 @@ export function collectMonthFacts(data: MonthData, prefix: string): MonthFacts {
     individual: count("individual"),
     group: count("group"),
     homeworkAverage,
-    homeworkCompletion: homeworkAverage === null ? 0 : Math.round(homeworkAverage * 10),
+    homeworkCompletion: homeworkAverage === null ? 0 : Math.round(homeworkAverage * 20),
     meetings,
     submittedDeadlines,
     missedDeadlines,
@@ -155,7 +155,7 @@ export function buildMonthlyDraft(f: MonthFacts, student: StudentProfile): Parti
     f.individual.held + f.group.held > 0 &&
       f.individual.absent + f.group.absent === 0 &&
       "• Ни одного пропуска за месяц",
-    f.homeworkAverage !== null && f.homeworkAverage >= 8 && `• Сильные домашки: в среднем ${fmt(f.homeworkAverage)}/10`,
+    f.homeworkAverage !== null && f.homeworkAverage >= 4 && `• Сильные домашки: в среднем ${fmt(f.homeworkAverage)}/5`,
     ...f.sprintsDone.map((t) => `• Спринт выполнен: ${t.title}`),
   );
 
@@ -163,7 +163,7 @@ export function buildMonthlyDraft(f: MonthFacts, student: StudentProfile): Parti
     f.individual.absent + f.group.absent > 0 &&
       `• Пропуски: ${f.individual.absent + f.group.absent}${f.individual.absent ? ` (индивидуальных — ${f.individual.absent})` : ""}`,
     f.individual.late + f.group.late > 0 && `• Опоздания: ${f.individual.late + f.group.late}`,
-    f.homeworkAverage !== null && f.homeworkAverage < 6 && `• Домашка: в среднем ${fmt(f.homeworkAverage)}/10 — подтянуть качество`,
+    f.homeworkAverage !== null && f.homeworkAverage < 3 && `• Домашка: в среднем ${fmt(f.homeworkAverage)}/5 — подтянуть`,
     ...f.missedDeadlines.map((d) => `• Не подал: ${d.title} (${dayMonth(d.dueDate)})`),
     f.essaysRevision > 0 && `• Эссе на доработке: ${f.essaysRevision}`,
     ...f.sprintsOpen.map((t) => `• Спринт не завершён: ${t.title}`),

@@ -123,7 +123,7 @@ export function computeBadges(
     .filter((v): v is number => v !== null);
   let hwStreak = 0;
   for (const r of ratings) {
-    if (r < 9) break;
+    if (r < 4.5) break;
     hwStreak += 1;
   }
   const booksRead = acceptedCount(extras.bookReports);
@@ -181,7 +181,7 @@ export function computeBadges(
     { id: "streak10", group: "meetings", title: "10 встреч подряд", hint: "10 встреч без пропусков", earned: streak >= 10, icon: "flame", progress: p(streak, 10) },
     { id: "punctual", group: "meetings", title: "Месяц без опозданий", hint: "4 встречи подряд вовремя", earned: noLateMonth, icon: "check" },
     { id: "fullMonth", group: "meetings", title: "Полный месяц", hint: "Месяц без пропусков: все индивидуальные и групповые встречи", earned: hasFullMonth(meetings), icon: "check" },
-    { id: "homework", group: "meetings", title: "Домашка на 9+", hint: "3 домашки подряд на 9 и выше", earned: hwStreak >= 3, icon: "star", progress: p(hwStreak, 3) },
+    { id: "homework", group: "meetings", title: "Домашка на 4.5+", hint: "3 домашки подряд на 4.5 из 5 и выше", earned: hwStreak >= 3, icon: "star", progress: p(hwStreak, 3) },
 
     ...ESSAY_TIERS.map((t) => ({
       id: `essays${t.goal}`,

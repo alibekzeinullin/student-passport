@@ -96,7 +96,7 @@ export function MeetingBrief({ studentId, className }: { studentId: string; clas
                         <span className="text-gold">Фокус:</span> {m.notes.parentFocus}
                       </p>
                     ) : null}
-                    {hw !== null ? <p className="text-xs text-muted">Оценка ДЗ с прошлого раза: {hw}/10</p> : null}
+                    {hw !== null ? <p className="text-xs text-muted">Оценка ДЗ с прошлого раза: {hw}/5</p> : null}
                   </div>
                 );
               })()

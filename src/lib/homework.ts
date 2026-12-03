@@ -38,7 +38,7 @@ export const HW_STATUS_LABELS: Record<HwStatus, string> = {
 
 export const HW_MARK_LABELS: Record<HwMark, string> = {
   done: "Принято",
-  partial: "Частично",
+  partial: "Не сделано",
   not_done: "Не сделано",
 };
 
@@ -71,6 +71,8 @@ export interface HwItem {
   student_note: string;
   submitted_at: string | null;
   mentor_mark: HwMark | null;
+  /** качество 1–5, если на встрече «сделал» */
+  quality: number | null;
   mentor_comment: string;
   meeting_id: string | null;
   marked_at: string | null;
@@ -98,7 +100,7 @@ export interface MentoringGroup {
 }
 
 const ITEM_COLS =
-  "id, assignment_id, student_id, due_date, status, answer, links, files, student_note, submitted_at, mentor_mark, mentor_comment, meeting_id, marked_at, carry_count, created_at";
+  "id, assignment_id, student_id, due_date, status, answer, links, files, student_note, submitted_at, mentor_mark, quality, mentor_comment, meeting_id, marked_at, carry_count, created_at";
 const ASSIGNMENT_COLS = "id, title, description, resource_url, section, due_date, group_ids, created_at";
 
 function normItem(r: Record<string, unknown>): HwItem {
@@ -215,6 +217,7 @@ export interface ParentHwRow {
   due_date: string | null;
   status: HwStatus;
   mentor_mark: HwMark | null;
+  quality: number | null;
   carry_count: number;
   submitted_at: string | null;
   created_at: string;
@@ -283,15 +286,37 @@ export async function setMentorComment(id: string, comment: string): Promise<voi
   if (error) throw error;
 }
 
-/** На встрече: ✓ / ½ / ✗ по заданиям. Возвращает оценку «выполнение» 0–10 (null — ничего не отмечено). */
+/** Оценка задания на встрече: «x» — не сделал, 1–5 — сделал (качество), null — не оценено. */
+export type HwGrade = "x" | 1 | 2 | 3 | 4 | 5 | null;
+
+export function gradeOf(t: Pick<HwItem, "mentor_mark" | "quality">): HwGrade {
+  if (t.mentor_mark === "not_done" || t.mentor_mark === "partial") return "x";
+  if (t.mentor_mark === "done") return (t.quality ?? 3) as HwGrade;
+  return null;
+}
+
+/** Оценка домашки за встречу по 5-балльной шкале: количество, качество и итог (как в базе). */
+export function meetingHwScore(grades: HwGrade[]): { amount: number | null; quality: number | null; total: number | null } {
+  const g = grades.filter((x) => x !== null);
+  if (!g.length) return { amount: null, quality: null, total: null };
+  const done = g.filter((x): x is 1 | 2 | 3 | 4 | 5 => x !== "x");
+  const r1 = (n: number) => Math.round(n * 10) / 10;
+  const amount = r1((5 * done.length) / g.length);
+  const quality = done.length ? r1(done.reduce((a, b) => a + b, 0) / done.length) : null;
+  return { amount, quality, total: r1(quality === null ? amount : (amount + quality) / 2) };
+}
+
+/** На встрече: ✗ или 1–5 по заданиям. Возвращает итог 0–5 (null — ничего не отмечено). */
 export async function markAtMeeting(
   meetingId: string,
-  marks: { id: string; mark: HwMark | null }[],
+  grades: { id: string; grade: HwGrade }[],
   carryDue: string | null,
 ): Promise<number | null> {
   const { data, error } = await createClient().rpc("hw_mark_items", {
     p_meeting: meetingId,
-    p_marks: marks,
+    p_marks: grades.map(({ id, grade }) =>
+      grade === null ? { id, mark: null } : grade === "x" ? { id, mark: "not_done" } : { id, mark: "done", quality: grade },
+    ),
     p_carry_due: carryDue,
   });
   if (error) throw error;

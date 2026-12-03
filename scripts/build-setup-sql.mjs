@@ -43,6 +43,7 @@ const ORDER = [
   "migration-parent-essays.sql",
   "migration-homework.sql",
   "migration-opportunity-limit.sql",
+  "migration-homework-2.sql",
 ];
 
 const header = `-- TODAY Scholars — ВСЯ база одним файлом

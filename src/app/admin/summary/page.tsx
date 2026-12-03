@@ -87,7 +87,7 @@ export default function GroupSummaryPage() {
     .map((r) => {
       const why: string[] = [];
       if (r.absences >= 2) why.push(`${r.absences} пропуска`);
-      if (r.hwAvg !== null && r.hwAvg < 6) why.push(`домашка ${num(r.hwAvg)}/10`);
+      if (r.hwAvg !== null && r.hwAvg < 3) why.push(`домашка ${num(r.hwAvg)}/5`);
       if (r.deadlinesMissed.length) why.push(`не подал: ${r.deadlinesMissed.map((d) => d.title).join(", ")}`);
       if (r.gpaDiff !== null && r.gpaDiff <= -0.3) why.push(`GPA ${num(r.gpaDiff, 2)}`);
       return { name: r.name, why };
@@ -146,7 +146,7 @@ export default function GroupSummaryPage() {
           <Kpi label="Посещаемость" value={totals.attendancePct === null ? "—" : `${totals.attendancePct}%`}>
             <Delta now={totals.attendancePct} before={before.attendancePct} unit="%" digits={0} />
           </Kpi>
-          <Kpi label="Домашка, ср." value={`${num(totals.hwAvg)}/10`}>
+          <Kpi label="Домашка, ср." value={`${num(totals.hwAvg)}/5`}>
             <Delta now={totals.hwAvg} before={before.hwAvg} />
           </Kpi>
           <Kpi label="Встречи" value={`${totals.indSessions} + ${totals.grpSessions}`} sub="индивид. + групповые" />
@@ -196,7 +196,7 @@ export default function GroupSummaryPage() {
                   <td className={`px-2 py-2.5 text-center tabular-nums ${r.grpHeld && r.grpAttended < r.grpHeld ? "text-burgundy" : "text-navy"}`}>
                     {r.grpHeld ? `${r.grpAttended}/${r.grpHeld}` : "—"}
                   </td>
-                  <td className={`px-2 py-2.5 text-center tabular-nums ${r.hwAvg !== null && r.hwAvg < 6 ? "text-burgundy" : "text-navy"}`}>{num(r.hwAvg)}</td>
+                  <td className={`px-2 py-2.5 text-center tabular-nums ${r.hwAvg !== null && r.hwAvg < 3 ? "text-burgundy" : "text-navy"}`}>{num(r.hwAvg)}</td>
                   <td className="px-2 py-2.5 text-center tabular-nums text-navy">
                     {r.essaysInPeriod ? `+${r.essaysInPeriod}` : "0"}
                     <span className="text-xs text-muted"> · {r.essaysTotal}</span>

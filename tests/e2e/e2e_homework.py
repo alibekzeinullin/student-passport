@@ -192,13 +192,15 @@ with sync_playwright() as p:
     expect(task.get_by_text("Цели на лето — да, добавь одну").first).to_be_visible()
 
     page.get_by_role("button", name="+ Новая встреча").click()
-    page.get_by_role("button", name="3 цели в Vision Map: сделано").click()
-    expect(page.get_by_text("Выполнение: 10/10")).to_be_visible()
+    page.get_by_role("button", name="3 цели в Vision Map: сделал, качество 4").click()
+    expect(page.get_by_label("Оценка домашки")).to_contain_text("Итог 4.5/5")
     page.get_by_label("Новое задание 1").fill("Прочитать 2 главы книги")
     page.get_by_role("button", name="Сохранить встречу").click()
     expect(page.get_by_text("Новая встреча", exact=True)).to_have_count(0, timeout=15000)
     ok(sql(f"select mentor_mark from homework_items where id='{item_a}'") == "done", "на встрече задание принято")
-    ok(sql(f"select hw_completion from meetings where student_id='{AYLIN}' order by created_at desc limit 1") == "10.0", "оценка «выполнение» 10 за встречу")
+    ok(sql(f"select hw_amount || '|' || hw_quality5 from meetings where student_id='{AYLIN}' order by created_at desc limit 1") == "5.0|4.0", "за встречу: количество 5, качество 4")
+    ok(sql(f"select quality from homework_items where id='{item_a}'") == "4", "у задания качество 4")
+    ok(sql(f"select assignments_score from students where id='{AYLIN}'") == "90", "балл «Выполнение заданий» = 4.5/5 = 90")
     ok(sql(f"select count(*) from homework_items i join homework_assignments a on a.id=i.assignment_id where i.student_id='{AYLIN}' and a.title='Прочитать 2 главы книги'") == "1", "новое задание со встречи — у ученицы")
     ok(sql(f"select homework from meetings where student_id='{AYLIN}' order by created_at desc limit 1") == "Прочитать 2 главы книги", "задание записано и в журнал встречи")
     expect(hw.get_by_role("listitem", name="Прочитать 2 главы книги")).to_be_visible()
@@ -207,8 +209,8 @@ with sync_playwright() as p:
     # 6. Тимур: на встрече ✗ → перенос, «перенесено» и долг у ментора
     page.goto(f"{BASE}/admin/students/{TIMUR}")
     page.get_by_role("button", name="+ Новая встреча").click()
-    page.get_by_role("button", name="3 цели в Vision Map: не сделано").click()
-    expect(page.get_by_text("Выполнение: 0/10")).to_be_visible()
+    page.get_by_role("button", name="3 цели в Vision Map: не сделал").click()
+    expect(page.get_by_label("Оценка домашки")).to_contain_text("Итог 0/5")
     page.get_by_label("Перенести до").fill("2030-05-10")
     page.get_by_role("button", name="Сохранить встречу").click()
     expect(page.get_by_text("Новая встреча", exact=True)).to_have_count(0, timeout=15000)
@@ -231,7 +233,7 @@ with sync_playwright() as p:
     # 7. Родитель: итог без ответов
     page.goto(f"{BASE}/parent/{ptoken}")
     phw = page.get_by_role("region", name="Домашка")
-    expect(phw.get_by_text(re.compile("Всего заданий 2: принято на встрече 1"))).to_be_visible()
+    expect(phw.get_by_text(re.compile("Всего заданий 2: принято на встрече 1.*Среднее качество: 4/5"))).to_be_visible()
     expect(phw.get_by_text("Прочитать 2 главы книги")).to_be_visible()
     ok(page.get_by_text(re.compile("Не поняла, нужны ли цели на лето")).count() == 0, "родитель не видит ответы и вопросы ученицы")
 

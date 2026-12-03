@@ -122,7 +122,7 @@ export default function ParentMonthPage({ params }: { params: Promise<{ studentT
         <Tile label="Групповые встречи" value={grp.held ? `${grp.attended} из ${grp.held}` : "—"} tone={grp.absent ? "warn" : "ok"} />
         <Tile
           label="Домашние задания"
-          value={facts.homeworkAverage === null ? "—" : `${facts.homeworkAverage.toFixed(1).replace(".0", "")}/10`}
+          value={facts.homeworkAverage === null ? "—" : `${facts.homeworkAverage.toFixed(1).replace(".0", "")}/5`}
           tone={facts.homeworkAverage !== null && facts.homeworkAverage < 6 ? "warn" : "ok"}
         />
         <Tile label="Эссе за месяц" value={String(facts.essaysAccepted.length)} sub={`всего ${facts.essaysTotalAccepted} из 100`} />

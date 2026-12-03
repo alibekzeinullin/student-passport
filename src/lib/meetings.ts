@@ -53,6 +53,9 @@ export interface Meeting {
   hwQuality: number | null;
   /** «Выполнение» 0–10 — считается из отметок ✓ / ½ / ✗ по заданиям на встрече */
   hwCompletion?: number | null;
+  /** 5-балльная оценка домашки: количество (доля сделанного × 5) и качество (среднее 1–5) */
+  hwAmount?: number | null;
+  hwQuality5?: number | null;
   summary: string;
   homework: string;
 }
@@ -97,6 +100,8 @@ export interface DbMeeting {
   hw_understanding: number | null;
   hw_quality: number | null;
   hw_completion?: number | string | null;
+  hw_amount?: number | string | null;
+  hw_quality5?: number | string | null;
   summary: string;
   homework: string;
 }
@@ -115,7 +120,7 @@ interface DbMeetingNotes {
 }
 
 export const MEETING_COLUMNS =
-  "id, student_id, meeting_date, format, attendance, prev_homework, hw_understanding, hw_quality, hw_completion, summary, homework";
+  "id, student_id, meeting_date, format, attendance, prev_homework, hw_understanding, hw_quality, hw_completion, hw_amount, hw_quality5, summary, homework";
 
 export function mapMeeting(row: DbMeeting): Meeting {
   return {
@@ -128,6 +133,8 @@ export function mapMeeting(row: DbMeeting): Meeting {
     hwUnderstanding: row.hw_understanding,
     hwQuality: row.hw_quality,
     hwCompletion: row.hw_completion === null || row.hw_completion === undefined ? null : Number(row.hw_completion),
+    hwAmount: row.hw_amount === null || row.hw_amount === undefined ? null : Number(row.hw_amount),
+    hwQuality5: row.hw_quality5 === null || row.hw_quality5 === undefined ? null : Number(row.hw_quality5),
     summary: row.summary ?? "",
     homework: row.homework ?? "",
   };
@@ -295,11 +302,19 @@ function average(values: number[]): number | null {
   return values.reduce((sum, v) => sum + v, 0) / values.length;
 }
 
-/** Оценка домашки за встречу (среднее понимания, качества и выполнения), 0–10. */
+/**
+ * Оценка домашки за встречу по 5-балльной шкале.
+ * Новые встречи — среднее количества и качества; старые (по 10) — среднее понимания, качества и выполнения ÷ 2.
+ */
 export function homeworkRating(m: Meeting): number | null {
-  return average(
+  if (m.hwAmount !== null && m.hwAmount !== undefined) {
+    const v = m.hwQuality5 !== null && m.hwQuality5 !== undefined ? (m.hwAmount + m.hwQuality5) / 2 : m.hwAmount;
+    return Math.round(v * 10) / 10;
+  }
+  const old = average(
     [m.hwUnderstanding, m.hwQuality, m.hwCompletion ?? null].filter((v): v is number => v !== null && v !== undefined),
   );
+  return old === null ? null : Math.round((old / 2) * 10) / 10;
 }
 
 /** Средняя самооценка ментора за встречу, 1–10. */

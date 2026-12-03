@@ -169,7 +169,8 @@ export function HomeworkBlock({
 }
 
 function DueBadge({ task, today }: { task: HwTask; today: string }) {
-  if (isClosed(task)) return <span className="text-xs text-emerald-300">✓ принято</span>;
+  if (isClosed(task))
+    return <span className="text-xs text-emerald-300">✓ принято{task.quality ? ` · качество ${task.quality}/5` : ""}</span>;
   if (!task.due_date) return <span className="text-xs text-muted">без срока</span>;
   const left = daysBetween(today, task.due_date);
   const tone =

@@ -30,6 +30,10 @@ export function ParentHomework({ token }: { token: string }) {
         Всего заданий {s.total}: принято на встрече {s.accepted}
         {s.submitted ? `, сдано и ждёт встречи ${s.submitted}` : ""}
         {s.overdue ? `, просрочено ${s.overdue}` : ""}.
+        {(() => {
+          const q = rows.filter((r) => r.mentor_mark === "done" && r.quality).map((r) => r.quality as number);
+          return q.length ? ` Среднее качество: ${(Math.round((q.reduce((a, b) => a + b, 0) / q.length) * 10) / 10).toString().replace(".0", "")}/5.` : "";
+        })()}
       </p>
       {open.length ? (
         <ul className="mt-3 space-y-1.5 text-sm">

@@ -84,8 +84,8 @@ function buildAlerts(
     }
 
     const ratings = own.map(homeworkRating).filter((v): v is number => v !== null).slice(0, 2);
-    if (ratings.length === 2 && (ratings[0] + ratings[1]) / 2 < 5) {
-      push("hwlow", "medium", "Домашка просела: две последние ниже 5/10");
+    if (ratings.length === 2 && (ratings[0] + ratings[1]) / 2 < 2.5) {
+      push("hwlow", "medium", "Домашка просела: две последние ниже 2.5/5");
     }
 
     for (const d of deadlines.filter((x) => x.studentId === s.id && x.status === "planned")) {
