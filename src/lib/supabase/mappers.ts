@@ -19,6 +19,7 @@ import type { DbStudent } from "@/lib/supabase/database.types";
 import { ensureDefaultSkills } from "@/lib/default-skills";
 import { ensureDefaultSprintTasks } from "@/lib/default-sprints";
 import { normalizeVisionMap } from "@/lib/vision-map";
+import { OPPORTUNITY_LIMIT_DEFAULT } from "@/lib/deadlines";
 
 function asArray<T>(value: unknown): T[] {
   return Array.isArray(value) ? (value as T[]) : [];
@@ -45,6 +46,7 @@ export function mapDbStudentToProfile(row: DbStudent): StudentProfile {
     status: (row.status as StudentStatus) || "active",
     pausedAt: row.paused_at ?? null,
     pinned: Boolean(row.pinned),
+    opportunityLimit: row.opportunity_limit ?? OPPORTUNITY_LIMIT_DEFAULT,
     indParity: row.ind_parity === 0 || row.ind_parity === 1 ? row.ind_parity : null,
     avatarUrl: row.avatar_url ?? undefined,
     email: row.email ?? "",
@@ -100,6 +102,7 @@ export function mapProfileToDbPatch(
   if (patch.status !== undefined) db.status = patch.status;
   if (patch.pausedAt !== undefined) db.paused_at = patch.pausedAt;
   if (patch.pinned !== undefined) db.pinned = patch.pinned;
+  if (patch.opportunityLimit !== undefined) db.opportunity_limit = patch.opportunityLimit;
   if (patch.indParity !== undefined) db.ind_parity = patch.indParity;
   if (patch.email !== undefined) db.email = patch.email;
   if (patch.avatarUrl !== undefined) db.avatar_url = patch.avatarUrl ?? null;

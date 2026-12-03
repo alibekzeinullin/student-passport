@@ -15,6 +15,7 @@ import { GoalsBlock } from "@/components/GoalsBlock";
 import { StudentOverview } from "@/components/StudentOverview";
 import { TermGradesChart } from "@/components/TermGradesChart";
 import { HomeworkBlock } from "@/components/homework/HomeworkBlock";
+import { OpportunityLimitControl } from "@/components/OpportunityLimitControl";
 import Link from "next/link";
 import { ParentAccessLinkButton } from "@/components/ParentAccessLinkButton";
 import { Section } from "@/components/ui/Section";
@@ -191,6 +192,14 @@ export function StudentDashboard({
       </ZoneBand>
 
       {perms.canGenerateParentLink ? <ParentAccessLinkButton studentId={studentId} /> : null}
+
+      {accessMode === "admin" ? (
+        <OpportunityLimitControl
+          studentId={studentId}
+          limit={student.opportunityLimit}
+          onChange={(opportunityLimit) => patchStudent({ opportunityLimit })}
+        />
+      ) : null}
 
       {accessMode !== "parent" ? (
         <HomeworkBlock studentId={studentId} mode={accessMode === "admin" ? "admin" : "student"} />

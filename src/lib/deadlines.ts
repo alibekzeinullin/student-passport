@@ -160,6 +160,18 @@ export async function createDeadlines(
   if (error) throw error;
 }
 
+/** Возможностей в работе одновременно — по умолчанию у всех; ментор меняет в карточке ученика. */
+export const OPPORTUNITY_LIMIT_DEFAULT = 5;
+
+/** «В работе» = возможность из ленты, которую ученик выбрал сам и ещё не завершил (не подал и не отказался). */
+export function activeOpportunities(list: Deadline[], studentId: string): Deadline[] {
+  return list.filter((d) => d.studentId === studentId && d.opportunityId && !d.createdByAdmin && d.status === "planned");
+}
+
+export function isLimitError(err: unknown): boolean {
+  return typeof err === "object" && err !== null && String((err as { message?: string }).message ?? "").includes("OPPORTUNITY_LIMIT");
+}
+
 export async function updateDeadline(
   id: string,
   patch: Partial<Pick<Deadline, "title" | "category" | "dueDate" | "url" | "notes" | "status" | "result">>,

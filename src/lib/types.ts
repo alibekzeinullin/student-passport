@@ -204,6 +204,8 @@ export interface StudentProfile {
   pausedAt: string | null;
   /** Закреплён первым в списках (демо-ученик) */
   pinned: boolean;
+  /** Сколько возможностей ученик может держать в работе одновременно (по умолчанию 5) */
+  opportunityLimit?: number;
   /** Неделя индивидуальной встречи (чётность недели), null — не задана */
   indParity: 0 | 1 | null;
   avatarUrl?: string;

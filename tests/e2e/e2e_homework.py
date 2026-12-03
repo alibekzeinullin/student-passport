@@ -102,8 +102,11 @@ with sync_playwright() as p:
     expect(page.get_by_role("region", name="Группы").get_by_text("1 гр · 0")).to_be_visible()
     page.get_by_label("Группа: Дуйсенова Айлин").select_option(label="1 гр")
     expect(page.get_by_role("region", name="Группы").get_by_text("1 гр · 1")).to_be_visible()
+    page.screenshot(path=f"{SHOTS}/hw-groups.png", full_page=True)
     gid = sql("select id from groups where course_id='mentoring' and name='1 гр'")
     ok(sql(f"select group_id from enrollments where student_id='{AYLIN}' and course_id='mentoring' and ends_on is null") == gid, "Айлин в группе «1 гр»")
+    box = page.get_by_role("region", name="Ученики по группам").get_by_text("Дуйсенова Айлин").first.bounding_box()
+    ok(box is not None and box["width"] > 80, "имя ученика видно рядом с выбором группы")
 
     # 2. Задание: шаблон + группа «1 гр» + Тимур отдельно
     page.get_by_role("tab", name="Задания").click()

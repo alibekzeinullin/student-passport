@@ -277,7 +277,7 @@ function AssignForm({
           </div>
           <div>
             <Label>Срок</Label>
-            <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} className="w-auto" aria-label="Срок" />
+            <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} className="!w-auto" aria-label="Срок" />
           </div>
         </div>
 
@@ -553,7 +553,7 @@ function EditAssignment({ a, onDone }: { a: HwAssignment; onDone: () => Promise<
       <Textarea value={description} onChange={(e) => setDescription(e.target.value)} className="min-h-16" aria-label="Пояснение" />
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs text-muted">Срок</span>
-        <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} className="w-auto" aria-label="Срок" />
+        <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} className="!w-auto" aria-label="Срок" />
         <Button
           type="button"
           disabled={busy || !title.trim()}
@@ -628,7 +628,7 @@ function GroupsTab({ board, roster, onChanged }: { board: HwBoard; roster: Roste
           ))}
         </ul>
         <div className="flex flex-wrap gap-2">
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Например: 1 гр" className="w-48" aria-label="Название новой группы" />
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Например: 1 гр" className="!w-48" aria-label="Название новой группы" />
           <Button type="button" disabled={busy || !name.trim()} onClick={() => run(async () => { await saveGroup(null, name); setName(""); })}>
             Создать группу
           </Button>
@@ -650,7 +650,7 @@ function GroupsTab({ board, roster, onChanged }: { board: HwBoard; roster: Roste
                 value={r.group ?? ""}
                 disabled={busy}
                 onChange={(e) => void run(() => setStudentGroup(r.id, e.target.value || null))}
-                className="w-36"
+                className="!w-40 shrink-0"
                 aria-label={`Группа: ${r.name}`}
               >
                 <option value="">без группы</option>

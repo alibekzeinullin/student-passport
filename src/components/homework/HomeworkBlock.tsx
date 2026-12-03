@@ -531,7 +531,7 @@ function QuickAssign({ studentId, onDone }: { studentId: string; onDone: () => P
       <Textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Пояснение (необязательно)" className="min-h-14" aria-label="Пояснение" />
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs text-muted">Срок</span>
-        <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} className="w-auto" aria-label="Срок" />
+        <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} className="!w-auto" aria-label="Срок" />
         <Button
           type="button"
           disabled={busy || !title.trim()}

@@ -76,7 +76,7 @@ export function MeetingHomeworkReview({
       {carried ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-muted">Несделанное ({carried}) перенести до</span>
-          <Input type="date" value={carryDue} onChange={(e) => onCarryDue(e.target.value)} className="w-auto" aria-label="Перенести до" />
+          <Input type="date" value={carryDue} onChange={(e) => onCarryDue(e.target.value)} className="!w-auto" aria-label="Перенести до" />
         </div>
       ) : null}
     </div>
@@ -117,7 +117,7 @@ export function MeetingNewTasks({
           + ещё задание
         </button>
         <span className="text-muted">срок</span>
-        <Input type="date" value={due} onChange={(e) => onDue(e.target.value)} className="w-auto" aria-label="Срок новых заданий" />
+        <Input type="date" value={due} onChange={(e) => onDue(e.target.value)} className="!w-auto" aria-label="Срок новых заданий" />
       </div>
     </div>
   );

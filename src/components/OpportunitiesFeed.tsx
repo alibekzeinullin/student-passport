@@ -25,6 +25,9 @@ import {
   deleteDeadline,
   daysLeft,
   fetchDeadlines,
+  activeOpportunities,
+  isLimitError,
+  OPPORTUNITY_LIMIT_DEFAULT,
   peekFetchDeadlines,
   formatDaysLeft,
   formatDueDate,
@@ -90,6 +93,12 @@ export function OpportunitiesFeed() {
       cancelled = true;
     };
   }, [loadDeadlines]);
+
+  // Лимит: сколько возможностей ученик держит в работе одновременно
+  const me = !isAdmin && user?.studentId ? students.find((s) => s.id === user.studentId) : undefined;
+  const limit = me?.opportunityLimit ?? OPPORTUNITY_LIMIT_DEFAULT;
+  const activeCount = !isAdmin && user?.studentId ? activeOpportunities(deadlines, user.studentId).length : 0;
+  const limitReached = !isAdmin && activeCount >= limit;
 
   const refreshDeadlines = async () => {
     try {
@@ -236,6 +245,18 @@ export function OpportunitiesFeed() {
         </div>
       ) : null}
 
+      {!isAdmin && loaded ? (
+        <div
+          role="status"
+          className={`rounded-3xl border px-5 py-3 text-sm ${limitReached ? "border-gold/40 bg-gold/[0.08] text-navy" : "border-white/10 text-muted"}`}
+        >
+          В работе {activeCount} из {limit} возможностей.{" "}
+          {limitReached
+            ? "Чтобы выбрать новую, отметь в дедлайнах «подал» или убери одну из выбранных."
+            : "Выбирай те, на которые точно подашь, — лучше меньше, но доводить до конца."}
+        </div>
+      ) : null}
+
       <div className="sp-glass flex flex-col gap-3 rounded-3xl border px-4 py-4 sm:px-6">
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Разделы">
           {[{ id: ALL, title: "Все" }, ...(type === "summer" ? SUMMER_SECTIONS : SECTIONS)].map((s) => (
@@ -289,6 +310,7 @@ export function OpportunitiesFeed() {
             studentId={user?.studentId}
             students={students}
             onAdded={refreshDeadlines}
+            limitReached={limitReached}
             onHide={() => void toggleHidden(o, true)}
           />
         ))}
@@ -341,7 +363,9 @@ function OpportunityCard({
   students,
   onAdded,
   onHide,
+  limitReached = false,
 }: {
+  limitReached?: boolean;
   item: Opportunity;
   open: boolean;
   onToggle: () => void;
@@ -430,6 +454,10 @@ function OpportunityCard({
           ) : added.length > 0 ? (
             <span className="rounded-full border border-emerald-400/30 px-3 py-1.5 text-sm text-emerald-300">
               ✓ В дедлайнах
+            </span>
+          ) : limitReached && !picking ? (
+            <span className="max-w-[12rem] text-right text-xs text-muted" title="Отметь «подал» или убери одну из выбранных возможностей">
+              Лимит возможностей — сначала заверши одну из выбранных
             </span>
           ) : (
             <Button type="button" onClick={() => setPicking((v) => !v)}>
@@ -605,7 +633,13 @@ function AddToDeadlines({
       await onDone();
     } catch (err) {
       console.error(err);
-      setError("Не удалось добавить. Попробуйте ещё раз.");
+      setError(
+        isLimitError(err)
+          ? isAdmin
+            ? "Не добавлено: у ученика уже максимум возможностей в работе."
+            : "У тебя уже максимум возможностей в работе. Отметь «подал» или убери одну из выбранных."
+          : "Не удалось добавить. Попробуйте ещё раз.",
+      );
       setBusy(false);
     }
   };
