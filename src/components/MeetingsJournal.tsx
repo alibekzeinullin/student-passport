@@ -1,5 +1,8 @@
 "use client";
 
+import { MeetingHomeworkReview, MeetingNewTasks } from "@/components/homework/MeetingHomework";
+import { addDays, assignHomework, isClosed, loadStudentTasks, markAtMeeting, notifyHomeworkChanged, type HwMark, type HwTask } from "@/lib/homework";
+
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
@@ -556,6 +559,29 @@ function MeetingForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [templates, setTemplates] = useState<MeetingTemplate[]>(() => peekTemplates() ?? []);
+  // Домашка с сайта: отметки ✓ / ½ / ✗ и новые задания
+  const [hwTasks, setHwTasks] = useState<HwTask[]>([]);
+  const [hwMarks, setHwMarks] = useState<Record<string, HwMark | null>>({});
+  const [carryDue, setCarryDue] = useState("");
+  const [newTitles, setNewTitles] = useState<string[]>([]);
+  const [newDue, setNewDue] = useState("");
+  const dueBase = addDays(meeting.meetingDate || todayIso(), meeting.format === "group" ? 7 : 14);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadStudentTasks(studentId).then(
+      (list) => {
+        if (cancelled) return;
+        const shown = list.filter((t) => !isClosed(t) || (initial && t.meeting_id === initial.id));
+        setHwTasks(shown);
+        setHwMarks(Object.fromEntries(shown.map((t) => [t.id, initial && t.meeting_id === initial.id ? t.mentor_mark : null])));
+      },
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [studentId, initial]);
 
   useEffect(() => {
     let cancelled = false;
@@ -581,7 +607,21 @@ function MeetingForm({
     setSaving(true);
     setError("");
     try {
-      await saveMeeting({ ...meeting, id: initial?.id }, notes);
+      const titles = newTitles.map((t) => t.trim()).filter(Boolean);
+      const homework =
+        titles.length && !meeting.homework.trim() ? titles.join("\n") : meeting.homework;
+      const id = await saveMeeting({ ...meeting, homework, id: initial?.id }, notes);
+      if (hwTasks.length) {
+        await markAtMeeting(
+          id,
+          hwTasks.map((t) => ({ id: t.id, mark: hwMarks[t.id] ?? null })),
+          carryDue || dueBase,
+        );
+      }
+      for (const title of titles) {
+        await assignHomework({ title, description: "", resourceUrl: "", section: "none", due: newDue || dueBase, groupIds: [], studentIds: [studentId] });
+      }
+      if (hwTasks.length || titles.length) notifyHomeworkChanged();
       await onSaved();
     } catch (err) {
       console.error(err);
@@ -678,12 +718,22 @@ function MeetingForm({
 
       {/* 3. Домашка */}
       <FormBlock title="3. Домашка с прошлой встречи">
-        <Textarea
-          value={meeting.prevHomework}
-          onChange={(e) => patch({ prevHomework: e.target.value })}
-          placeholder="Подставляется автоматически из прошлой встречи"
-          className="min-h-16"
+        <MeetingHomeworkReview
+          tasks={hwTasks}
+          marks={hwMarks}
+          onMark={(id, mark) => setHwMarks((prev) => ({ ...prev, [id]: mark }))}
+          carryDue={carryDue || dueBase}
+          onCarryDue={setCarryDue}
         />
+        {!hwTasks.length || meeting.prevHomework.trim() ? (
+          <Textarea
+            value={meeting.prevHomework}
+            onChange={(e) => patch({ prevHomework: e.target.value })}
+            placeholder="Подставляется автоматически из прошлой встречи"
+            className="min-h-16"
+            aria-label="Домашка с прошлой встречи"
+          />
+        ) : null}
         <RatingPicker
           label="Понимание задания"
           hint="Насколько ученик понял, что и зачем нужно было сделать"
@@ -709,13 +759,14 @@ function MeetingForm({
             className="min-h-16"
           />
         </div>
+        <MeetingNewTasks titles={newTitles} onTitles={setNewTitles} due={newDue || dueBase} onDue={setNewDue} />
         <div>
-          <Label>Новое домашнее задание</Label>
+          <Label>Новое домашнее задание (текстом в журнал)</Label>
           <FieldTools kind="homework" templates={templates} value={meeting.homework} onChange={(v) => patch({ homework: v })} />
           <Textarea
             value={meeting.homework}
             onChange={(e) => patch({ homework: e.target.value })}
-            placeholder="Перейдёт в план следующей встречи"
+            placeholder="Если пусто — сюда запишутся задания выше"
             className="min-h-16"
           />
         </div>

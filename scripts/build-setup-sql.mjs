@@ -41,9 +41,10 @@ const ORDER = [
   "migration-pinned.sql",
   "migration-mentor-reminders.sql",
   "migration-parent-essays.sql",
+  "migration-homework.sql",
 ];
 
-const header = `-- Digital Passport TODAY Scholars — ВСЯ база одним файлом
+const header = `-- TODAY Scholars — ВСЯ база одним файлом
 -- Supabase → SQL Editor → New query → вставьте весь файл → Run.
 -- Безопасно запускать повторно: недостающее добавится, данные не удаляются.
 -- Файл собирается автоматически (scripts/build-setup-sql.mjs) — не правьте вручную.

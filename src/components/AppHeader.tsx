@@ -12,6 +12,7 @@ import { inSatSection, rememberSection, SAT_MAIN } from "@/lib/admin-section";
 
 /** Основные разделы ментора (кроме «Ученики» и «Посещаемость»). */
 const ADMIN_EXTRA_MAIN: { href: string; label: string }[] = [
+  { href: "/admin/homework", label: "Домашка" },
   { href: "/admin/essays", label: "Эссе" },
   { href: "/admin/books", label: "Книги" },
   { href: "/admin/summary", label: "Отчёт" },

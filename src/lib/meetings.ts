@@ -51,6 +51,8 @@ export interface Meeting {
   prevHomework: string;
   hwUnderstanding: number | null;
   hwQuality: number | null;
+  /** «Выполнение» 0–10 — считается из отметок ✓ / ½ / ✗ по заданиям на встрече */
+  hwCompletion?: number | null;
   summary: string;
   homework: string;
 }
@@ -94,6 +96,7 @@ export interface DbMeeting {
   prev_homework: string;
   hw_understanding: number | null;
   hw_quality: number | null;
+  hw_completion?: number | string | null;
   summary: string;
   homework: string;
 }
@@ -112,7 +115,7 @@ interface DbMeetingNotes {
 }
 
 export const MEETING_COLUMNS =
-  "id, student_id, meeting_date, format, attendance, prev_homework, hw_understanding, hw_quality, summary, homework";
+  "id, student_id, meeting_date, format, attendance, prev_homework, hw_understanding, hw_quality, hw_completion, summary, homework";
 
 export function mapMeeting(row: DbMeeting): Meeting {
   return {
@@ -124,6 +127,7 @@ export function mapMeeting(row: DbMeeting): Meeting {
     prevHomework: row.prev_homework ?? "",
     hwUnderstanding: row.hw_understanding,
     hwQuality: row.hw_quality,
+    hwCompletion: row.hw_completion === null || row.hw_completion === undefined ? null : Number(row.hw_completion),
     summary: row.summary ?? "",
     homework: row.homework ?? "",
   };
@@ -291,10 +295,10 @@ function average(values: number[]): number | null {
   return values.reduce((sum, v) => sum + v, 0) / values.length;
 }
 
-/** Оценка домашки за встречу (среднее понимания и качества), 1–10. */
+/** Оценка домашки за встречу (среднее понимания, качества и выполнения), 0–10. */
 export function homeworkRating(m: Meeting): number | null {
   return average(
-    [m.hwUnderstanding, m.hwQuality].filter((v): v is number => v !== null),
+    [m.hwUnderstanding, m.hwQuality, m.hwCompletion ?? null].filter((v): v is number => v !== null && v !== undefined),
   );
 }
 

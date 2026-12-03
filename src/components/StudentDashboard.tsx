@@ -14,6 +14,7 @@ import { MeetingBrief } from "@/components/MeetingBrief";
 import { GoalsBlock } from "@/components/GoalsBlock";
 import { StudentOverview } from "@/components/StudentOverview";
 import { TermGradesChart } from "@/components/TermGradesChart";
+import { HomeworkBlock } from "@/components/homework/HomeworkBlock";
 import Link from "next/link";
 import { ParentAccessLinkButton } from "@/components/ParentAccessLinkButton";
 import { Section } from "@/components/ui/Section";
@@ -192,6 +193,10 @@ export function StudentDashboard({
       {perms.canGenerateParentLink ? <ParentAccessLinkButton studentId={studentId} /> : null}
 
       {accessMode !== "parent" ? (
+        <HomeworkBlock studentId={studentId} mode={accessMode === "admin" ? "admin" : "student"} />
+      ) : null}
+
+      {accessMode !== "parent" ? (
         <StudentOverview
           student={student}
           mode={accessMode === "admin" ? "admin" : "student"}
@@ -200,7 +205,11 @@ export function StudentDashboard({
 
       {accessMode === "admin" ? <MeetingBrief studentId={studentId} className={student.className} /> : null}
 
-      {accessMode !== "parent" ? <GoalsBlock studentId={studentId} mode={accessMode === "admin" ? "admin" : "student"} /> : null}
+      {accessMode !== "parent" ? (
+        <div id="sec-goals" className="scroll-mt-24">
+          <GoalsBlock studentId={studentId} mode={accessMode === "admin" ? "admin" : "student"} />
+        </div>
+      ) : null}
 
       {accessMode !== "parent" ? (
         <div id="sec-journal" className="scroll-mt-24">

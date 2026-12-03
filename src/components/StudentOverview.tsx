@@ -47,7 +47,8 @@ import { fetchBookReports, fetchBookReportsByParentToken, peekBookReports, type 
 import { fetchTermGrades, fetchTermGradesByParentToken, type TermGrade } from "@/lib/term-grades";
 import { BadgesPanel } from "@/components/BadgesPanel";
 import { fetchWorks, peekWorks, type StudentWork } from "@/lib/works";
-import { buildStudentTodos, type StudentTodo } from "@/lib/student-todos";
+import { buildStudentTodos, type StudentTodo, type TodoHomework } from "@/lib/student-todos";
+import { loadParentHomework, loadStudentTasks, onHomeworkChanged } from "@/lib/homework";
 import { OpportunityLogo } from "@/components/OpportunityLogo";
 
 type Mode = "admin" | "student" | "parent";
@@ -97,6 +98,7 @@ export function StudentOverview({
   );
   const [works, setWorks] = useState<StudentWork[] | null>(() => (mode === "student" ? (peekWorks(student.id) ?? null) : null));
   const [extrasReady, setExtrasReady] = useState(false);
+  const [homework, setHomework] = useState<TodoHomework[] | null>(null);
 
   const load = useCallback(async () => {
     const [d, m] = await Promise.allSettled([
@@ -140,6 +142,17 @@ export function StudentOverview({
         () => undefined,
       );
     }
+    // Домашка — для «Что не сделано»
+    const loadHw = () =>
+      (mode === "parent"
+        ? loadParentHomework(parentToken ?? "").then((l) => l.map((h) => ({ ...h })))
+        : loadStudentTasks(student.id).then((l) => l.map((t) => ({ ...t, title: t.assignment.title })))
+      ).then(
+        (l) => !cancelled && setHomework(l),
+        () => undefined,
+      );
+    void loadHw();
+    const offHw = onHomeworkChanged(() => void loadHw());
     // Эссе и оценки — для достижений (и задач ученика)
     void Promise.allSettled([
       mode === "parent" ? fetchSubmissionsByParentToken(parentToken ?? "") : fetchSubmissions(student.id),
@@ -154,6 +167,7 @@ export function StudentOverview({
     });
     return () => {
       cancelled = true;
+      offHw();
     };
   }, [load, apply, mode, student.id, parentToken]);
 
@@ -164,7 +178,7 @@ export function StudentOverview({
     const latest = [...meetings]
       .filter((m) => m.format === "individual")
       .sort((a, b) => b.meetingDate.localeCompare(a.meetingDate))[0];
-    if (latest?.homework.trim()) {
+    if (latest?.homework.trim() && !homework?.length) {
       const due = addDaysIso(latest.meetingDate, 7);
       if (daysLeft(due) >= -1) {
         list.push({
@@ -185,7 +199,7 @@ export function StudentOverview({
       }
     }
     return list.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-  }, [deadlines, meetings, student.id]);
+  }, [deadlines, meetings, student.id, homework]);
 
   const active = items.filter((d) => d.status === "planned");
   const done = items.filter((d) => d.status !== "planned");
@@ -195,7 +209,7 @@ export function StudentOverview({
   const rest = [...overdue, ...upcoming.slice(1)];
 
   const canEdit = mode !== "parent";
-  const todos = loaded ? buildStudentTodos(student, deadlines, meetings, new Date(), mode === "student" ? essays : null, works).map((t) =>
+  const todos = loaded ? buildStudentTodos(student, deadlines, meetings, new Date(), mode === "student" ? essays : null, works, homework).map((t) =>
           mode === "admin" ? { ...t, href: adminHref(t.href, student.id) } : t,
         ) : [];
 

@@ -5,6 +5,16 @@ import type { Meeting } from "@/lib/meetings";
 import type { EssaySubmission } from "@/lib/essays";
 import type { StudentWork } from "@/lib/works";
 
+/** Задание домашки — сколько нужно для списка «Что не сделано». */
+export interface TodoHomework {
+  id: string;
+  title: string;
+  due_date: string | null;
+  status: string;
+  mentor_mark: string | null;
+  carry_count: number;
+}
+
 export type TodoSeverity = "high" | "medium" | "low";
 
 export interface StudentTodo {
@@ -22,6 +32,7 @@ export function buildStudentTodos(
   _today = new Date(),
   essays: EssaySubmission[] | null = null,
   works: StudentWork[] | null = null,
+  homework: TodoHomework[] | null = null,
 ): StudentTodo[] {
   const todos: StudentTodo[] = [];
   const push = (key: string, severity: TodoSeverity, text: string, href: string) =>
@@ -36,12 +47,24 @@ export function buildStudentTodos(
     else if (left <= 7) push(`soon-${d.id}`, "medium", `Через ${formatDaysLeft(left)}: ${d.title} (${formatDueDate(d.dueDate)})`, "#sec-deadlines");
   }
 
-  // Домашка с последней индивидуальной встречи
-  const lastInd = [...meetings]
-    .filter((m) => m.format === "individual")
-    .sort((a, b) => b.meetingDate.localeCompare(a.meetingDate))[0];
-  if (lastInd?.homework.trim()) {
-    push("homework", "medium", `Домашка к следующей встрече: ${lastInd.homework.trim().split("\n")[0]}`, "#sec-journal");
+  // Домашка: задания с сайта; если их ещё нет — текст домашки с последней индивидуальной встречи
+  if (homework && homework.length) {
+    for (const h of homework) {
+      if (h.mentor_mark === "done") continue;
+      const sent = h.status === "done";
+      const left = h.due_date ? daysLeft(h.due_date) : null;
+      if (h.carry_count >= 2) push(`hw-${h.id}`, "high", `Задание переносится уже ${h.carry_count} раза: ${h.title}`, "#sec-homework");
+      else if (!sent && left !== null && left < 0) push(`hw-${h.id}`, "high", `Просрочена домашка: ${h.title}`, "#sec-homework");
+      else if (!sent && left !== null && left <= 3) push(`hw-${h.id}`, "medium", `Домашка ${left === 0 ? "на сегодня" : `до ${formatDueDate(h.due_date as string)}`}: ${h.title}`, "#sec-homework");
+      else if (!sent) push(`hw-${h.id}`, h.carry_count ? "medium" : "low", `Домашка${h.carry_count ? " (перенесено)" : ""}: ${h.title}`, "#sec-homework");
+    }
+  } else {
+    const lastInd = [...meetings]
+      .filter((m) => m.format === "individual")
+      .sort((a, b) => b.meetingDate.localeCompare(a.meetingDate))[0];
+    if (lastInd?.homework.trim()) {
+      push("homework", "medium", `Домашка к следующей встрече: ${lastInd.homework.trim().split("\n")[0]}`, "#sec-journal");
+    }
   }
 
   // Эссе: последняя версия по каждой теме

@@ -20,6 +20,7 @@ import { ParentPlanSection } from "@/components/ParentPlanSection";
 import { ParentEssays } from "@/components/essays/ParentEssays";
 import { GoalsBlock } from "@/components/GoalsBlock";
 import { PortfolioView } from "@/components/PortfolioView";
+import { ParentHomework } from "@/components/homework/ParentHomework";
 
 export default function ParentHubPage({
   params,
@@ -105,6 +106,8 @@ export default function ParentHubPage({
       <GoalsBlock studentId={student.id} mode="parent" parentToken={studentToken} />
 
       <ParentPlanSection className={student.className} />
+
+      <ParentHomework token={studentToken} />
 
       <StudentOverview student={student} mode="parent" parentToken={studentToken} />
 
