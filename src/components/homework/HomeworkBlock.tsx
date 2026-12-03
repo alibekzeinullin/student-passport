@@ -30,7 +30,6 @@ import {
   type HwTask,
 } from "@/lib/homework";
 
-const STATUS_ORDER: HwStatus[] = ["todo", "in_progress", "partial", "done"];
 
 const STATUS_STYLE: Record<HwStatus, string> = {
   todo: "border-white/15 text-muted",
@@ -113,7 +112,7 @@ export function HomeworkBlock({
               : open.length === 0
                 ? "Открытых заданий нет"
                 : `${open.length} ${open.length === 1 ? "задание" : open.length < 5 ? "задания" : "заданий"}${overdue ? ` · ${overdue} просрочено` : ""}`}
-            {mode === "student" && open.length ? " · отмечай, что сделал, и прикладывай результат" : ""}
+            {mode === "student" && open.length ? " · сделал — нажми «✓ Я сделал(а)», можно приложить ответ или файл" : ""}
           </p>
         </div>
         {mode === "admin" ? (
@@ -246,9 +245,9 @@ function TaskCard({
             ) : null}
           </div>
         </div>
-        {!compact || hasSubmission ? (
+        {!editable && (!compact || hasSubmission) ? (
           <button type="button" onClick={() => setOpen((v) => !v)} className="text-sm text-gold hover:underline" aria-expanded={open}>
-            {open ? "Свернуть" : editable ? (hasSubmission ? "Моя сдача" : "Сдать") : "Подробнее"}
+            {open ? "Свернуть" : mode === "admin" ? "Ответ ученика" : "Подробнее"}
           </button>
         ) : null}
       </div>
@@ -279,21 +278,22 @@ function TaskCard({
       ) : null}
 
       {editable ? (
-        <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Статус">
-          {STATUS_ORDER.map((s) => (
-            <button
-              key={s}
-              type="button"
-              disabled={busy}
-              aria-pressed={task.status === s}
-              onClick={() => run(() => updateSubmission(task.id, { status: s }))}
-              className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
-                task.status === s ? STATUS_STYLE[s] + " ring-1 ring-current" : "border-white/10 text-muted hover:text-navy"
-              }`}
-            >
-              {HW_STATUS_LABELS[s]}
-            </button>
-          ))}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {task.status === "done" ? (
+            <>
+              <span className="rounded-full border border-emerald-400/50 bg-emerald-400/10 px-3 py-1 text-sm font-medium text-emerald-300">✓ Сдано</span>
+              <button type="button" disabled={busy} onClick={() => run(() => updateSubmission(task.id, { status: "todo" }))} className="text-xs text-muted hover:text-navy">
+                отменить
+              </button>
+            </>
+          ) : (
+            <Button type="button" disabled={busy} onClick={() => run(() => updateSubmission(task.id, { status: "done" }))}>
+              ✓ Я сделал(а)
+            </Button>
+          )}
+          <button type="button" onClick={() => setOpen((v) => !v)} className="text-sm text-gold hover:underline" aria-expanded={open}>
+            {open ? "Свернуть" : hasSubmission ? "Мой ответ и файлы" : "Приложить ответ, ссылку или файл"}
+          </button>
         </div>
       ) : null}
 
@@ -311,11 +311,10 @@ function TaskCard({
 
 function SubmissionForm({ task, busy, run }: { task: HwTask; busy: boolean; run: (fn: () => Promise<void>) => Promise<void> }) {
   const [answer, setAnswer] = useState(task.answer);
-  const [note, setNote] = useState(task.student_note);
   const [link, setLink] = useState("");
   const [linkErr, setLinkErr] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
-  const dirty = answer !== task.answer || note !== task.student_note;
+  const dirty = answer !== task.answer;
 
   const addLink = () => {
     const url = cleanUrl(link);
@@ -333,8 +332,8 @@ function SubmissionForm({ task, busy, run }: { task: HwTask; busy: boolean; run:
   return (
     <div className="mt-3 space-y-3 border-t border-white/[0.06] pt-3">
       <div>
-        <p className="mb-1 text-xs uppercase tracking-[0.1em] text-muted">Ответ</p>
-        <Textarea value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="Короткий ответ, текст или мысли по заданию" className="min-h-20" aria-label="Ответ" />
+        <p className="mb-1 text-xs uppercase tracking-[0.1em] text-muted">Ответ или вопрос ментору</p>
+        <Textarea value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="Короткий ответ, или что не получилось" className="min-h-20" aria-label="Ответ" />
       </div>
       <div>
         <p className="mb-1 text-xs uppercase tracking-[0.1em] text-muted">Ссылки на результат</p>
@@ -380,24 +379,10 @@ function SubmissionForm({ task, busy, run }: { task: HwTask; busy: boolean; run:
           {busy ? "Загрузка…" : "Прикрепить файл"}
         </Button>
       </div>
-      <div>
-        <p className="mb-1 text-xs uppercase tracking-[0.1em] text-muted">Что не получилось или непонятно</p>
-        <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Например: не нашёл олимпиаду по своему предмету" className="min-h-14" aria-label="Что не получилось" />
-      </div>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" disabled={busy || !dirty} onClick={() => run(() => updateSubmission(task.id, { answer, student_note: note }))}>
-          Сохранить
+        <Button type="button" disabled={busy || !dirty} onClick={() => run(() => updateSubmission(task.id, { answer }))}>
+          Сохранить ответ
         </Button>
-        {task.status !== "done" ? (
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={busy}
-            onClick={() => run(() => updateSubmission(task.id, { answer, student_note: note, status: "done" }))}
-          >
-            Сохранить и отметить «Сделано»
-          </Button>
-        ) : null}
       </div>
     </div>
   );

@@ -10,10 +10,17 @@ export default function AdminHomeworkPage() {
         <div>
           <p className="text-xs font-medium uppercase tracking-[0.16em] text-gold">Домашка</p>
           <h2 className="mt-1 text-3xl font-light tracking-tight text-navy sm:text-4xl">Задания ученикам</h2>
-          <p className="mt-2 max-w-2xl text-sm text-muted">
-            Назначайте задание группам и отдельным ученикам. Ученик отмечает, что сделал, и прикладывает ссылку, файл или ответ.
-            На встрече в журнале вы ставите ✓ / ½ / ✗ — из этого считается оценка «выполнение», а несделанное переносится.
-          </p>
+          <ol className="mt-3 grid max-w-4xl gap-2 text-sm text-muted sm:grid-cols-3">
+            <li className="rounded-2xl border border-white/10 px-4 py-3">
+              <span className="font-semibold text-gold">1. Вы задаёте.</span> «+ Новое задание» → что сделать, кому (группа или ученики), срок.
+            </li>
+            <li className="rounded-2xl border border-white/10 px-4 py-3">
+              <span className="font-semibold text-gold">2. Ученик сдаёт.</span> У себя в кабинете жмёт «✓ Я сделал(а)», может приложить ответ, ссылку или файл.
+            </li>
+            <li className="rounded-2xl border border-white/10 px-4 py-3">
+              <span className="font-semibold text-gold">3. Вы проверяете на встрече.</span> В журнале встречи ставите ✓ / ½ / ✗ — это идёт в оценку, несделанное переносится.
+            </li>
+          </ol>
         </div>
         <AdminHomework />
       </div>

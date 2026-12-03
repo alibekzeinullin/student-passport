@@ -36,7 +36,7 @@ export function MeetingHomeworkReview({
   return (
     <div className="space-y-2" aria-label="Задания с сайта">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted">Задания с сайта — отметьте выполнение</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted">Сделал ли ученик? Нажмите ✓ сделал · ½ частично · ✗ не сделал</p>
         <p className="text-sm font-semibold text-navy">Выполнение: {score === null ? "—" : `${String(score).replace(".0", "")}/10`}</p>
       </div>
       <ul className="space-y-1.5">
@@ -98,7 +98,7 @@ export function MeetingNewTasks({
   const rows = titles.length ? titles : [""];
   return (
     <div className="space-y-2" aria-label="Новые задания">
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted">Задания ученику на сайт</p>
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted">Что задать к следующей встрече — каждое задание отдельной строкой, ученик увидит их в «Домашке»</p>
       {rows.map((t, i) => (
         <Input
           key={i}

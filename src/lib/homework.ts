@@ -30,10 +30,10 @@ export const HW_SECTION_HREF: Record<HwSection, string | null> = {
 };
 
 export const HW_STATUS_LABELS: Record<HwStatus, string> = {
-  todo: "Не начато",
-  in_progress: "В процессе",
-  partial: "Сделано частично",
-  done: "Сделано",
+  todo: "Не сдано",
+  in_progress: "Не сдано",
+  partial: "Сдано частично",
+  done: "Сдано",
 };
 
 export const HW_MARK_LABELS: Record<HwMark, string> = {

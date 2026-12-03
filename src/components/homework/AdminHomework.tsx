@@ -181,6 +181,7 @@ function AssignForm({
   const [groupIds, setGroupIds] = useState<string[]>([]);
   const [studentIds, setStudentIds] = useState<string[]>([]);
   const [search, setSearch] = useState("");
+  const [pickStudents, setPickStudents] = useState(false);
   const [asTemplate, setAsTemplate] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -221,95 +222,55 @@ function AssignForm({
   const shown = roster.filter((r) => !search.trim() || r.name.toLowerCase().includes(search.trim().toLowerCase()));
 
   return (
-    <section className="sp-glass space-y-4 rounded-3xl border px-5 py-5 sm:px-6" aria-label="Новое задание">
-      {board.templates.length ? (
-        <div>
-          <p className="mb-1.5 text-xs uppercase tracking-[0.12em] text-muted">Шаблоны</p>
-          <div className="flex flex-wrap gap-1.5">
+    <section className="sp-glass space-y-5 rounded-3xl border px-5 py-5 sm:px-6" aria-label="Новое задание">
+      {/* 1. Что сделать */}
+      <div>
+        <p className="mb-1.5 text-sm font-medium text-navy">1. Что сделать</p>
+        <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Например: эссе 250–300 слов на тему из 100 тем" aria-label="Название задания" />
+        {board.templates.length ? (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-sm">
+            <span className="text-xs text-muted">или готовое:</span>
             {board.templates.map((t) => (
-              <span key={t.id} className="inline-flex items-center rounded-full border border-white/10 text-sm">
-                <button type="button" onClick={() => pickTemplate(t)} className="px-3 py-1 text-navy hover:text-gold">
-                  {t.title}
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Удалить шаблон ${t.title}`}
-                  className="pr-2.5 text-xs text-muted hover:text-burgundy"
-                  onClick={async () => {
-                    if (!window.confirm(`Удалить шаблон «${t.title}»?`)) return;
-                    await deleteTemplate(t.id);
-                    await onTemplatesChanged();
-                  }}
-                >
-                  ✕
-                </button>
-              </span>
+              <button key={t.id} type="button" onClick={() => pickTemplate(t)} className="rounded-full border border-white/10 px-3 py-1 text-navy hover:border-gold/60 hover:text-gold">
+                {t.title}
+              </button>
             ))}
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
 
-      <div className="grid gap-3 lg:grid-cols-2">
-        <div className="space-y-3">
-          <div>
-            <Label>Что сделать</Label>
-            <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Например: эссе 250–300 слов на тему из 100 тем" aria-label="Название задания" />
-          </div>
-          <div>
-            <Label>Пояснение</Label>
-            <Textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Что именно сделать и как сдать" className="min-h-20" aria-label="Пояснение" />
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <Label>Материал (ссылка)</Label>
-              <Input value={resource} onChange={(e) => setResource(e.target.value)} placeholder="Презентация, статья, видео" aria-label="Материал" />
-            </div>
-            <div>
-              <Label>Раздел сайта</Label>
-              <Select value={section} onChange={(e) => setSection(e.target.value as HwSection)} aria-label="Раздел сайта">
-                {(Object.keys(HW_SECTION_LABELS) as HwSection[]).map((k) => (
-                  <option key={k} value={k}>
-                    {HW_SECTION_LABELS[k]}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          </div>
-          <div>
-            <Label>Срок</Label>
-            <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} className="!w-auto" aria-label="Срок" />
-          </div>
+      {/* 2. Кому */}
+      <div>
+        <p className="mb-1.5 text-sm font-medium text-navy">2. Кому</p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {groups.map((g) => {
+            const on = groupIds.includes(g.id);
+            const n = roster.filter((r) => r.group === g.id).length;
+            return (
+              <button
+                key={g.id}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setGroupIds((prev) => (on ? prev.filter((x) => x !== g.id) : [...prev, g.id]))}
+                className={`rounded-full border px-4 py-1.5 text-sm font-medium transition ${on ? "border-gold bg-gold text-gold-ink" : "border-white/15 text-navy hover:border-gold/60"}`}
+              >
+                {g.name} · {n}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setPickStudents((v) => !v)}
+            aria-expanded={pickStudents}
+            className="rounded-full border border-dashed border-white/20 px-4 py-1.5 text-sm text-muted hover:text-navy"
+          >
+            {studentIds.length ? `отдельные ученики · ${studentIds.length}` : "+ отдельные ученики"}
+          </button>
         </div>
-
-        <div className="space-y-3">
-          <div>
-            <p className="mb-1.5 text-xs uppercase tracking-[0.12em] text-muted">Группы</p>
-            <div className="flex flex-wrap gap-1.5">
-              {groups.length ? (
-                groups.map((g) => {
-                  const on = groupIds.includes(g.id);
-                  const n = roster.filter((r) => r.group === g.id).length;
-                  return (
-                    <button
-                      key={g.id}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() => setGroupIds((prev) => (on ? prev.filter((x) => x !== g.id) : [...prev, g.id]))}
-                      className={`rounded-full border px-3.5 py-1.5 text-sm font-medium transition ${on ? "border-gold bg-gold text-gold-ink" : "border-white/15 text-navy hover:border-gold/60"}`}
-                    >
-                      {g.name} · {n}
-                    </button>
-                  );
-                })
-              ) : (
-                <span className="text-sm text-muted">Групп пока нет — выберите учеников ниже.</span>
-              )}
-            </div>
-          </div>
-          <div>
-            <p className="mb-1.5 text-xs uppercase tracking-[0.12em] text-muted">И / или отдельные ученики</p>
+        {pickStudents ? (
+          <div className="mt-2 rounded-2xl border border-white/10 p-3">
             <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Поиск по имени" aria-label="Поиск ученика" />
-            <ul className="mt-2 max-h-56 space-y-0.5 overflow-y-auto pr-1 text-sm">
+            <ul className="mt-2 grid max-h-56 gap-x-4 overflow-y-auto pr-1 text-sm sm:grid-cols-2">
               {shown.map((r) => {
                 const viaGroup = Boolean(r.group && groupIds.includes(r.group));
                 return (
@@ -329,17 +290,72 @@ function AssignForm({
               })}
             </ul>
           </div>
-        </div>
+        ) : null}
       </div>
+
+      {/* 3. Срок */}
+      <div>
+        <p className="mb-1.5 text-sm font-medium text-navy">3. Срок</p>
+        <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} className="!w-auto" aria-label="Срок" />
+      </div>
+
+      <details className="group text-sm">
+        <summary className="cursor-pointer list-none text-muted hover:text-navy [&::-webkit-details-marker]:hidden">
+          <span className="group-open:hidden">▸</span><span className="hidden group-open:inline">▾</span> Пояснение, ссылка на материал, раздел сайта (необязательно)
+        </summary>
+        <div className="mt-3 grid gap-3 lg:grid-cols-2">
+          <div>
+            <Label>Пояснение</Label>
+            <Textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Что именно сделать и как сдать" className="min-h-20" aria-label="Пояснение" />
+          </div>
+          <div className="space-y-3">
+            <div>
+              <Label>Материал (ссылка)</Label>
+              <Input value={resource} onChange={(e) => setResource(e.target.value)} placeholder="Презентация, статья, видео" aria-label="Материал" />
+            </div>
+            <div>
+              <Label>Раздел сайта (у ученика будет кнопка «Открыть»)</Label>
+              <Select value={section} onChange={(e) => setSection(e.target.value as HwSection)} aria-label="Раздел сайта">
+                {(Object.keys(HW_SECTION_LABELS) as HwSection[]).map((k) => (
+                  <option key={k} value={k}>
+                    {HW_SECTION_LABELS[k]}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <label className="flex items-center gap-2 text-navy">
+              <input type="checkbox" checked={asTemplate} onChange={(e) => setAsTemplate(e.target.checked)} />
+              Сохранить в готовые задания
+            </label>
+          </div>
+        </div>
+        {board.templates.length ? (
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            <span className="text-xs text-muted">Убрать из готовых:</span>
+            {board.templates.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                aria-label={`Удалить шаблон ${t.title}`}
+                className="rounded-full border border-white/10 px-2.5 py-0.5 text-xs text-muted hover:text-burgundy"
+                onClick={async () => {
+                  if (!window.confirm(`Убрать «${t.title}» из готовых заданий?`)) return;
+                  await deleteTemplate(t.id);
+                  await onTemplatesChanged();
+                }}
+              >
+                {t.title} ✕
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </details>
 
       <div className="flex flex-wrap items-center gap-3 border-t border-white/[0.06] pt-4">
         <Button type="button" disabled={busy || !title.trim() || recipients === 0} onClick={submit}>
-          {busy ? "Назначаю…" : `Назначить${recipients ? ` · ${recipients} ${recipients === 1 ? "ученику" : "ученикам"}` : ""}`}
+          {busy ? "Назначаю…" : recipients ? `Назначить · ${recipients} ${recipients === 1 ? "ученику" : "ученикам"}` : "Назначить"}
         </Button>
-        <label className="flex items-center gap-2 text-sm text-navy">
-          <input type="checkbox" checked={asTemplate} onChange={(e) => setAsTemplate(e.target.checked)} />
-          Сохранить как шаблон
-        </label>
+        {!title.trim() ? <span className="text-xs text-muted">Напишите, что сделать</span> : recipients === 0 ? <span className="text-xs text-muted">Выберите группу или учеников</span> : null}
         {err ? <p className="text-sm text-burgundy">{err}</p> : null}
       </div>
     </section>
@@ -461,11 +477,11 @@ function AssignmentCard({
           </p>
         </div>
         <div className="flex items-center gap-3 text-sm">
-          <span className="text-emerald-300" title="Принято на встрече">✓ {accepted}</span>
-          <span className="text-gold" title="Ученик отметил «сделано», ждёт встречи">↑ {sent}</span>
+          <span className="text-gold">сдали {sent + accepted} из {items.length}</span>
+          {accepted ? <span className="text-emerald-300">принято {accepted}</span> : null}
           {overdue ? <span className="text-[#f3b8c3]">просрочено {overdue}</span> : null}
           <button type="button" onClick={() => setOpen((v) => !v)} className="text-gold hover:underline" aria-expanded={open}>
-            {open ? "Свернуть" : "Кто как"}
+            {open ? "Свернуть" : "Кто сдал"}
           </button>
         </div>
       </div>
@@ -482,7 +498,7 @@ function AssignmentCard({
               <thead>
                 <tr className="text-left text-xs uppercase tracking-[0.1em] text-muted">
                   <th className="py-1.5 pr-3 font-normal">Ученик</th>
-                  <th className="py-1.5 pr-3 font-normal">Отметка ученика</th>
+                  <th className="py-1.5 pr-3 font-normal">Ученик отметил</th>
                   <th className="py-1.5 pr-3 font-normal">Приложено</th>
                   <th className="py-1.5 pr-3 font-normal">На встрече</th>
                 </tr>

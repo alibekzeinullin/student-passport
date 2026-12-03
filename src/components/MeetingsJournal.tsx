@@ -760,16 +760,18 @@ function MeetingForm({
           />
         </div>
         <MeetingNewTasks titles={newTitles} onTitles={setNewTitles} due={newDue || dueBase} onDue={setNewDue} />
-        <div>
-          <Label>Новое домашнее задание (текстом в журнал)</Label>
-          <FieldTools kind="homework" templates={templates} value={meeting.homework} onChange={(v) => patch({ homework: v })} />
-          <Textarea
-            value={meeting.homework}
-            onChange={(e) => patch({ homework: e.target.value })}
-            placeholder="Если пусто — сюда запишутся задания выше"
-            className="min-h-16"
-          />
-        </div>
+        {initial?.homework.trim() ? (
+          <div>
+            <Label>Домашка этой встречи (текстом)</Label>
+            <FieldTools kind="homework" templates={templates} value={meeting.homework} onChange={(v) => patch({ homework: v })} />
+            <Textarea
+              value={meeting.homework}
+              onChange={(e) => patch({ homework: e.target.value })}
+              className="min-h-16"
+              aria-label="Домашка этой встречи"
+            />
+          </div>
+        ) : null}
       </FormBlock>
 
       {/* Отчёт для родителей — только индивидуальные встречи */}
