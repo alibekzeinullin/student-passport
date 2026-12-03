@@ -29,11 +29,9 @@ import {
   computeAchievements,
   linkParts,
   loadHomeworkLessons,
-  loadMockRank,
   loadMyMarks,
   loadOfficial,
   type Achievement,
-  type MockRank,
   type MyMark,
   type OfficialResult,
 } from "@/lib/sat-student";
@@ -91,14 +89,12 @@ export function SatCourseTab({
   const [results, setResults] = useState<ResultsData | null>(null);
   const [comment, setComment] = useState<CommentRow | null>(null);
   const [official, setOfficial] = useState<OfficialResult[]>([]);
-  const [rank, setRank] = useState<MockRank | null>(null);
   const [marks, setMarks] = useState<MyMark[]>([]);
   const [acked, setAcked] = useState<Set<string>>(new Set());
   const [rev, setRev] = useState(0);
   const [tests, setTests] = useState<MyTest[]>([]);
   const [statsOpen, setStatsOpen] = useState(false);
   // динамику и место в группе по умолчанию скрываем — показываются по нажатию (чтобы не сравнивать себя с другими)
-  const [showRank, setShowRank] = useState(false);
   const [showChart, setShowChart] = useState(false);
   // учитель добавил урок, домашку или результаты — вкладка обновится сама
   useLive(
@@ -122,11 +118,10 @@ export function SatCourseTab({
       loadResults().catch(() => null),
       loadComments(studentId).catch(() => [] as CommentRow[]),
       loadOfficial(studentId).catch(() => [] as OfficialResult[]),
-      loadMockRank(studentId),
       loadMyMarks(studentId),
       loadHomeworkLessons(today),
       loadMyTests(),
-    ]).then(([i, u, r, c, o, rk, mk, hw, ts]) => {
+    ]).then(([i, u, r, c, o, mk, hw, ts]) => {
       if (cancelled) return;
       setInfo(i);
       const sat = u.filter((l) => l.groups?.course_id === "sat");
@@ -139,7 +134,6 @@ export function SatCourseTab({
       setResults(r);
       setComment(c.find((x) => x.visibility === "family") ?? null);
       setOfficial(o);
-      setRank(rk);
       setMarks(mk);
       setHomework(hw);
       setTests(ts);
@@ -280,7 +274,7 @@ export function SatCourseTab({
         <div className="min-w-0 space-y-3 lg:col-span-3">
           <Homework lessons={homework} marks={marks} />
           {/* Цель, место в группе, посещаемость */}
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <button
               type="button"
               onClick={() => setStatsOpen((v) => !v)}
@@ -328,48 +322,6 @@ export function SatCourseTab({
                 </p>
               )}
             </button>
-            <section className="sp-glass rounded-3xl border px-5 py-4">
-              <p className="flex items-center justify-between text-xs uppercase tracking-[0.12em] text-muted">
-                Место в группе
-                {rank ? (
-                  <button
-                    type="button"
-                    onClick={() => setShowRank((v) => !v)}
-                    className="normal-case tracking-normal text-gold hover:underline"
-                  >
-                    {showRank ? "скрыть" : "показать"}
-                  </button>
-                ) : null}
-              </p>
-              {rank && !showRank ? (
-                <p className="mt-2 text-sm text-muted">
-                  Ваше место в группе по последнему моку. Скрыто — нажмите
-                  «показать».
-                </p>
-              ) : rank ? (
-                <>
-                  <p className="mt-1 text-4xl font-light text-navy">
-                    {rank.place}
-                    <span className="text-xl text-muted">
-                      {" "}
-                      из {rank.total_students}
-                    </span>
-                  </p>
-                  <p className="mt-1 text-sm text-muted">
-                    по последнему моку: {rank.mock_title}
-                    {rank.mock_date ? ` (${fmtDay(rank.mock_date)})` : ""}
-                  </p>
-                  <p className="mt-1 text-xs text-muted">
-                    Место среди учеников группы по общему баллу. Видите только
-                    вы.
-                  </p>
-                </>
-              ) : (
-                <p className="mt-1 text-sm text-muted">
-                  Появится после первого мока.
-                </p>
-              )}
-            </section>
             <section className="sp-glass flex flex-col justify-center gap-4 rounded-3xl border px-5 py-4">
               <RateRow label="Посещаемость" pct={info?.attendance_pct ?? null} />
               <RateRow label="Домашки" pct={info?.homework_pct ?? null} />
@@ -776,7 +728,7 @@ function RateRow({ label, pct }: { label: string; pct: number | null }) {
   );
 }
 
-// ---------- Ачивки ----------
+// ---------- Achievements ----------
 
 const GROUP_LABELS: Record<Achievement["group"], string> = {
   streak: "Серии",
@@ -791,7 +743,7 @@ function Achievements({ list }: { list: Achievement[] }) {
   return (
     <section className="sp-glass rounded-3xl border px-6 py-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-lg text-navy">Ачивки</h3>
+        <h3 className="text-lg text-navy">Achievements</h3>
         <span className="text-sm text-muted">
           получено <span className="font-semibold text-gold">{earned}</span>
         </span>

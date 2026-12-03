@@ -143,7 +143,6 @@ with sync_playwright() as p:
     page.get_by_role("tab", name="SAT").click()
     expect(page.get_by_text("Сейчас 1190 · Mock 2")).to_be_visible()
     expect(page.get_by_text("Осталось 310 баллов")).to_be_visible()
-    expect(page.get_by_text("Скрыто — нажмите «показать»", exact=False)).to_be_visible()
     ok(page.get_by_role("button", name="Показать", exact=True).count() == 1, "динамика скрыта по умолчанию")
     page.get_by_role("button", name=re.compile(r"^Цель")).click()
     expect(page.get_by_role("heading", name="Вся статистика")).to_be_visible()

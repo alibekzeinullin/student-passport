@@ -161,10 +161,8 @@ with sync_playwright() as p:
     # домашка со ссылкой
     hw = page.get_by_text("К следующему занятию").locator("..")
     expect(hw.get_by_role("link", name="https://example.com/hw")).to_be_visible()
-    # место по моку — только своё
-    page.locator("section", has_text=re.compile(r"^Место")).last.get_by_role("button", name="показать").click()
-    rank_card = page.locator("section", has_text=re.compile(r"^Место")).last
-    expect(rank_card.get_by_text(re.compile(r"из \d+"))).to_be_visible()
+    # места в группе у ученика больше нет
+    ok(page.get_by_text("Место в группе").count() == 0, "у ученика нет «Места в группе»")
     # официальный SAT: виден в графике (динамика скрыта до нажатия), но вносить его ученик не может
     page.get_by_role("button", name="Показать", exact=True).click()
     expect(page.get_by_text("Официальный SAT", exact=True).first).to_be_visible()
@@ -173,7 +171,7 @@ with sync_playwright() as p:
     page.get_by_role("button", name=re.compile(re.escape(topic))).first.click()
     expect(page.get_by_role("link", name="Практис по теме →")).to_have_attribute("href", "https://example.com/practice")
     # ачивки
-    expect(page.get_by_role("heading", name="Ачивки")).to_be_visible()
+    expect(page.get_by_role("heading", name="Achievements")).to_be_visible()
     ok(page.get_by_text("получено", exact=True).count() >= 1, "есть полученные ачивки")
     page.screenshot(path=E2E_DIR + "/shots/sat4-student.png", full_page=True)
     # менторство — снова тёмная
