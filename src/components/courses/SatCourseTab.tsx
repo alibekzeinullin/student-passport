@@ -366,7 +366,7 @@ export function SatCourseTab({
           )}
         </section>
         <section className="rounded-3xl border border-gold/35 bg-gold/[0.05] px-5 py-4" aria-label="Домашнее задание">
-          <CardHead title="Домашнее задание" href={homework.length > 3 ? "/dashboard/homework" : undefined} more={`Все (${homework.length})`} />
+          <CardHead title="Домашнее задание" href={homework.length > 3 ? "/dashboard/homework" : undefined} more={`Все (${homework.length >= 20 ? "20+" : homework.length})`} />
           <HomeworkList lessons={homework} marks={marks} limit={3} clamp />
         </section>
         <section className="rounded-3xl border border-burgundy/20 bg-burgundy/[0.04] px-5 py-4" aria-label="Комментарии учителя">
