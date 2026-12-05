@@ -121,8 +121,7 @@ with sync_playwright() as p:
     expect(redo.get_by_role("link", name=re.compile(r"Все темы \(\d+\)"))).to_be_visible()
     ok(redo.locator("li > button").count() == 5, "на главной в «Что перерешать» 5 тем")
     expect(page.get_by_role("heading", name="Achievements")).to_be_visible()
-    ok(page.get_by_text("Первые 1200").count() >= 1, "ачивки с новыми порогами")
-    sect = page.locator("section", has=page.get_by_role("heading", name="Achievements")).bounding_box()
+    sect = page.locator("section", has=page.get_by_label(re.compile("^Посещаемость:"))).first.bounding_box()
     ok(sect is not None and sect["width"] > 1300, "кабинет SAT во всю ширину экрана")
     page.screenshot(path=f"{SHOTS}/sat12-student.png", full_page=True)
     redo.get_by_role("link", name=re.compile("Все темы")).click()
@@ -131,6 +130,12 @@ with sync_playwright() as p:
     expect(page.locator("li > button").nth(5)).to_be_visible()
     ok(page.locator("li > button").count() >= 6, "на странице «Что перерешать» все темы")
     ok(page.evaluate("document.documentElement.dataset.theme") == "sat", "страница «Что перерешать» в теме SAT")
+    # отдельные страницы: все домашки, комментарии, тесты, награды — в теме SAT и с данными
+    for path, head in [("homework", "Домашние задания"), ("comments", "Комментарии учителей"), ("tests", "Тесты"), ("achievements", "Achievements")]:
+        page.goto(f"{BASE}/dashboard/{path}")
+        expect(page.get_by_role("heading", name=head, exact=True).first).to_be_visible()
+        ok(page.evaluate("document.documentElement.dataset.theme") == "sat", f"страница /dashboard/{path} в теме SAT")
+    expect(page.get_by_text(re.compile(r"Получено \d+ из \d+"))).to_be_visible()
     logout(page)
 
     ok(not errors, "без ошибок на страницах: " + "; ".join(errors[:3]))

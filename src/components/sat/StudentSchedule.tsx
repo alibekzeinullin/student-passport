@@ -99,7 +99,7 @@ export function ScheduleList({
         return (
           <li
             key={it.key}
-            className={`flex items-center gap-3 rounded-xl border-l-4 px-3 ${compact ? "py-1.5" : "py-2"} ${cancelled ? "opacity-50" : ""}`}
+            className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border-l-4 px-3 ${compact ? "py-1.5" : "py-2"} ${cancelled ? "opacity-50" : ""}`}
             style={{ borderLeftColor: color, background: `${color}12` }}
           >
             <span className={`shrink-0 text-sm ${showDate ? "w-[6.5rem]" : "w-24"}`}>
@@ -111,8 +111,8 @@ export function ScheduleList({
               <span className="block tabular-nums text-navy">{time}</span>
             </span>
             <span className="min-w-0 flex-1 text-sm">
-              <span className={`block truncate text-navy ${cancelled ? "line-through" : ""}`}>{title}</span>
-              {sub ? <span className="block truncate text-xs text-muted">{sub}</span> : null}
+              <span className={`block text-navy sm:truncate ${cancelled ? "line-through" : ""}`}>{title}</span>
+              {sub ? <span className="block text-xs text-muted sm:truncate">{sub}</span> : null}
             </span>
             {l && oh && !cancelled ? (
               read ? (

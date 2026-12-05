@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { useLive } from "@/lib/live";
@@ -10,14 +11,16 @@ function when(iso: string): string {
   return new Date(iso).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
-/** Тесты на сайте в кабинете SAT — компактно: сначала доступные, пройденные свёрнуты. Пустой — блок не показывается. */
-export function MyTests() {
+/**
+ * Тесты на сайте. В кабинете (limit) — сначала доступные, всего не больше limit, остальные — на странице «Все тесты».
+ * Без limit (отдельная страница) — все. Пустой — блок не показывается.
+ */
+export function MyTests({ limit }: { limit?: number } = {}) {
   const router = useRouter();
   const [tests, setTests] = useState<MyTest[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [codes, setCodes] = useState<Record<string, string>>({});
-  const [showAll, setShowAll] = useState(false);
   const [now] = useState(() => Date.now());
 
   const reload = useCallback(async () => setTests(await loadMyTests()), []);
@@ -67,16 +70,17 @@ export function MyTests() {
   // перерешивание практиса, которое ещё не закончено, — тоже «активный» тест
   const active = tests.filter((t) => !t.finished_at || (t.retake_id && !t.retake_finished_at));
   const done = tests.filter((t) => t.finished_at && !(t.retake_id && !t.retake_finished_at));
-  const shown = showAll ? [...active, ...done] : [...active, ...done.slice(0, active.length ? 0 : 2)];
+  const all = [...active, ...done];
+  const shown = limit ? all.slice(0, limit) : all;
 
   return (
     <section className="sp-glass rounded-3xl border px-5 py-4">
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-base font-semibold text-navy">Тесты</h3>
-        {done.length > (active.length ? 0 : 2) ? (
-          <button type="button" onClick={() => setShowAll((v) => !v)} className="text-xs text-muted hover:text-navy">
-            {showAll ? "Свернуть" : `Все тесты (${tests.length})`}
-          </button>
+        {limit && all.length > limit ? (
+          <Link href="/dashboard/tests" className="text-sm text-gold hover:underline">
+            Все тесты ({all.length}) →
+          </Link>
         ) : null}
       </div>
       {error ? <p className="mt-2 text-sm text-burgundy">{error}</p> : null}
@@ -89,8 +93,8 @@ export function MyTests() {
           const needCode = t.gated && !t.attempt_id;
           return (
             <li key={t.assignment_id} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-l-4 py-2.5 pl-3" style={{ borderLeftColor: TEST_KIND_COLORS[t.kind] ?? "#64748b" }}>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold text-navy">
+              <span className="min-w-0 basis-full sm:basis-0 sm:flex-1">
+                <span className="block text-sm font-semibold text-navy sm:truncate">
                   <span className="mr-2 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white" style={{ background: TEST_KIND_COLORS[t.kind] ?? "#64748b" }}>
                     {TEST_KIND_LABELS[t.kind] ?? "Тест"}
                   </span>

@@ -142,7 +142,7 @@ with sync_playwright() as p:
     page.get_by_role("tab", name="SAT").click()
     expect(page.locator("html")).to_have_attribute("data-theme", "sat")
     expect(page.get_by_role("heading", name="Расписание")).to_be_visible()
-    expect(page.get_by_text("SAT-3B", exact=True).first).to_be_visible()
+    expect(page.get_by_text(re.compile(r"^SAT-3B")).first).to_be_visible()
     # расписание: office hours отдельно, с длительностью
     expect(page.get_by_text(re.compile(r"^Office hours · Вопросы по Math$")).first).to_be_visible()
     expect(page.get_by_text("16:00–17:00").first).to_be_visible()
@@ -159,7 +159,7 @@ with sync_playwright() as p:
     page.goto(BASE + "/dashboard")
     page.get_by_role("tab", name="SAT").click()
     # домашка со ссылкой
-    hw = page.get_by_text("К следующему занятию").locator("..")
+    hw = page.locator("li", has_text="К следующему занятию")
     expect(hw.get_by_role("link", name="https://example.com/hw")).to_be_visible()
     # места в группе у ученика больше нет
     ok(page.get_by_text("Место в группе").count() == 0, "у ученика нет «Места в группе»")
@@ -172,7 +172,7 @@ with sync_playwright() as p:
     expect(page.get_by_role("link", name="Практис по теме →")).to_have_attribute("href", "https://example.com/practice")
     # ачивки
     expect(page.get_by_role("heading", name="Achievements")).to_be_visible()
-    ok(page.get_by_text("получено", exact=True).count() >= 1, "есть полученные ачивки")
+    expect(page.get_by_role("link", name=re.compile(r"Все [1-9]\d* из \d+"))).to_be_visible()
     page.screenshot(path=E2E_DIR + "/shots/sat4-student.png", full_page=True)
     # менторство — снова тёмная
     page.get_by_role("tab", name="Менторство").click()
