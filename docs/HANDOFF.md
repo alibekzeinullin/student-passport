@@ -1,0 +1,51 @@
+# Памятка — общее (TODAY Scholars, todayscholars.app)
+
+Обновлено: 8 декабря 2026. Здесь нет имён учеников, паролей и ключей — их в репозиторий не кладём никогда.
+
+Сайт программы TODAY Scholars (старое название «Digital Passport» убрано везде). Владелец — Алибек.
+Общение — на русском, коротко и по делу. Две части, у каждой своя памятка и лучше свой чат:
+- менторство → `docs/HANDOFF-MENTORING.md`
+- SAT → `docs/HANDOFF-SAT.md`
+
+В новом чате: «прочитай docs/HANDOFF.md и docs/HANDOFF-<часть>.md».
+
+## 1. Роли
+
+- Ментор = `profiles.role = 'admin'` (`is_admin()`); руководитель — `staff_roles.role = 'head'`.
+- SAT: `sat_teacher`, `sat_senior_teacher`, `sat_curator` (таблица `staff_roles`), привязка к группам — `group_staff`
+  (teacher с subject `verbal`/`math`, или curator).
+- Ученик видит только своё; ответы к тестам и внутренние заметки — никогда; заметки office hours — только команда.
+
+## 2. Как работаем (обязательно)
+
+1. Код — в ветке → локальные e2e (`tests/e2e`, см. `tests/e2e/README.md`) → коммит.
+2. Перед любым изменением рабочей базы — резервная копия: `gh workflow run db-backup.yml --ref main`, дождаться success.
+3. Перед каждым `apply_migration` — коротко сказать владельцу, что меняется, и получить подтверждение.
+4. Миграция → merge в `main` → push → Vercel сам выкладывает; ждать статус коммита
+   (`gh api repos/alibekzeinullin/student-passport/commits/$sha/status`).
+5. Каждая миграция — `supabase/migration-*.sql` + `rollback-*.sql`, повторно запускаемая; добавить в ORDER
+   в `scripts/build-setup-sql.mjs` и пересобрать `supabase/setup-all.sql` (`node scripts/build-setup-sql.mjs`).
+6. Данные с личной информацией (импорт учеников) — НЕ в git и НЕ через `apply_migration`. Для больших SQL —
+   workflow `db-import.yml` (SQL передаётся при запуске как gzip+base64 + sha256, в репозитории его нет).
+   Пароли — только bcrypt-хэши в SQL; открытые пароли — только владельцу.
+7. Не менять пароли реальных сотрудников. Пароль БД и токен Telegram-бота в чат не пишутся
+   (секреты ставит владелец: GitHub secrets, Vercel).
+8. Next.js 16 — см. `AGENTS.md` (читать доки в `node_modules/next/dist/docs/`).
+9. Коммиты заканчиваются строками Co-Authored-By / Claude-Session (их подсказывает система).
+
+Проект Supabase: `oszwxkdxvxqsrsurhvij`. Репозиторий: `alibekzeinullin/student-passport`.
+
+## 3. Локальная проверка — подводные камни
+
+- Локальное окружение (Postgres, прокси, GoTrue, PostgREST) часто сбрасывается: поднять заново по README e2e.
+- Сборка для e2e — только с `tests/e2e/next.env` (иначе в клиент попадёт адрес рабочего Supabase и вход «висит»).
+- Тестам нужен `NO_PROXY` из `env.sh` (иначе запросы уходят в системный прокси).
+- Порядок: `reset.sh` → `e2e_sat1..11` по очереди (каждый строит на данных предыдущего) → `e2e_homework`,
+  `e2e_opportunity_limit`, `e2e_mentoring2`.
+- Известно: `e2e_plan`, `e2e_reports`, `e2e_essays_done` падают и на старом коде — зависят от текущего месяца,
+  нужно починить сами тесты.
+
+## 4. Общие задачи
+
+- Починить три «месячных» e2e-теста (`e2e_plan`, `e2e_reports`, `e2e_essays_done`).
+- Возвраты при уходе ученика — может касаться обеих частей (подробности в памятке той части, для которой решат делать).
