@@ -98,15 +98,16 @@ export async function loadMyMarks(studentId: string): Promise<MyMark[]> {
     .sort((a, b) => a.lesson_date.localeCompare(b.lesson_date));
 }
 
-/** Занятия с домашкой: последние заданные (до сегодня включительно). */
+/** Занятия с домашкой (и с отметкой «сегодня без ДЗ»): последние заданные (до сегодня включительно). */
 export async function loadHomeworkLessons(today: string, limit = 6): Promise<LessonRow[]> {
   const { data, error } = await createClient()
     .from("lessons")
     .select(LESSON_COLUMNS)
-    .neq("homework", "")
+    .or("homework.neq.,no_homework.is.true")
     .lte("lesson_date", today)
     .eq("status", "planned")
     .order("lesson_date", { ascending: false })
+    .order("starts_at", { ascending: false })
     .limit(limit);
   if (error) return [];
   return ((data as unknown as LessonRow[]) ?? []).filter((l) => l.groups?.course_id === "sat");

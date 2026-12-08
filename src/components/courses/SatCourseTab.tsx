@@ -90,8 +90,8 @@ export function SatCourseTab({
   const [rev, setRev] = useState(0);
   const [tests, setTests] = useState<MyTest[]>([]);
   const [statsOpen, setStatsOpen] = useState(false);
-  // динамику и место в группе по умолчанию скрываем — показываются по нажатию (чтобы не сравнивать себя с другими)
-  const [showChart, setShowChart] = useState(false);
+  // динамика по мокам открыта сразу; ученик может её скрыть
+  const [showChart, setShowChart] = useState(true);
   // учитель добавил урок, домашку или результаты — вкладка обновится сама
   useLive(
     [
@@ -257,7 +257,7 @@ export function SatCourseTab({
 
         <div className="border-t border-navy/10 bg-gold/[0.05] px-5 py-5 lg:border-l lg:border-t-0">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[11px] uppercase tracking-[0.14em] text-muted">Цель</p>
+            <p className="text-[11px] uppercase tracking-[0.14em] text-muted">{last ? "Результат" : "Цель"}</p>
             <button
               type="button"
               onClick={() => setStatsOpen((v) => !v)}
@@ -271,9 +271,7 @@ export function SatCourseTab({
             <>
               <p className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <span className="text-5xl font-light leading-none tracking-tight text-navy">{last.total}</span>
-                <span className="text-base text-muted">
-                  из <span className="font-semibold text-gold">{target ?? "—"}</span>
-                </span>
+                <span className="text-base text-muted">из 1600</span>
                 {first && points.length > 1 && last.total - first.total !== 0 ? (
                   <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${last.total > first.total ? "bg-emerald-500/10 text-emerald-700" : "bg-burgundy/10 text-burgundy"}`}>
                     {last.total > first.total ? "+" : ""}
@@ -281,7 +279,15 @@ export function SatCourseTab({
                   </span>
                 ) : null}
               </p>
-              <p className="mt-1 text-xs text-muted">по {last.official ? "официальному SAT" : last.label}</p>
+              <p className="mt-1 text-xs text-muted">
+                по {last.official ? "официальному SAT" : last.label}
+                {target ? (
+                  <>
+                    {" "}
+                    · цель <span className="font-semibold text-gold">{target}</span>
+                  </>
+                ) : null}
+              </p>
               {path !== null && target ? (
                 <div className="mt-3">
                   <div className="h-2.5 rounded-full bg-navy/10">

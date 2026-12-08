@@ -36,6 +36,9 @@ export default function TestsPage() {
   const [paste, setPaste] = useState("");
   const [kind, setKind] = useState<TestKind>("full_mock");
   const [note, setNote] = useState("");
+  // практис: одна или две секции (накопительная + текущая тема) и раздел
+  const [pSections, setPSections] = useState<1 | 2>(2);
+  const [pSubject, setPSubject] = useState<"verbal" | "math">("verbal");
 
   const load = useCallback(async () => {
     try {
@@ -128,9 +131,30 @@ export default function TestsPage() {
             <Label htmlFor="new-note">Заметка для учителей (ученики не видят)</Label>
             <Input id="new-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Откуда тест: Bluebook Practice 4, сайт …" />
           </div>
+          {kind === "practice" ? (
+            <div className="flex flex-wrap items-end gap-3 sm:col-span-2">
+              <div>
+                <Label htmlFor="new-psections">Секций в практисе</Label>
+                <Select id="new-psections" value={String(pSections)} onChange={(e) => setPSections(e.target.value === "1" ? 1 : 2)} className="!w-72">
+                  <option value="2">2 — накопительная + текущая тема</option>
+                  <option value="1">1 — одна тема</option>
+                </Select>
+              </div>
+              <div>
+                <Label htmlFor="new-psubject">Раздел</Label>
+                <Select id="new-psubject" value={pSubject} onChange={(e) => setPSubject(e.target.value as "verbal" | "math")} className="!w-40">
+                  <option value="verbal">Verbal</option>
+                  <option value="math">Math</option>
+                </Select>
+              </div>
+              <p className="max-w-md text-xs text-muted">
+                Для «+ Пустой тест». У каждой секции свой результат в «Практисах». Из Word: каждая секция — отдельный модуль «# …» в файле.
+              </p>
+            </div>
+          ) : null}
           <p className="text-xs text-muted sm:col-span-2">
-            Full mock — полный пробный SAT, после одобрения учителей Verbal и Math баллы переносятся в моки. Partial mock — часть экзамена, только отчёт. Practice — практис по теме: результат сам
-            попадает в «Практисы», ученик может один раз перерешать.
+            Full mock — полный пробный SAT, после одобрения учителей Verbal и Math баллы переносятся в моки. Partial mock — часть экзамена, только отчёт. Practice — практис: результат сам
+            попадает в «Практисы» (у практиса из двух секций — отдельно по каждой), ученик может один раз перерешать.
           </p>
         </section>
 
@@ -158,10 +182,10 @@ export default function TestsPage() {
               variant="ghost"
               disabled={busy}
               onClick={async () => {
-                const title = window.prompt("Название теста", "Mock");
+                const title = window.prompt("Название теста", kind === "practice" ? "Practice" : "Mock");
                 if (!title) return;
                 try {
-                  router.push(`/admin/tests/${await createEmptyTest(title, kind, note)}`);
+                  router.push(`/admin/tests/${await createEmptyTest(title, kind, note, { sections: pSections, subject: pSubject })}`);
                 } catch (err) {
                   setError((err as Error).message);
                 }

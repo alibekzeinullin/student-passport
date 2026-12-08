@@ -51,3 +51,4 @@ next-env.d.ts
 /tests/e2e/old-setup.sql
 /tests/e2e/shots/
 /tests/e2e/*.log
+/tests/e2e/gotrue

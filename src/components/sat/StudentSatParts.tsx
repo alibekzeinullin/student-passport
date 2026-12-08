@@ -62,7 +62,9 @@ export function HomeworkList({
   /** обрезать длинный текст (на главной) */
   clamp?: boolean;
 }) {
-  const shown = limit ? lessons.slice(0, limit) : lessons;
+  // «Без ДЗ» показываем только как самое свежее («к следующему занятию домашки нет»), в истории — не нужно
+  const list = lessons.filter((l, i) => !l.no_homework || i === 0);
+  const shown = limit ? list.slice(0, limit) : list;
   const markOf = (id: string) => marks.find((m) => m.lesson_id === id)?.homework ?? null;
   if (!shown.length) {
     return <p className="mt-3 text-sm text-muted">Домашних заданий пока нет — учитель задаёт их на занятии.</p>;
@@ -78,7 +80,7 @@ export function HomeworkList({
               <span className={first ? "font-semibold uppercase tracking-[0.08em] text-gold" : "text-muted"}>
                 {first ? "К следующему занятию" : fmtDay(l.lesson_date)}
               </span>
-              <span className={hwTone(hw)}>{hw ? HW_LABEL[hw] : first ? "" : "ещё не проверено"}</span>
+              <span className={hwTone(hw)}>{l.no_homework ? "" : hw ? HW_LABEL[hw] : first ? "" : "ещё не проверено"}</span>
             </p>
             <p className="mt-0.5 text-xs text-muted">
               {first ? `задано ${fmtDay(l.lesson_date)}` : ""}
@@ -86,7 +88,7 @@ export function HomeworkList({
               {l.topic ? ` · ${l.topic}` : ""}
             </p>
             <p className={`mt-1 whitespace-pre-wrap text-sm leading-relaxed text-navy ${clamp ? (first ? "line-clamp-3" : "line-clamp-1") : ""}`}>
-              <Linkified text={l.homework ?? ""} />
+              {l.no_homework ? "Домашнего задания нет." : <Linkified text={l.homework ?? ""} />}
             </p>
           </li>
         );

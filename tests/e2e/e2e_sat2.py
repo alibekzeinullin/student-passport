@@ -101,13 +101,10 @@ with sync_playwright() as p:
     page.screenshot(path=f"{SHOTS}/12-lesson-marked.png", full_page=True)
 
     # 4. Внеплановое занятие вчера → «Не отмечено»
-    page.get_by_role("button", name="+ Доп. занятие").click()
-    page.locator("#ex-group").select_option(label="SAT-3B")
-    page.locator("#ex-date").fill((TODAY - timedelta(days=1)).isoformat())
-    page.locator("#ex-time").fill("19:00")
-    page.locator("#ex-title").fill("Доп. Math")
-    page.get_by_role("button", name="Добавить занятие").click()
-    expect(page.get_by_text("Занятие добавлено", exact=False)).to_be_visible()
+    # обычное доп. занятие на сайте теперь не добавить (только заявка куратору) — внеплановое занятие кладём в базу
+    expect(page.get_by_role("button", name="+ Office hours, инфосессия, мок")).to_be_visible()
+    sql(f"insert into lessons (group_id, lesson_date, starts_at, duration_min, title) select id, '{(TODAY - timedelta(days=1)).isoformat()}', '19:00', 90, 'Доп. Math' from groups where name = 'SAT-3B'")
+    page.reload()
     unmarked = page.get_by_role("heading", name=re.compile(r"Не отмечено · \d+")).locator("..")
     expect(unmarked.get_by_role("button", name=re.compile("Доп. Math"))).to_be_visible()
     ok(True, "руководитель видит вчерашнее внеплановое занятие в «Не отмечено»")
@@ -122,7 +119,7 @@ with sync_playwright() as p:
     page.wait_for_url(BASE + "/admin/lessons")
     expect(page.get_by_role("heading", name="Расписание")).to_be_visible()
     expect(page.get_by_role("button", name="Мои")).to_have_attribute("aria-pressed", "true")
-    ok(page.get_by_role("button", name=re.compile("Office hours")).count() == 0, "вчерашнее занятие (до назначения учителя) не в его «Мои»")
+    ok(page.get_by_role("button", name=re.compile(r"\d\d:\d\d.*Office hours")).count() == 0, "вчерашнее занятие (до назначения учителя) не в его «Мои»")
     page.screenshot(path=f"{SHOTS}/13-teacher-week.png", full_page=True)
     page.get_by_role("button", name=re.compile("09:00.*SAT-3B")).first.click()
     page.get_by_role("group", name="Присутствие: Сатова Дария").get_by_role("button", name="нет").click()

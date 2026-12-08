@@ -639,7 +639,8 @@ function QuestionGrid({
 function BreakScreen({ left, name, next, onResume }: { left: number; name: string; next: string; onResume: () => void }) {
   const done = left <= 0;
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-[#1b1d24] text-white">
+    // фон задаём стилем: светлая тема SAT перекрашивает классы bg-[#1…] в белый, и белый текст пропадал
+    <div className="fixed inset-0 z-50 overflow-y-auto text-white" style={{ background: "#1b1d24" }}>
       <div className="mx-auto grid min-h-full max-w-5xl items-center gap-10 px-6 py-10 md:grid-cols-[1fr_1.3fr]">
         <div className="flex flex-col items-center gap-6">
           <div className="rounded-lg border-2 border-white/80 px-10 py-5 text-center">

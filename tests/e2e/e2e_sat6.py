@@ -175,6 +175,9 @@ with sync_playwright() as p:
     # обязательный перерыв 10 минут перед Math
     expect(page.get_by_text("Remaining Break Time")).to_be_visible()
     ok(page.get_by_role("button", name="Resume Testing").is_disabled(), "перерыв нельзя пропустить")
+    bg = page.get_by_text("Remaining Break Time").evaluate("e => getComputedStyle(e.closest('.fixed')).backgroundColor")
+    page.screenshot(path=E2E_DIR + "/shots/06-break.png")
+    ok(bg == "rgb(27, 29, 36)", f"экран перерыва тёмный и в светлой теме SAT ({bg})")
     code, body = rest("POST", "/rest/v1/rpc/next_test_section", token("timur@students.todayscholars.local", "Stud-1234"), {"p_attempt": attempt})
     ok(code >= 400 and "перерыв" in body, "и через API тоже")
     code, body = rest("POST", "/rest/v1/rpc/attempt_state", token("timur@students.todayscholars.local", "Stud-1234"), {"p_attempt": attempt})

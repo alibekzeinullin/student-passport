@@ -163,8 +163,7 @@ with sync_playwright() as p:
     expect(hw.get_by_role("link", name="https://example.com/hw")).to_be_visible()
     # места в группе у ученика больше нет
     ok(page.get_by_text("Место в группе").count() == 0, "у ученика нет «Места в группе»")
-    # официальный SAT: виден в графике (динамика скрыта до нажатия), но вносить его ученик не может
-    page.get_by_role("button", name="Показать", exact=True).click()
+    # официальный SAT: виден в графике (динамика открыта сразу), но вносить его ученик не может
     expect(page.get_by_text("Официальный SAT", exact=True).first).to_be_visible()
     ok(page.get_by_role("button", name=re.compile("Мой результат SAT")).count() == 0, "у ученика нет кнопки «Мой результат SAT»")
     # что перерешать: тема раскрывается, кнопка практиса

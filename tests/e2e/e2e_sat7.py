@@ -87,7 +87,7 @@ with sync_playwright() as p:
     login(page, "alibek", "Admin-1234")
     page.wait_for_url(BASE + "/admin")
     page.goto(BASE + "/admin/lessons")
-    page.get_by_role("button", name="+ Доп. занятие").click()
+    page.get_by_role("button", name="+ Office hours, инфосессия, мок").click()
     page.locator("#ex-kind").select_option("office_hours")
     page.locator("#ex-group").select_option(label="SAT-3B")
     page.locator("#ex-date").fill(TOMORROW)

@@ -30,7 +30,7 @@ import {
   type StaffOption,
   type StudentHit,
 } from "@/lib/groups";
-import { canManageSat, canOpenGroups, GROUP_STAFF_LABELS, isSatStaff, type GroupStaffRole } from "@/lib/staff";
+import { canManageRoster, canManageSat, canOpenGroups, GROUP_STAFF_LABELS, isSatStaff, type GroupStaffRole } from "@/lib/staff";
 import {
   addSlot,
   endSlot,
@@ -395,6 +395,8 @@ function GroupCard({
   run: Run;
   today: string;
 }) {
+  const { user } = useAuth();
+  const rosterRights = canManageRoster(user);
   const current = activeLinks(data.staffLinks, group.id, today);
   const upcoming = upcomingLinks(data.staffLinks, group.id, today);
   const names = (role: GroupStaffRole) => current.filter((l) => l.role === role).map((l) => staffName(l.user_id));
@@ -442,9 +444,12 @@ function GroupCard({
 
           {canEdit || slots.length ? <SchedulePanel group={group} slots={slots} canEdit={canEdit && !group.archived} run={run} today={today} /> : null}
 
-          <StudentsTable group={group} data={data} roster={roster} canEdit={canEdit} run={run} today={today} stats={stats} />
+          <StudentsTable group={group} data={data} roster={roster} canEdit={canEdit} canRoster={canEdit && rosterRights} run={run} today={today} stats={stats} />
 
-          {canEdit && !group.archived ? <AddStudent group={group} roster={data.roster} run={run} today={today} /> : null}
+          {canEdit && rosterRights && !group.archived ? <AddStudent group={group} roster={data.roster} run={run} today={today} /> : null}
+          {canEdit && !rosterRights && !group.archived ? (
+            <p className="text-xs text-muted">Добавить, убрать или перевести ученика может куратор или руководитель.</p>
+          ) : null}
 
           {canEdit ? <GroupSettings group={group} data={data} run={run} /> : null}
         </div>
@@ -563,6 +568,7 @@ function StudentsTable({
   data,
   roster,
   canEdit,
+  canRoster,
   run,
   today,
   stats,
@@ -571,6 +577,7 @@ function StudentsTable({
   data: GroupsData;
   roster: RosterRow[];
   canEdit: boolean;
+  canRoster: boolean;
   run: Run;
   today: string;
   stats: Map<string, RosterStat>;
@@ -603,6 +610,7 @@ function StudentsTable({
               group={group}
               groups={data.groups}
               canEdit={canEdit}
+              canRoster={canRoster}
               transferOpen={transferId === r.enrollment_id}
               onTransferToggle={() => setTransferId((id) => (id === r.enrollment_id ? null : r.enrollment_id))}
               run={run}
@@ -621,6 +629,7 @@ function StudentRow({
   group,
   groups,
   canEdit,
+  canRoster,
   transferOpen,
   onTransferToggle,
   run,
@@ -631,6 +640,7 @@ function StudentRow({
   group: GroupRow;
   groups: GroupRow[];
   canEdit: boolean;
+  canRoster: boolean;
   transferOpen: boolean;
   onTransferToggle: () => void;
   run: Run;
@@ -696,6 +706,8 @@ function StudentRow({
                   Сохранить
                 </button>
               ) : null}
+              {canRoster ? (
+                <>
               <button type="button" onClick={onTransferToggle} className="rounded-full border border-white/15 px-3 py-1.5 text-xs text-navy hover:border-gold/60">
                 Перевести
               </button>
@@ -709,11 +721,13 @@ function StudentRow({
               >
                 Убрать
               </button>
+                </>
+              ) : null}
             </div>
           ) : null}
         </td>
       </tr>
-      {transferOpen ? (
+      {transferOpen && canRoster ? (
         <tr className="border-b border-white/[0.04] bg-white/[0.02]">
           <td colSpan={7} className="px-4 py-3">
             <div className="flex flex-wrap items-end gap-3">

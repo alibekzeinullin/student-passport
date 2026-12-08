@@ -22,6 +22,7 @@ import {
   loadAcks,
   loadGroupRoster,
   loadOhNotes,
+  loadPrevLesson,
   loadRoster,
   loadWeek,
   MARK_WINDOW_DAYS,
@@ -36,7 +37,8 @@ import {
   type RosterMark,
   type WeekData,
 } from "@/lib/lessons";
-import { canManageSat, canOpenGroups } from "@/lib/staff";
+import { canManageSat, canOpenGroups, canRunExtra } from "@/lib/staff";
+import { ExtraRequests } from "@/components/sat/ExtraRequests";
 import { SatAttention } from "@/components/SatAttention";
 import { useLive } from "@/lib/live";
 import { lessonEventType, SAT_COLORS, SAT_EVENT_LABELS } from "@/lib/sat-colors";
@@ -165,7 +167,7 @@ export default function LessonsPage() {
           </div>
           {editableGroups.length ? (
             <Button type="button" variant={extraOpen ? "secondary" : "primary"} onClick={() => setExtraOpen((v) => !v)}>
-              {extraOpen ? "Отмена" : "+ Доп. занятие"}
+              {extraOpen ? "Отмена" : "+ Office hours, инфосессия, мок"}
             </Button>
           ) : null}
         </div>
@@ -188,10 +190,12 @@ export default function LessonsPage() {
             groups={editableGroups}
             today={today}
             onSubmit={async (input) => {
-              if (await run(() => addExtraLesson(input), `${input.kind === "office_hours" ? "Office hours добавлены" : "Занятие добавлено"}: ${fmtDay(input.date)}, ${input.time}`)) setExtraOpen(false);
+              if (await run(() => addExtraLesson(input), `${input.kind === "office_hours" ? "Office hours добавлены" : `${LESSON_KIND_LABELS[input.kind]} — добавлено`}: ${fmtDay(input.date)}, ${input.time}`)) setExtraOpen(false);
             }}
           />
         ) : null}
+
+        <ExtraRequests groups={editableGroups} canRun={canRunExtra(user)} today={today} run={run} />
 
         {unmarked.length ? (
           <section className="rounded-3xl border border-gold/40 bg-gold/[0.07] px-5 py-5 sm:px-6">
@@ -411,6 +415,9 @@ function LessonPanel({
   const [roster, setRoster] = useState<RosterMark[] | null>(null);
   const [topic, setTopic] = useState(lesson.topic);
   const [homework, setHomework] = useState(lesson.homework ?? "");
+  const [noHomework, setNoHomework] = useState(Boolean(lesson.no_homework));
+  // на прошлом занятии ДЗ не задавали — колонку «ДЗ прошлого занятия» не заполняем
+  const [prevNoHw, setPrevNoHw] = useState(false);
   const officeHours = lesson.kind === "office_hours";
   // инфосессия и мок — без отметок посещаемости и ДЗ
   const noMarks = lesson.kind === "info_session" || lesson.kind === "mock";
@@ -434,6 +441,16 @@ function LessonPanel({
       cancelled = true;
     };
   }, [lesson.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadPrevLesson(lesson).then((p) => {
+      if (!cancelled) setPrevNoHw(Boolean(p?.noHomework));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [lesson]);
 
   const future = lesson.lesson_date > today;
   const locked = !manager && lesson.lesson_date < addDays(today, -MARK_WINDOW_DAYS);
@@ -492,16 +509,30 @@ function LessonPanel({
             <Input id="topic" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Проценты" disabled={locked} />
           </div>
           <div>
-            <Label htmlFor="homework">Домашнее задание к следующему занятию</Label>
-            <Textarea
-              id="homework"
-              value={homework}
-              onChange={(e) => setHomework(e.target.value)}
-              placeholder={"Практис по процентам, задачи 1–15\nСсылки можно вставлять — у ученика они станут кликабельными"}
-              className="min-h-20"
-              disabled={locked}
-            />
-            <p className="mt-1 text-xs text-muted">Ученик увидит это в кабинете как «что сделать к следующему занятию».</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Label htmlFor="homework">Домашнее задание к следующему занятию</Label>
+              <label className="mb-1.5 flex items-center gap-2 text-sm text-navy">
+                <input type="checkbox" checked={noHomework} disabled={locked} onChange={(e) => setNoHomework(e.target.checked)} />
+                Сегодня без ДЗ
+              </label>
+            </div>
+            {noHomework ? (
+              <p className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-muted">
+                Домашку не задаём. На следующем занятии колонку «ДЗ прошлого занятия» заполнять не нужно — в процент ДЗ это занятие не войдёт.
+              </p>
+            ) : (
+              <>
+                <Textarea
+                  id="homework"
+                  value={homework}
+                  onChange={(e) => setHomework(e.target.value)}
+                  placeholder={"Практис по процентам, задачи 1–15\nСсылки можно вставлять — у ученика они станут кликабельными"}
+                  className="min-h-20"
+                  disabled={locked}
+                />
+                <p className="mt-1 text-xs text-muted">Ученик увидит это в кабинете как «что сделать к следующему занятию».</p>
+              </>
+            )}
           </div>
         </div>
       ) : null}
@@ -526,7 +557,7 @@ function LessonPanel({
                   <tr className="border-b border-white/[0.07] text-left text-xs uppercase tracking-[0.12em] text-muted">
                     <th className="px-4 py-2.5 font-normal">Ученик</th>
                     <th className="px-4 py-2.5 font-normal">Присутствие</th>
-                    <th className="px-4 py-2.5 font-normal">ДЗ прошлого занятия</th>
+                    <th className="px-4 py-2.5 font-normal">ДЗ прошлого занятия{prevNoHw ? <span className="block normal-case tracking-normal text-muted/80">не задавали</span> : null}</th>
                     <th className="px-4 py-2.5 font-normal">Активность</th>
                   </tr>
                 </thead>
@@ -541,7 +572,11 @@ function LessonPanel({
                         <Chips name={`Присутствие: ${r.full_name}`} options={ATTENDANCE} value={r.attendance} disabled={!canMark} onChange={(v) => set(r.student_id, { attendance: v })} />
                       </td>
                       <td className="px-4 py-2.5">
-                        <Chips name={`ДЗ: ${r.full_name}`} options={HOMEWORK} value={r.homework} disabled={!canMark} onChange={(v) => set(r.student_id, { homework: v })} />
+                        {prevNoHw && !r.homework ? (
+                          <span className="text-xs text-muted">ДЗ не задавали</span>
+                        ) : (
+                          <Chips name={`ДЗ: ${r.full_name}`} options={HOMEWORK} value={r.homework} disabled={!canMark} onChange={(v) => set(r.student_id, { homework: v })} />
+                        )}
                       </td>
                       <td className="px-4 py-2.5">
                         <Chips name={`Активность: ${r.full_name}`} options={ACTIVITY} value={r.activity} disabled={!canMark} onChange={(v) => set(r.student_id, { activity: v })} />
@@ -558,7 +593,7 @@ function LessonPanel({
                 disabled={busy}
                 onClick={async () => {
                   setBusy(true);
-                  await run(() => saveMarks(lesson.id, topic, roster, homework), `Отметки сохранены: ${lesson.groups?.name}, ${fmtDay(lesson.lesson_date)}`);
+                  await run(() => saveMarks(lesson.id, topic, roster, homework, noHomework), `Отметки сохранены: ${lesson.groups?.name}, ${fmtDay(lesson.lesson_date)}`);
                   setBusy(false);
                 }}
               >
@@ -793,7 +828,8 @@ function ExtraForm({
   today: string;
   onSubmit: (input: { groupId: string; date: string; time: string; duration: number; title: string; kind: LessonKind; studentIds: string[] | null }) => Promise<void>;
 }) {
-  const [kind, setKind] = useState<LessonKind>("lesson");
+  // обычное доп. занятие теперь — заявка куратору (блок «Доп. занятия»), здесь — office hours, инфосессии и моки
+  const [kind, setKind] = useState<LessonKind>("office_hours");
   const [forWhom, setForWhom] = useState<"all" | "some">("all");
   const [members, setMembers] = useState<{ student_id: string; full_name: string }[]>([]);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -820,7 +856,6 @@ function ExtraForm({
       <div className="sm:col-span-6">
         <Label htmlFor="ex-kind">Вид</Label>
         <Select id="ex-kind" value={kind} onChange={(e) => setKind(e.target.value as LessonKind)} className="sm:w-56">
-          <option value="lesson">Занятие</option>
           <option value="office_hours">Office hours</option>
           <option value="info_session">Инфосессия</option>
           <option value="mock">Мок (экзамен)</option>
@@ -883,7 +918,7 @@ function ExtraForm({
             setBusy(false);
           }}
         >
-          {busy ? "Добавляю…" : kind === "office_hours" ? "Добавить office hours" : kind === "lesson" ? "Добавить занятие" : `Добавить: ${LESSON_KIND_LABELS[kind].toLowerCase()}`}
+          {busy ? "Добавляю…" : kind === "office_hours" ? "Добавить office hours" : `Добавить: ${LESSON_KIND_LABELS[kind].toLowerCase()}`}
         </Button>
       </div>
     </section>

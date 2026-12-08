@@ -200,7 +200,16 @@ export async function createTestFromImport(parsed: ImportResult, topics: TopicRo
   return testId;
 }
 
-export async function createEmptyTest(title: string, kind: TestKind = "full_mock", teacherNote = ""): Promise<string> {
+/**
+ * Пустой тест. Для практиса — 1 или 2 секции одного раздела
+ * (например, Verbal: «Секция 1 — накопительная», «Секция 2 — текущая тема»); у каждой секции свой результат в «Практисах».
+ */
+export async function createEmptyTest(
+  title: string,
+  kind: TestKind = "full_mock",
+  teacherNote = "",
+  practice: { sections: 1 | 2; subject: "verbal" | "math" } = { sections: 1, subject: "verbal" },
+): Promise<string> {
   const supabase = createClient();
   const { data, error } = await supabase
     .from("online_tests")
@@ -209,11 +218,19 @@ export async function createEmptyTest(title: string, kind: TestKind = "full_mock
     .single();
   fail(error);
   const id = (data as { id: string }).id;
-  const { error: sErr } = await supabase.from("test_sections").insert([
+  const math = practice.subject === "math";
+  const mod = (position: number, title: string) => ({ test_id: id, position, title, section: practice.subject, minutes: math ? 35 : 32, calculator: math });
+  const { error: sErr } = await supabase.from("test_sections").insert(
     // при вставке нескольких строк все поля должны быть у каждой строки — иначе база получает null вместо значения по умолчанию
-    { test_id: id, position: 1, title: "Reading and Writing — Модуль 1", section: "verbal", minutes: 32, calculator: false },
-    { test_id: id, position: 2, title: "Math — Модуль 1", section: "math", minutes: 35, calculator: true },
-  ]);
+    kind === "practice"
+      ? practice.sections === 2
+        ? [mod(1, "Секция 1 — накопительная"), mod(2, "Секция 2 — текущая тема")]
+        : [mod(1, math ? "Math" : "Reading and Writing")]
+      : [
+          { test_id: id, position: 1, title: "Reading and Writing — Модуль 1", section: "verbal", minutes: 32, calculator: false },
+          { test_id: id, position: 2, title: "Math — Модуль 1", section: "math", minutes: 35, calculator: true },
+        ],
+  );
   fail(sErr);
   return id;
 }

@@ -8,7 +8,7 @@ const SAT_ROLES = ["head", "sat_teacher", "sat_senior_teacher", "sat_curator"];
 
 /**
  * Сотрудник SAT создаёт новому ученику аккаунт и сразу зачисляет его в группу.
- * Учитель — только в свои группы, руководитель и старший учитель — в любые (проверяет база: can_edit_group).
+ * Только куратор (в свои группы) и руководитель (в любые); учитель — нет. Права на группу проверяет база: can_edit_group.
  * Ученик попадает только на SAT — в менторских разделах его не видно.
  */
 export async function POST(request: Request) {
@@ -16,6 +16,9 @@ export async function POST(request: Request) {
     const caller = await getCaller(request);
     const allowed = caller.active && (caller.profileRole === "admin" || caller.roles.some((r) => SAT_ROLES.includes(r)));
     if (!allowed) throw new HttpError(403, "forbidden", "Только для сотрудников SAT");
+    // учителя учеников не добавляют — только куратор и руководитель (чтобы никого не задеть случайно)
+    const rosterRights = caller.profileRole === "admin" || caller.roles.includes("head") || caller.roles.includes("sat_curator");
+    if (!rosterRights) throw new HttpError(403, "forbidden", "Добавлять учеников может куратор или руководитель");
 
     const body = (await request.json()) as {
       fullName?: string;

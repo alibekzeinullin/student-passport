@@ -64,6 +64,8 @@ export interface LessonRow {
   kind?: LessonKind;
   /** домашнее задание, заданное на этом занятии */
   homework?: string;
+  /** учитель отметил «сегодня без домашки» */
+  no_homework?: boolean;
   status: "planned" | "cancelled";
   moved_from: string;
   teacher_id: string | null;
@@ -73,7 +75,7 @@ export interface LessonRow {
 }
 
 export const LESSON_COLUMNS =
-  "id, group_id, slot_id, slot_date, lesson_date, starts_at, duration_min, title, topic, kind, homework, status, moved_from, teacher_id, student_ids, groups(name, course_id, archived)";
+  "id, group_id, slot_id, slot_date, lesson_date, starts_at, duration_min, title, topic, kind, homework, no_homework, status, moved_from, teacher_id, student_ids, groups(name, course_id, archived)";
 
 export interface RosterMark {
   student_id: string;
@@ -204,7 +206,7 @@ export async function loadRoster(lessonId: string): Promise<RosterMark[]> {
   return (data as RosterMark[]) ?? [];
 }
 
-export async function saveMarks(lessonId: string, topic: string, marks: RosterMark[], homework?: string) {
+export async function saveMarks(lessonId: string, topic: string, marks: RosterMark[], homework?: string, noHomework?: boolean) {
   const supabase = createClient();
   // Все ученики занятия: так снятая отметка тоже сохранится
   const rows = marks.map((m) => ({
@@ -219,8 +221,9 @@ export async function saveMarks(lessonId: string, topic: string, marks: RosterMa
     const { error } = await supabase.from("lesson_marks").upsert(rows, { onConflict: "lesson_id,student_id" });
     fail(error);
   }
-  const patch: Record<string, string> = { topic: topic.trim() };
-  if (homework !== undefined) patch.homework = homework.trim();
+  const patch: Record<string, string | boolean> = { topic: topic.trim() };
+  if (noHomework !== undefined) patch.no_homework = noHomework;
+  if (homework !== undefined) patch.homework = noHomework ? "" : homework.trim();
   const { error } = await supabase.from("lessons").update(patch).eq("id", lessonId);
   fail(error);
 }
@@ -249,6 +252,25 @@ export async function addExtraLesson(input: {
     title: input.title.trim(),
   });
   fail(error);
+}
+
+/** Предыдущее занятие группы (не отменённое): задавали ли на нём ДЗ. null — не нашли. */
+export async function loadPrevLesson(lesson: Pick<LessonRow, "id" | "group_id" | "lesson_date" | "starts_at">): Promise<{ date: string; noHomework: boolean } | null> {
+  const { data, error } = await createClient()
+    .from("lessons")
+    .select("id, lesson_date, starts_at, no_homework")
+    .eq("group_id", lesson.group_id)
+    .eq("kind", "lesson")
+    .eq("status", "planned")
+    .lte("lesson_date", lesson.lesson_date)
+    .neq("id", lesson.id)
+    .order("lesson_date", { ascending: false })
+    .order("starts_at", { ascending: false })
+    .limit(5);
+  if (error) return null;
+  type R = { id: string; lesson_date: string; starts_at: string; no_homework?: boolean };
+  const prev = ((data as R[]) ?? []).find((r) => r.lesson_date < lesson.lesson_date || r.starts_at < lesson.starts_at);
+  return prev ? { date: prev.lesson_date, noHomework: Boolean(prev.no_homework) } : null;
 }
 
 export async function deleteLesson(id: string) {

@@ -79,6 +79,16 @@ export function canManageSat(user: AuthUser | null | undefined): boolean {
   return isHead(user) || Boolean(user?.staffRoles?.includes("sat_senior_teacher"));
 }
 
+/** Добавлять, убирать и переводить учеников SAT-групп: только куратор и руководитель (и ментор-админ). */
+export function canManageRoster(user: AuthUser | null | undefined): boolean {
+  return user?.role === "admin" || isHead(user) || Boolean(user?.staffRoles?.includes("sat_curator"));
+}
+
+/** Проводит доп. занятия по заявкам учителей: куратор и руководитель. */
+export function canRunExtra(user: AuthUser | null | undefined): boolean {
+  return canManageRoster(user);
+}
+
 /** Менторские разделы (эссе, проекты, Vision, возможности): сотрудникам и ученикам менторства, не ученикам «только SAT». */
 export function canOpenMentoring(user: AuthUser | null | undefined): boolean {
   return Boolean(user) && (user?.role !== "student" || user?.hasMentoring !== false);

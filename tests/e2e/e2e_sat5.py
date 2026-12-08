@@ -82,10 +82,17 @@ with sync_playwright() as p:
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
 
-    # 1. Учитель создаёт ученика в своей группе
+    # 1. Учитель учеников не добавляет; руководитель создаёт ученика в группе
     login(page, "erlan.saparov", "Erlan-New-2026")
     page.wait_for_url(BASE + "/admin/lessons")
     page.get_by_role("link", name="Группы").click()
+    page.get_by_role("button", name=re.compile("^SAT-3B")).first.click()
+    expect(page.get_by_text("может куратор или руководитель", exact=False)).to_be_visible()
+    ok(page.get_by_role("button", name="+ Новый ученик (создать аккаунт)").count() == 0, "учитель не создаёт учеников")
+    logout(page)
+    login(page, "alibek", "Admin-1234")
+    page.wait_for_url(re.compile(r"/admin"))
+    page.goto(BASE + "/admin/groups")
     page.get_by_role("button", name=re.compile("^SAT-3B")).first.click()
     page.get_by_role("button", name="+ Новый ученик (создать аккаунт)").click()
     page.locator("[id^=ns-name-]").fill("Дамир Нурланов")
@@ -104,16 +111,23 @@ with sync_playwright() as p:
     if erlan_tok is None:
         email = sql("select email from auth.users where email like 'erlan%'")
         erlan_tok = token(email, "Erlan-New-2026")
-    code, body = call("POST", BASE + "/api/sat/students", erlan_tok, {"fullName": "Чужой Ученик", "login": "chuzhoy.uchenik", "groupId": g3a})
-    ok(code == 403 and sql("select count(*) from auth.users where email like 'chuzhoy%'") == "0", "учитель не создаёт ученика в чужой группе")
+    code, body = call("POST", BASE + "/api/sat/students", erlan_tok, {"fullName": "Чужой Ученик", "login": "chuzhoy.uchenik", "groupId": g3b})
+    ok(code == 403 and sql("select count(*) from auth.users where email like 'chuzhoy%'") == "0", "учитель не создаёт ученика и через API")
+    subprocess.run(["su", "postgres", "-c", "psql -d e2e -qc \"update auth.users set encrypted_password=crypt('Dana-New-2026', gen_salt('bf')), raw_user_meta_data = raw_user_meta_data - 'must_change_password' where email like 'dana.erlanova%'\""])
+    dana_tok = token("dana.erlanova@students.todayscholars.local", "Dana-New-2026")
+    code, body = call("POST", BASE + "/api/sat/students", dana_tok, {"fullName": "Чужой Ученик", "login": "chuzhoy.uchenik", "groupId": g3b})
+    ok(code == 403 and sql("select count(*) from auth.users where email like 'chuzhoy%'") == "0", "куратор не создаёт ученика в чужой группе")
+    admin_tok = token("alibek@students.todayscholars.local", "Admin-1234")
     timur_tok = token("timur@students.todayscholars.local", "Stud-1234")
     code, _ = call("POST", BASE + "/api/sat/students", timur_tok, {"fullName": "Хак Хаков", "login": "hak.hakov", "groupId": g3b})
     ok(code == 403, "ученик не создаёт аккаунты")
-    code, _ = call("POST", BASE + "/api/sat/students", erlan_tok, {"fullName": "Дамир Двойник", "login": "damir.nurlanov", "groupId": g3b})
+    code, _ = call("POST", BASE + "/api/sat/students", admin_tok, {"fullName": "Дамир Двойник", "login": "damir.nurlanov", "groupId": g3b})
     ok(code == 409, "занятый логин — понятная ошибка")
 
     # 3. Office hours: кто пришёл + обратная связь + домашка
-    page.get_by_role("link", name="Расписание").click()
+    logout(page)
+    login(page, "erlan.saparov", "Erlan-New-2026")
+    page.wait_for_url(BASE + "/admin/lessons")
     page.get_by_role("button", name=re.compile(r"07:00.*SAT-3B")).first.click()
     expect(page.get_by_text("видят только учителя и руководители", exact=False)).to_be_visible()
     page.get_by_label("Обратная связь: Ахметов Тимур").fill("Разобрали Words in Context, нужен словарь")

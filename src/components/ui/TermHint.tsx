@@ -73,8 +73,8 @@ export function TermHint({ term }: { term: TermHintKey }) {
       {open ? (
         <span
           role="tooltip"
-          style={getTooltipStyle()}
-          className="fixed z-[9999] rounded-md border border-white/10 bg-[#1f2c40] px-3 py-2 text-left text-[11px] font-normal normal-case leading-snug tracking-normal text-white shadow-xl"
+          style={{ ...getTooltipStyle(), background: "#1f2c40" }}
+          className="fixed z-[9999] rounded-md border border-white/10 px-3 py-2 text-left text-[11px] font-normal normal-case leading-snug tracking-normal text-white shadow-xl"
         >
           {text}
           <span
