@@ -48,6 +48,11 @@
   SQL отправлялся через workflow `db-import.yml`. Учеников создаём вставкой в `auth.users` + `auth.identities`
   (bcrypt-хэш пароля, `must_change_password`), триггер `handle_new_user` сам создаёт `students` и `profiles`.
 - e2e: `e2e_sat1.py` … `e2e_sat12.py` (строго по порядку после `reset.sh`).
+- Загрузка тестов через ИИ (/admin/tests → «✨ Загрузить любой файл через ИИ»): PDF/Word/картинки → временное хранилище
+  `ai-imports` (папка = id сотрудника) → `/api/sat/ai-import` (Claude API, ключ `ANTHROPIC_API_KEY` в Vercel, модель
+  `ANTHROPIC_MODEL`, по умолчанию claude-sonnet-5-5): сначала модули, потом по 10 вопросов, PDF режется на страницы модуля
+  (pdf-lib), файлы кешируются → черновик ImportResult с предупреждениями (ответ от ИИ, нужна картинка) → обычный
+  «Создать тест». Картинки из PDF пока не вырезаются — учитель прикрепляет сам. e2e: `e2e_ai_import.py` (fake-anthropic.mjs, :3998).
 - Светлая тема SAT перекрашивает классы `bg-[#1…]` в белый — тёмные экраны (перерыв в тесте, подсказки) красить через `style`.
 
 ## Ждёт решения / не сделано

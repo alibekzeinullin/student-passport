@@ -32,6 +32,8 @@ export class HttpError extends Error {
     public status: number,
     public code: string,
     message: string,
+    /** доп. поля в ответе (например, retryAfter) */
+    public extra: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -117,7 +119,7 @@ export async function requireHead(request: Request): Promise<Caller> {
 
 export function errorResponse(err: unknown): Response {
   if (err instanceof HttpError) {
-    return Response.json({ error: err.code, message: err.message }, { status: err.status });
+    return Response.json({ error: err.code, message: err.message, ...err.extra }, { status: err.status });
   }
   console.error(err);
   const message = err instanceof Error ? err.message : "Ошибка сервера";

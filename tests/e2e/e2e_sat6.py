@@ -82,7 +82,7 @@ with sync_playwright() as p:
     page.wait_for_url(BASE + "/admin")
     page.goto(BASE + "/admin/tests")
     expect(page.get_by_role("heading", name="Тесты на сайте")).to_be_visible()
-    page.locator("input[type=file]").set_input_files(os.path.join(REPO, "public", "sat-test-template.docx"))
+    page.get_by_label("Файл Word по шаблону").set_input_files(os.path.join(REPO, "public", "sat-test-template.docx"))
     expect(page.get_by_text("Модулей: 2", exact=False)).to_be_visible()
     expect(page.get_by_text("вопросов: 5", exact=False)).to_be_visible()
     expect(page.get_by_text("Ошибок не нашлось ✓")).to_be_visible()

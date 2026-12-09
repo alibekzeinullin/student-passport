@@ -41,7 +41,7 @@
 - Сборка для e2e — только с `tests/e2e/next.env` (иначе в клиент попадёт адрес рабочего Supabase и вход «висит»).
 - Тестам нужен `NO_PROXY` из `env.sh` (иначе запросы уходят в системный прокси).
 - Порядок: `reset.sh` → `e2e_sat1..12` по очереди (каждый строит на данных предыдущего) → `e2e_homework`,
-  `e2e_opportunity_limit`, `e2e_mentoring2`, `e2e_left_students`.
+  `e2e_opportunity_limit`, `e2e_mentoring2`, `e2e_left_students`, `e2e_ai_import`.
 - Известно: `e2e_plan`, `e2e_reports`, `e2e_essays_done` падают и на старом коде — зависят от текущего месяца,
   нужно починить сами тесты.
 - `e2e_sat10` (9 дек 2026) тоже падает и на старом коде: «Инфосессия · Как устроен SAT» находится дважды

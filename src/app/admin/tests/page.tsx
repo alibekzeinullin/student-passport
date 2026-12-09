@@ -10,6 +10,7 @@ import { Input, Label, Select, Textarea } from "@/components/ui/Field";
 import { MathText } from "@/components/tests/MathText";
 import { loadResults, type TopicRow } from "@/lib/results";
 import { htmlToBlocks, parseTestBlocks, textToBlocks, type ImportResult } from "@/lib/test-import";
+import { aiImport } from "@/lib/ai-import";
 import {
   compressImage,
   createEmptyTest,
@@ -33,6 +34,8 @@ export default function TestsPage() {
   const [busy, setBusy] = useState(false);
   const [parsed, setParsed] = useState<ImportResult | null>(null);
   const [pasteOpen, setPasteOpen] = useState(false);
+  // загрузка через ИИ: что сейчас делается
+  const [aiStep, setAiStep] = useState("");
   const [paste, setPaste] = useState("");
   const [kind, setKind] = useState<TestKind>("full_mock");
   const [note, setNote] = useState("");
@@ -79,6 +82,20 @@ export default function TestsPage() {
     }
   };
 
+  const readAi = async (files: File[]) => {
+    setBusy(true);
+    setError("");
+    setAiStep("Готовлю файлы…");
+    try {
+      setParsed(await aiImport(files, { kind, topics, onProgress: setAiStep }));
+    } catch (err) {
+      setError(`ИИ не смог разобрать файл: ${(err as Error).message}`);
+    } finally {
+      setAiStep("");
+      setBusy(false);
+    }
+  };
+
   const create = async () => {
     if (!parsed) return;
     setBusy(true);
@@ -106,7 +123,7 @@ export default function TestsPage() {
             <p className="text-xs font-medium uppercase tracking-[0.16em] text-gold">SAT</p>
             <h2 className="mt-1 text-3xl font-light tracking-tight text-navy sm:text-4xl">Тесты на сайте</h2>
             <p className="mt-2 max-w-2xl text-sm text-muted">
-              Загрузите тест из Word по шаблону — сайт сам разложит модули и вопросы. Проверьте ответы, темы и баллы, затем опубликуйте для групп. После теста — отчёт по темам.
+              Загрузите тест любым файлом через ИИ или из Word по шаблону — сайт сам разложит модули и вопросы. Проверьте ответы, темы и баллы, затем опубликуйте для групп. После теста — отчёт по темам.
             </p>
           </div>
           <a href="/sat-test-template.docx" download className="text-sm text-gold underline">
@@ -160,12 +177,42 @@ export default function TestsPage() {
 
         {!parsed ? (
           <section className="sp-glass flex flex-wrap items-center gap-3 rounded-3xl border px-5 py-5 sm:px-6">
-            <label className={`inline-flex cursor-pointer items-center rounded-full bg-gold px-5 py-2.5 text-sm font-semibold text-gold-ink ${busy ? "opacity-60" : "hover:opacity-90"}`}>
-              {busy ? "Читаю файл…" : "Загрузить из Word (.docx)"}
+            <div className="w-full rounded-2xl border border-gold/40 bg-gold/[0.06] px-4 py-4">
+              <div className="flex flex-wrap items-center gap-3">
+                <label className={`inline-flex cursor-pointer items-center rounded-full bg-gold px-5 py-2.5 text-sm font-semibold text-gold-ink ${busy ? "opacity-60" : "hover:opacity-90"}`}>
+                  {aiStep ? "ИИ работает…" : "✨ Загрузить любой файл через ИИ"}
+                  <input
+                    type="file"
+                    multiple
+                    accept=".pdf,.docx,.txt,image/png,image/jpeg,image/webp,application/pdf"
+                    className="sr-only"
+                    aria-label="Файлы теста для ИИ"
+                    disabled={busy}
+                    onChange={(e) => {
+                      const list = Array.from(e.target.files ?? []);
+                      e.target.value = "";
+                      if (list.length) void readAi(list);
+                    }}
+                  />
+                </label>
+                <p className="max-w-xl text-xs text-muted">
+                  PDF, Word или скриншоты (можно несколько сразу) — в любом виде, шаблон не нужен. ИИ разложит модули, вопросы, варианты, ответы и темы по типу «{TEST_KIND_LABELS[kind]}». Потом
+                  проверьте черновик: ответы, которые ИИ решил сам, и вопросы с картинками будут отмечены.
+                </p>
+              </div>
+              {aiStep ? (
+                <p className="mt-3 text-sm text-navy" role="status">
+                  {aiStep} <span className="text-muted">Большой мок — несколько минут, страницу не закрывайте.</span>
+                </p>
+              ) : null}
+            </div>
+            <label className={`inline-flex cursor-pointer items-center rounded-full border border-white/15 px-5 py-2.5 text-sm text-navy ${busy ? "opacity-60" : "hover:border-gold/60"}`}>
+              {busy && !aiStep ? "Читаю файл…" : "Загрузить из Word по шаблону"}
               <input
                 type="file"
                 accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                 className="sr-only"
+                aria-label="Файл Word по шаблону"
                 disabled={busy}
                 onChange={(e) => {
                   const f = e.target.files?.[0];

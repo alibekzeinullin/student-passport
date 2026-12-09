@@ -24,6 +24,10 @@ function storage(req, res, cors) {
       const f = `${STORE}/${m[1]}/${m[2]}`;
       return existsSync(f) ? send(200, readFileSync(f), "application/octet-stream") : send(404, { error: "not found" });
     }
+    if ((m = p.match(/^\/object\/(?:authenticated\/)?([^/]+)\/(.+)$/)) && req.method === "GET") {
+      const f = `${STORE}/${m[1]}/${m[2]}`;
+      return existsSync(f) ? send(200, readFileSync(f), "application/octet-stream") : send(404, { error: "not found" });
+    }
     if ((m = p.match(/^\/object\/([^/]+)\/(.+)$/)) && (req.method === "POST" || req.method === "PUT")) {
       const f = `${STORE}/${m[1]}/${m[2]}`;
       mkdirSync(dirname(f), { recursive: true });
