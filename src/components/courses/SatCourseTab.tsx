@@ -34,7 +34,7 @@ import {
   type MyMark,
   type OfficialResult,
 } from "@/lib/sat-student";
-import { AchievementsCompact, CardHead, CommentsList, HomeworkList } from "@/components/sat/StudentSatParts";
+import { AchievementsCompact, CardHead, CommentsList, HomeworkPreview } from "@/components/sat/StudentSatParts";
 import { lessonEventType, SAT_COLORS, SAT_EVENT_LABELS } from "@/lib/sat-colors";
 import { MyTests } from "@/components/tests/MyTests";
 import { StudentSatStats } from "@/components/sat/StudentSatStats";
@@ -372,8 +372,8 @@ export function SatCourseTab({
           )}
         </section>
         <section className="rounded-3xl border border-gold/35 bg-gold/[0.05] px-5 py-4" aria-label="Домашнее задание">
-          <CardHead title="Домашнее задание" href={homework.length > 3 ? "/dashboard/homework" : undefined} more={`Все (${homework.length >= 20 ? "20+" : homework.length})`} />
-          <HomeworkList lessons={homework} marks={marks} limit={3} clamp />
+          <CardHead title="Домашнее задание" href="/dashboard/homework" more="Вся домашка" />
+          <HomeworkPreview lessons={homework} marks={marks} limit={3} />
         </section>
         <section className="rounded-3xl border border-burgundy/20 bg-burgundy/[0.04] px-5 py-4" aria-label="Комментарии учителя">
           <CardHead title="Комментарии учителя" href={comments.length > 2 ? "/dashboard/comments" : undefined} more={`Все (${comments.length})`} />

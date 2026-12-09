@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { SAT_COLORS } from "@/lib/sat-colors";
 import { fmtDay, lessonSubject, type LessonRow } from "@/lib/lessons";
 import type { CommentRow } from "@/lib/results";
 import { linkParts, type Achievement, type MyMark } from "@/lib/sat-student";
@@ -104,87 +105,111 @@ export function HomeworkText({ text }: { text: string }) {
   return <>{out}</>;
 }
 
-/** Обрезанный текст с «Показать полностью» (кнопка — только если текст правда не помещается). */
-function Expandable({ lines, children }: { lines: 1 | 2 | 3; children: ReactNode }) {
-  const ref = useRef<HTMLParagraphElement>(null);
-  const [open, setOpen] = useState(false);
-  const [overflow, setOverflow] = useState(false);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (el && !open) setOverflow(el.scrollHeight > el.clientHeight + 1);
-  }, [children, open]);
-  const clampCls = lines === 1 ? "line-clamp-1" : lines === 2 ? "line-clamp-2" : "line-clamp-3";
-  return (
-    <>
-      <p ref={ref} className={`mt-1 whitespace-pre-wrap text-sm leading-relaxed text-navy ${open ? "" : clampCls}`}>
-        {children}
-      </p>
-      {overflow || open ? (
-        <button type="button" onClick={() => setOpen((v) => !v)} className="mt-0.5 text-xs text-gold hover:underline">
-          {open ? "Свернуть" : "Показать полностью"}
-        </button>
-      ) : null}
-    </>
-  );
+/** Предмет домашки (по названию/теме занятия) и его цвет — как в расписании. */
+function hwSubject(l: LessonRow): { key: "verbal" | "math" | "other"; label: string; color: string } {
+  const s = lessonSubject(`${l.title ?? ""} ${l.topic ?? ""}`);
+  if (s === "math") return { key: "math", label: "Math", color: SAT_COLORS.math };
+  if (s === "verbal") return { key: "verbal", label: "Verbal", color: SAT_COLORS.verbal };
+  return { key: "other", label: l.title || "Занятие", color: SAT_COLORS.lesson };
 }
 
-/**
- * Домашки. Последняя по Verbal и последняя по Math — «к следующему занятию», целиком.
- * Остальные — со статусом проверки; на главной (clamp) обрезаны до строки с «Показать полностью».
- */
-export function HomeworkList({
-  lessons,
-  marks,
-  limit,
-  clamp = false,
-}: {
-  lessons: LessonRow[];
-  marks: MyMark[];
-  /** сколько показать (на главной — 3) */
-  limit?: number;
-  /** обрезать старые домашки (на главной) */
-  clamp?: boolean;
-}) {
-  // «Без ДЗ» показываем только как самое свежее по предмету («к следующему занятию домашки нет»), в истории — не нужно
-  const subj = (l: LessonRow) => lessonSubject(`${l.title ?? ""} ${l.topic ?? ""}`) ?? "other";
-  const current = new Set<string>();
+/** Последняя домашка по каждому предмету — «к следующему занятию». */
+function currentIds(lessons: LessonRow[]): Set<string> {
+  const ids = new Set<string>();
   const seen = new Set<string>();
   for (const l of lessons) {
-    const s = subj(l);
-    if (seen.has(s)) continue;
-    seen.add(s);
-    current.add(l.id);
+    const k = hwSubject(l).key;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    ids.add(l.id);
   }
-  const list = lessons.filter((l) => !l.no_homework || current.has(l.id));
-  const shown = limit ? list.slice(0, Math.max(limit, list.filter((l) => current.has(l.id)).length)) : list;
+  return ids;
+}
+
+/** Текст одной строкой для карточки: без ссылок и их подписей («Google Classroom: https://…»); если остались только ссылки — их названия. */
+function plainHomework(text: string): string {
+  const parts = linkParts(text);
+  const labels = parts.filter((p) => p.href).map((p) => linkLabel(p.href as string));
+  const words = parts
+    .map((p, i) => (p.href ? " " : parts[i + 1]?.href ? p.text.replace(/(^|\n)[^\n:]{2,40}:\s*$/, "$1") : p.text))
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim();
+  return words || labels.map((l) => `${l} ↗`).join(" · ");
+}
+
+/** Карточка на главной — как «Ближайшие занятия»: короткие строки, всё целиком — на странице «Домашка». */
+export function HomeworkPreview({ lessons, marks, limit = 3 }: { lessons: LessonRow[]; marks: MyMark[]; limit?: number }) {
+  const current = currentIds(lessons);
+  const list = lessons.filter((l) => !l.no_homework || current.has(l.id)).slice(0, limit);
   const markOf = (id: string) => marks.find((m) => m.lesson_id === id)?.homework ?? null;
-  if (!shown.length) {
-    return <p className="mt-3 text-sm text-muted">Домашних заданий пока нет — учитель задаёт их на занятии.</p>;
-  }
-  const body = (l: LessonRow) => (l.no_homework ? "Домашнего задания нет." : <HomeworkText text={l.homework ?? ""} />);
+  if (!list.length) return <p className="mt-3 text-sm text-muted">Домашних заданий пока нет — учитель задаёт их на занятии.</p>;
   return (
     <ul className="mt-3 space-y-2">
-      {shown.map((l) => {
+      {list.map((l) => {
+        const sub = hwSubject(l);
         const hw = markOf(l.id);
         const now = current.has(l.id);
         return (
-          <li key={l.id} className={now ? "rounded-2xl border border-gold/40 bg-gold/[0.07] px-3.5 py-2.5" : "border-t border-navy/10 pt-2"}>
-            <p className="flex items-center justify-between gap-2 text-xs">
-              <span className={now ? "font-semibold uppercase tracking-[0.08em] text-gold" : "text-muted"}>
-                {now ? "К следующему занятию" : fmtDay(l.lesson_date)}
+          <li key={l.id}>
+            <Link
+              href="/dashboard/homework"
+              className="flex items-center gap-3 rounded-xl border-l-4 bg-white/70 px-3 py-2 transition hover:bg-white"
+              style={{ borderLeftColor: sub.color }}
+            >
+              <span className="w-20 shrink-0 text-xs text-muted">
+                <span className="block font-semibold" style={{ color: sub.color }}>
+                  {sub.label}
+                </span>
+                {fmtDay(l.lesson_date)}
               </span>
-              <span className={hwTone(hw)}>{l.no_homework ? "" : hw ? HW_LABEL[hw] : now ? "" : "ещё не проверено"}</span>
+              <span className="min-w-0 flex-1 text-sm text-navy">
+                <span className={`block truncate ${now ? "font-medium" : ""}`}>{l.no_homework ? "Домашнего задания нет" : plainHomework(l.homework ?? "")}</span>
+                <span className={`block truncate text-xs ${now ? "text-gold" : hwTone(hw)}`}>
+                  {now ? "к следующему занятию" : l.no_homework ? "" : hw ? HW_LABEL[hw] : "ещё не проверено"}
+                </span>
+              </span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Страница «Домашка»: всё целиком, цвет по предмету, ссылки — кнопками. */
+export function HomeworkList({ lessons, marks }: { lessons: LessonRow[]; marks: MyMark[] }) {
+  const current = currentIds(lessons);
+  const list = lessons.filter((l) => !l.no_homework || current.has(l.id));
+  const markOf = (id: string) => marks.find((m) => m.lesson_id === id)?.homework ?? null;
+  if (!list.length) {
+    return <p className="mt-3 text-sm text-muted">Домашних заданий пока нет — учитель задаёт их на занятии.</p>;
+  }
+  return (
+    <ul className="space-y-2">
+      {list.map((l) => {
+        const hw = markOf(l.id);
+        const now = current.has(l.id);
+        const sub = hwSubject(l);
+        return (
+          <li key={l.id} className="rounded-xl border-l-4 bg-white/70 px-3.5 py-2.5" style={{ borderLeftColor: sub.color }}>
+            <p className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span>
+                <span className="rounded-full px-2 py-0.5 font-semibold text-white" style={{ background: sub.color }}>
+                  {sub.label}
+                </span>
+                <span className="ml-2 text-muted">
+                  {fmtDay(l.lesson_date)}
+                  {l.topic ? ` · ${l.topic}` : ""}
+                </span>
+              </span>
+              <span className={now ? "font-semibold text-gold" : hwTone(hw)}>
+                {now ? "к следующему занятию" : l.no_homework ? "" : hw ? HW_LABEL[hw] : "ещё не проверено"}
+              </span>
             </p>
-            <p className="mt-0.5 text-xs text-muted">
-              {now ? `задано ${fmtDay(l.lesson_date)}` : ""}
-              {l.title ? `${now ? " · " : ""}${l.title}` : ""}
-              {l.topic ? ` · ${l.topic}` : ""}
+            <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-navy">
+              {l.no_homework ? "Домашнего задания нет." : <HomeworkText text={l.homework ?? ""} />}
             </p>
-            {now || !clamp ? (
-              <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-navy">{body(l)}</p>
-            ) : (
-              <Expandable lines={1}>{body(l)}</Expandable>
-            )}
           </li>
         );
       })}
