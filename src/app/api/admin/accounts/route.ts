@@ -1,4 +1,4 @@
-import { errorResponse, HttpError, requireAdmin } from "@/lib/supabase/admin";
+import { errorResponse, HttpError, requireAdmin, loadLastSeen } from "@/lib/supabase/admin";
 import { emailToLogin, loginToEmail, type AccountRow } from "@/lib/accounts";
 import { generatePassword } from "@/lib/passwords";
 
@@ -43,6 +43,7 @@ export async function GET(request: Request) {
       coursesByStudent.set(e.student_id, [...(coursesByStudent.get(e.student_id) ?? []), e.course_id]);
     }
 
+    const seen = await loadLastSeen(admin);
     const userById = new Map(users.map((u) => [u.id, u]));
     const profileByStudent = new Map(
       ((profiles as ProfileRow[]) ?? [])
@@ -62,7 +63,7 @@ export async function GET(request: Request) {
         status: s.status === "paused" ? "paused" : "active",
         login: emailToLogin(email),
         email,
-        lastSignInAt: user?.last_sign_in_at ?? null,
+        lastSignInAt: (user && seen.get(user.id)) ?? user?.last_sign_in_at ?? null,
         createdAt: user?.created_at ?? null,
         mustChangePassword: Boolean(user?.user_metadata?.must_change_password),
         courses: coursesByStudent.get(s.id) ?? [],

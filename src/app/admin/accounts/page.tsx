@@ -159,7 +159,7 @@ export default function AccountsPage() {
                   <tr className="border-b border-white/[0.07] text-left text-xs uppercase tracking-[0.12em] text-muted">
                     <th className="px-5 py-3 font-normal">Ученик</th>
                     <th className="px-5 py-3 font-normal">Логин</th>
-                    <th className="px-5 py-3 font-normal">Последний вход</th>
+                    <th className="px-5 py-3 font-normal">Был(а) на сайте</th>
                     <th className="px-5 py-3 font-normal">Пароль</th>
                     <th className="px-5 py-3" />
                   </tr>

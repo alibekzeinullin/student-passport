@@ -168,7 +168,7 @@ export default function TeamPage() {
                 <th className="px-5 py-3 font-normal">Сотрудник</th>
                 <th className="px-5 py-3 font-normal">Роли</th>
                 <th className="px-5 py-3 font-normal">Группы</th>
-                <th className="px-5 py-3 font-normal">Последний вход</th>
+                <th className="px-5 py-3 font-normal">Был(а) на сайте</th>
                 <th className="px-5 py-3" />
               </tr>
             </thead>

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { errorResponse, HttpError, requireHead, type Caller } from "@/lib/supabase/admin";
+import { errorResponse, HttpError, requireHead, type Caller, loadLastSeen } from "@/lib/supabase/admin";
 import { emailToLogin, loginToEmail, suggestLogin } from "@/lib/accounts";
 import { generatePassword } from "@/lib/passwords";
 import {
@@ -95,6 +95,8 @@ export async function GET(request: Request) {
       if (data.users.length < 1000) break;
     }
 
+    const seen = await loadLastSeen(admin);
+
     type GsRow = { user_id: string; role: GroupStaffRole; groups: { id: string; name: string } | null };
     const groupsByUser = new Map<string, StaffRow["groups"]>();
     ((gs as unknown as GsRow[] | null) ?? []).forEach((r) => {
@@ -115,7 +117,7 @@ export async function GET(request: Request) {
         roles: (m.staff_roles ?? []).map((r) => r.role).sort((a, b) => STAFF_ROLES.indexOf(a) - STAFF_ROLES.indexOf(b)),
         active: m.active,
         groups: groupsByUser.get(m.user_id) ?? [],
-        lastSignInAt: u?.last_sign_in_at ?? null,
+        lastSignInAt: seen.get(m.user_id) ?? u?.last_sign_in_at ?? null,
         mustChangePassword: Boolean(u?.user_metadata?.must_change_password),
       };
     });

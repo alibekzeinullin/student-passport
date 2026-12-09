@@ -123,3 +123,17 @@ export function errorResponse(err: unknown): Response {
   const message = err instanceof Error ? err.message : "Ошибка сервера";
   return Response.json({ error: "server_error", message }, { status: 500 });
 }
+
+/**
+ * Когда человек был на сайте: самое позднее из входа по паролю и продления сессии (функция users_last_seen).
+ * Если функции в базе ещё нет — пустая карта, и страница покажет last_sign_in_at, как раньше.
+ */
+export async function loadLastSeen(admin: SupabaseClient): Promise<Map<string, string>> {
+  const { data, error } = await admin.rpc("users_last_seen");
+  const map = new Map<string, string>();
+  if (error) return map;
+  for (const r of (data as { user_id: string; last_seen: string | null }[]) ?? []) {
+    if (r.last_seen) map.set(r.user_id, r.last_seen);
+  }
+  return map;
+}
