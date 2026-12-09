@@ -147,8 +147,12 @@ export function MeetingsJournal({
   const latest = meetings.find((m) => m.format === "individual");
   const currentHomework = latest?.homework.trim() ? latest : undefined;
 
-  const handleSaved = async () => {
+  const handleSaved = async (savedId?: string) => {
     setEditingId(null);
+    if (savedId) {
+      setListOpen(true);
+      setExpandedId(savedId);
+    }
     await load();
     onScoresChanged?.();
   };
@@ -531,7 +535,7 @@ function MeetingForm({
   initial: MeetingWithNotes | null;
   carriedHomework: string;
   onCancel: () => void;
-  onSaved: () => void | Promise<void>;
+  onSaved: (savedId?: string) => void | Promise<void>;
 }) {
   const [meeting, setMeeting] = useState<Omit<Meeting, "id">>(() =>
     initial
@@ -633,7 +637,8 @@ function MeetingForm({
         // ошибка не мешает сохранению: она видна в карточке встречи («Прислать черновик ещё раз»)
         await callApi("/api/admin/meeting-report", "POST", { meetingId: id }).catch((e: unknown) => console.error(e));
       }
-      await onSaved();
+      // новую встречу с отчётом сразу раскрываем — черновик отчёта виден без лишних кликов
+      await onSaved(sendReport && meeting.format === "individual" ? id : undefined);
     } catch (err) {
       console.error(err);
       setError(errorText(err));
@@ -853,7 +858,7 @@ function MeetingForm({
       {meeting.format === "individual" ? (
         <label className="flex items-center gap-2 text-sm text-navy">
           <input type="checkbox" checked={sendReport} onChange={(e) => setSendReport(e.target.checked)} />
-          Отчёт родителям: прислать мне черновик в Telegram после сохранения
+          Подготовить отчёт родителям (черновик появится в карточке встречи — проверите и отправите)
         </label>
       ) : null}
 

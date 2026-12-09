@@ -1,108 +1,137 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
 import { callApi } from "@/lib/api-client";
 
-interface Row {
+interface Report {
   status: "draft" | "sent" | "skipped";
   source: string;
-  sent_at: string | null;
-  error: string | null;
   draft: string;
+  sent_at: string | null;
+  sent_text: string | null;
+  error: string | null;
 }
 
-/** Ментору в карточке индивидуальной встречи: что с коротким отчётом в Telegram. */
+interface State {
+  report: Report | null;
+  group: string | null;
+}
+
+/**
+ * Отчёт родителям после индивидуальной встречи — прямо в карточке встречи:
+ * черновик можно поправить и отправить в Telegram-группу ученика одной кнопкой.
+ */
 export function MeetingReportStatus({ meetingId }: { meetingId: string }) {
-  const [row, setRow] = useState<Row | null | undefined>(undefined);
-  const [busy, setBusy] = useState(false);
+  const [state, setState] = useState<State | null>(null);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState<"" | "draft" | "send" | "skip">("");
   const [msg, setMsg] = useState("");
 
-  const fetchRow = useCallback(async (): Promise<Row | null> => {
-    const { data, error } = await createClient()
-      .from("meeting_reports")
-      .select("status, source, sent_at, error, draft")
-      .eq("meeting_id", meetingId)
-      .maybeSingle();
-    return error ? null : ((data as Row | null) ?? null);
-  }, [meetingId]);
-
-  const load = async () => setRow(await fetchRow());
+  const fetchState = useCallback(
+    () => callApi<State>(`/api/admin/meeting-report?meetingId=${meetingId}`, "GET"),
+    [meetingId],
+  );
 
   useEffect(() => {
     let cancelled = false;
-    fetchRow().then((r) => {
-      if (!cancelled) setRow(r);
-    });
+    fetchState().then(
+      (s) => {
+        if (cancelled) return;
+        setState(s);
+        setText(s.report?.draft ?? "");
+      },
+      () => {
+        if (!cancelled) setState({ report: null, group: null });
+      },
+    );
     return () => {
       cancelled = true;
     };
-  }, [fetchRow]);
+  }, [fetchState]);
 
-  const resend = async () => {
-    setBusy(true);
+  const run = async (action: "draft" | "redo" | "send" | "skip") => {
+    setBusy(action === "redo" ? "draft" : action);
     setMsg("");
     try {
-      const r = await callApi<{ status: string; message?: string }>("/api/admin/meeting-report", "POST", { meetingId });
-      setMsg(r.status === "draft" ? "Черновик у вас в Telegram" : (r.message ?? ""));
+      await callApi("/api/admin/meeting-report", "POST", { meetingId, action, text: action === "send" ? text : undefined });
+      const s = await fetchState();
+      setState(s);
+      setText(s.report?.draft ?? "");
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Не получилось");
     }
-    await load();
-    setBusy(false);
+    setBusy("");
   };
 
-  if (row === undefined) return null;
-  // ментор ещё не подключил личный чат с ботом — объясняем по-человечески и ведём на страницу подключения
-  if (row?.status === "draft" && row.error?.startsWith("Подключите Telegram")) {
+  if (!state) return null;
+  const { report, group } = state;
+  const box = "space-y-2 rounded-xl border border-gold/20 bg-white/[0.03] px-3 py-3 text-sm";
+  const chip = "rounded-full border px-3 py-1 text-xs disabled:opacity-50";
+
+  if (report?.status === "sent") {
     return (
-      <div className="space-y-2 rounded-xl bg-white/[0.03] px-3 py-2 text-xs" data-testid="meeting-report-status">
-        <p className="text-navy">
-          Отчёт родителям готов, но бот не знает, куда прислать вам черновик: ваш личный Telegram ещё не подключён.
-          Подключите один раз — дальше черновики будут приходить сами после каждой индивидуальной встречи.
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <a href="/admin/reports#mentor-telegram" className="rounded-full border border-gold/40 px-2 py-0.5 text-gold hover:bg-gold/10">
-            1. Подключить Telegram →
-          </a>
-          <button
-            type="button"
-            onClick={resend}
-            disabled={busy}
-            className="rounded-full border border-white/15 px-2 py-0.5 text-navy hover:bg-white/5 disabled:opacity-50"
-          >
-            {busy ? "Готовлю…" : "2. Прислать черновик"}
-          </button>
-          {msg && !msg.startsWith("Подключите Telegram") ? <span className="text-muted">{msg}</span> : null}
-        </div>
+      <details className={box} data-testid="meeting-report-status">
+        <summary className="cursor-pointer text-navy">
+          ✅ Отчёт отправлен родителям{group ? ` в «${group}»` : ""}
+          {report.sent_at
+            ? ` · ${new Date(report.sent_at).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`
+            : ""}
+        </summary>
+        <p className="whitespace-pre-line text-navy/80">{report.sent_text ?? report.draft}</p>
+      </details>
+    );
+  }
+
+  if (!report || report.status === "skipped") {
+    return (
+      <div className={`${box} flex flex-wrap items-center gap-2`} data-testid="meeting-report-status">
+        <span className="text-navy">{report ? "Отчёт решили не отправлять." : "Отчёт родителям не готовили."}</span>
+        <button type="button" onClick={() => void run("draft")} disabled={!!busy} className={`${chip} border-gold/40 text-gold hover:bg-gold/10`}>
+          {busy === "draft" ? "Пишу…" : "Написать отчёт"}
+        </button>
+        {msg ? <span className="text-xs text-burgundy">{msg}</span> : null}
       </div>
     );
   }
-  let text = "Отчёт родителям не готовили";
-  if (row?.status === "sent") {
-    text = `✅ Отчёт отправлен в группу${row.sent_at ? ` · ${new Date(row.sent_at).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}`;
-  } else if (row?.status === "skipped") {
-    text = "Отчёт решили не отправлять";
-  } else if (row?.error) {
-    text = `Отчёт: ${row.error}`;
-  } else if (row) {
-    text = "Отчёт: черновик ждёт вашего «Отправить» в Telegram";
-  }
 
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-xl bg-white/[0.03] px-3 py-2 text-xs" data-testid="meeting-report-status">
-      <span className="text-navy">{text}</span>
-      {row?.status !== "sent" ? (
-        <button
-          type="button"
-          onClick={resend}
-          disabled={busy}
-          className="rounded-full border border-gold/40 px-2 py-0.5 text-gold hover:bg-gold/10 disabled:opacity-50"
-        >
-          {busy ? "Готовлю…" : row ? "Прислать черновик ещё раз" : "Прислать черновик"}
+    <div className={box} data-testid="meeting-report-status">
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted">Отчёт родителям · черновик</p>
+      {report.error ? <p className="text-xs text-muted">{report.error}</p> : null}
+      <textarea
+        aria-label="Текст отчёта родителям"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        rows={Math.min(14, Math.max(6, text.split("\n").length + 1))}
+        className="w-full rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-sm text-navy"
+      />
+      {group ? (
+        <p className="text-xs text-muted">Уйдёт в Telegram-группу «{group}». Текст можно поправить перед отправкой.</p>
+      ) : (
+        <p className="text-xs text-burgundy">
+          Группа ученика не подключена к боту — подключите её на странице «Родителям» (карточка ученика → «Подключить группу»)
+          или скопируйте текст вручную.
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {group ? (
+          <button
+            type="button"
+            onClick={() => void run("send")}
+            disabled={!!busy || !text.trim()}
+            className={`${chip} border-emerald-400/50 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20`}
+          >
+            {busy === "send" ? "Отправляю…" : "✅ Отправить в группу"}
+          </button>
+        ) : null}
+        <button type="button" onClick={() => void run("redo")} disabled={!!busy} className={`${chip} border-white/15 text-navy hover:bg-white/5`}>
+          {busy === "draft" ? "Пишу…" : "🔄 Переписать"}
         </button>
-      ) : null}
-      {msg && msg !== row?.error ? <span className="text-muted">{msg}</span> : null}
+        <button type="button" onClick={() => void run("skip")} disabled={!!busy} className={`${chip} border-white/15 text-muted hover:bg-white/5`}>
+          Не отправлять
+        </button>
+        {msg ? <span className="text-xs text-burgundy">{msg}</span> : null}
+      </div>
     </div>
   );
 }

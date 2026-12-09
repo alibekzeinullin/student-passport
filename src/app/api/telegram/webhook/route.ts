@@ -71,7 +71,7 @@ export async function POST(request: Request) {
           await admin.from("mentor_telegram").update({ chat_id: msg.chat.id, link_code: null, linked_at: new Date().toISOString() }).eq("user_id", userId);
           await sendMessage(
             msg.chat.id,
-            "Готово! Сюда будут приходить черновики отчётов после индивидуальных встреч — отправляете кнопкой «Отправить». А в конце месяца я напомню, сколько месячных отчётов родителям ещё не отправлено.",
+            "Готово! В конце месяца я напомню, сколько месячных отчётов родителям ещё не отправлено, и буду дублировать сюда черновики отчётов после встреч — их можно отправить кнопкой здесь или на сайте.",
           );
         }
       } else if (msg.chat.type === "private" && !text.startsWith("/") && (await handleReportEdit(admin, msg.chat.id, text))) {
