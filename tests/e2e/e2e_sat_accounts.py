@@ -95,7 +95,7 @@ with sync_playwright() as p:
     ok(page.get_by_role("button", name="+ Создать аккаунт").count() == 0, "кнопки создания нет — подсказка про «Группы»")
     before = sql(f"select encrypted_password from auth.users where id='{DARIYA}'")
     page.locator("tr", has_text="Сатова Дария").get_by_role("button", name=re.compile("Сбросить")).click()
-    expect(page.get_by_text(re.compile("dariya.satova"))).to_be_visible()
+    expect(page.get_by_text(re.compile("показывается один раз", re.I))).to_be_visible()
     after = sql(f"select encrypted_password from auth.users where id='{DARIYA}'")
     ok(before != after, "куратор сбросил пароль ученику SAT — сайт показал новый")
     page.screenshot(path=f"{SHOTS}/sat-accounts-curator.png", full_page=True)

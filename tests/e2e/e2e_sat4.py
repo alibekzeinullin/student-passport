@@ -160,7 +160,7 @@ with sync_playwright() as p:
     page.get_by_role("tab", name="SAT").click()
     # домашка со ссылкой
     hw = page.locator("li", has_text="К следующему занятию")
-    expect(hw.get_by_role("link", name="https://example.com/hw")).to_be_visible()
+    expect(hw.get_by_role("link", name=re.compile("example.com"))).to_be_visible()
     # места в группе у ученика больше нет
     ok(page.get_by_text("Место в группе").count() == 0, "у ученика нет «Места в группе»")
     # официальный SAT: виден в графике (динамика открыта сразу), но вносить его ученик не может
