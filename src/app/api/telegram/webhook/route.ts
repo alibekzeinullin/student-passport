@@ -65,7 +65,7 @@ export async function POST(request: Request) {
         const { data: row } = await admin.from("mentor_telegram").select("user_id").eq("link_code", code).maybeSingle();
         const userId = (row as { user_id: string } | null)?.user_id;
         if (!userId) {
-          await sendMessage(msg.chat.id, "Ссылка устарела. Откройте на сайте «Родителям» → «Напоминания в Telegram» и нажмите «Подключить» ещё раз.");
+          await sendMessage(msg.chat.id, "Ссылка устарела. Откройте на сайте «Родителям» → «Ваш личный Telegram» и нажмите «Подключить» ещё раз.");
         } else {
           await admin.from("mentor_telegram").update({ chat_id: null, linked_at: null }).eq("chat_id", msg.chat.id);
           await admin.from("mentor_telegram").update({ chat_id: msg.chat.id, link_code: null, linked_at: new Date().toISOString() }).eq("user_id", userId);

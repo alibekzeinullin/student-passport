@@ -89,7 +89,7 @@ with sync_playwright() as p:
     ok(sql("select chat_id from mentor_telegram") == "555", "личный чат ментора сохранён")
     ok(any(d["chat_id"] == 555 and "напомню" in d["text"] for d in tg("sendMessage")), "бот подтвердил подключение")
     page.get_by_role("button", name="я нажал Start — проверить").click()
-    expect(page.get_by_text("· включены")).to_be_visible()
+    expect(page.get_by_text("· подключён")).to_be_visible()
 
     # 3. Пробное напоминание
     page.get_by_role("button", name="Прислать сейчас").click()

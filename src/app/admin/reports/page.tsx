@@ -488,12 +488,13 @@ function MentorReminders({ month }: { month: string }) {
 
   const windowMonth = reminderMonth(almatyToday());
   return (
-    <section className="rounded-3xl border border-white/10 px-5 py-4 sm:px-6">
+    <section id="mentor-telegram" className="scroll-mt-24 rounded-3xl border border-white/10 px-5 py-4 sm:px-6">
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
-          <p className="text-navy">Напоминания в Telegram {linked ? <span className="text-emerald-300">· включены</span> : null}</p>
+          <p className="text-navy">Ваш личный Telegram {linked ? <span className="text-emerald-300">· подключён</span> : null}</p>
           <p className="text-xs text-muted">
-            Бот напишет вам лично в 9:00 в последние 3 дня месяца и 1–5 числа, если не все отчёты отправлены.
+            Сюда бот присылает черновики отчётов после индивидуальных встреч (вы их одобряете кнопкой), а в 9:00 в
+            последние 3 дня месяца и 1–5 числа — напоминание, если не все месячные отчёты отправлены.
             {windowMonth ? ` Сейчас — про отчёты за ${monthNominative(windowMonth)}.` : ""}
           </p>
         </div>

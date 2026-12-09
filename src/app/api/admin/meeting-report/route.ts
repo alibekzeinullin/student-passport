@@ -35,7 +35,7 @@ export async function POST(request: Request) {
 
     if (!chatId) {
       const error = botToken()
-        ? "Подключите Telegram: «Родителям» → «Напоминания в Telegram» → «Подключить», затем «Прислать черновик»"
+        ? "Подключите Telegram: «Родителям» → «Ваш личный Telegram» → «Подключить», затем «Прислать черновик»"
         : "Бот не подключён";
       const { error: dbErr } = await admin.from("meeting_reports").upsert({ ...base, error, mentor_chat_id: null, mentor_message_id: null });
       if (dbErr) throw dbErr;

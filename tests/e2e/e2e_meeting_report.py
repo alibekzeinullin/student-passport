@@ -167,7 +167,7 @@ with sync_playwright() as p:
         expect(st).not_to_have_text("")
         seen.append(st.inner_text())
     ok(any("Отчёт отправлен в группу" in t for t in seen), "в карточке: отчёт отправлен")
-    ok(any("Подключите Telegram" in t and "Прислать черновик" in t for t in seen), "в карточке первой встречи: подсказка и кнопка «Прислать черновик»")
+    ok(any("личный Telegram ещё не подключён" in t and "Подключить Telegram" in t and "Прислать черновик" in t for t in seen), "в карточке первой встречи: понятная подсказка, ссылка на подключение и кнопка")
 
     # 6. ИИ не ответил → черновик по шаблону с пометкой; «Не отправлять»
     m2 = new_meeting(page, AYLIN, "СЛОМАЙСЯ тест")
