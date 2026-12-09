@@ -48,6 +48,8 @@
   SQL отправлялся через workflow `db-import.yml`. Учеников создаём вставкой в `auth.users` + `auth.identities`
   (bcrypt-хэш пароля, `must_change_password`), триггер `handle_new_user` сам создаёт `students` и `profiles`.
 - e2e: `e2e_sat1.py` … `e2e_sat12.py` (строго по порядку после `reset.sh`).
+- «Входы учеников» (/admin/accounts): куратор SAT и руководитель видят только учеников SAT и сбрасывают им пароли
+  (сервер проверяет активное зачисление на SAT); создают учеников — в «Группы». Ментор видит всех. e2e: `e2e_sat_accounts.py`.
 - Загрузка тестов через ИИ (/admin/tests → «✨ Загрузить любой файл через ИИ»): PDF/Word/картинки → временное хранилище
   `ai-imports` (папка = id сотрудника) → `/api/sat/ai-import` (Claude API, ключ `ANTHROPIC_API_KEY` в Vercel, модель
   `ANTHROPIC_MODEL`, по умолчанию claude-haiku-5-5, качественнее — claude-sonnet-5-5): сначала модули, потом по 10 вопросов, PDF режется на страницы модуля

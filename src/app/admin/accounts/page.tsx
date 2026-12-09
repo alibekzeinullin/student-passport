@@ -9,6 +9,8 @@ import { useStudents } from "@/context/StudentsContext";
 import { inviteMessage, suggestLogin, type AccountRow } from "@/lib/accounts";
 import { usePathname } from "next/navigation";
 import { inSatSection } from "@/lib/admin-section";
+import { useAuth } from "@/context/AuthContext";
+import { canManageRoster } from "@/lib/staff";
 
 async function api<T>(method: string, body?: unknown): Promise<T> {
   const supabase = createClient();
@@ -48,8 +50,11 @@ interface Issued {
 
 export default function AccountsPage() {
   const { refreshStudents } = useStudents();
-  // из раздела SAT — только ученики SAT
-  const sat = inSatSection(usePathname());
+  const { user } = useAuth();
+  // из раздела SAT — только ученики SAT; куратор и руководитель видят только SAT (сервер тоже отдаёт только их)
+  const pathSat = inSatSection(usePathname());
+  const mentor = user?.role === "admin";
+  const sat = pathSat || !mentor;
   const [rows, setRows] = useState<AccountRow[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [setupNeeded, setSetupNeeded] = useState(false);
@@ -107,7 +112,7 @@ export default function AccountsPage() {
   };
 
   return (
-    <RequireAuth role="admin">
+    <RequireAuth role={["admin", "staff"]} allow={(u) => u.role === "admin" || canManageRoster(u)}>
       <div className="sp-rise mx-auto min-w-0 max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -117,7 +122,8 @@ export default function AccountsPage() {
               Пароли нигде не хранятся: при создании или сбросе сайт один раз показывает временный пароль, а ученик при первом входе придумывает свой.
             </p>
           </div>
-          {!setupNeeded ? (
+          {!setupNeeded && !mentor ? <p className="max-w-xs text-xs text-muted">Новых учеников создавайте в «Группы» → «+ Новый ученик».</p> : null}
+          {!setupNeeded && mentor ? (
             <Button type="button" onClick={() => setCreating((v) => !v)}>
               {creating ? "Отмена" : "+ Создать аккаунт"}
             </Button>

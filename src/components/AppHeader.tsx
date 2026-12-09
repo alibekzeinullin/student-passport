@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/Button";
-import { canOpenGroups, homeForRole, isHead, STAFF_ROLE_LABELS, type StaffRole } from "@/lib/staff";
+import { canManageRoster, canOpenGroups, homeForRole, isHead, STAFF_ROLE_LABELS, type StaffRole } from "@/lib/staff";
 import type { AuthUser } from "@/lib/types";
 import { setThemeUser, useSatTheme, useSatThemeReady } from "@/lib/sat-theme";
 import { inSatSection, rememberSection, SAT_MAIN } from "@/lib/admin-section";
@@ -101,11 +101,19 @@ export function AppHeader() {
           <div className="-mb-px">
             <nav aria-label="Разделы" className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
               {user.role === "staff" || (user.role === "admin" && sat) ? (
-                SAT_MAIN.map((item) => (
-                  <NavLink key={item.href} href={item.href} active={pathname.startsWith(item.href)}>
-                    {item.label}
-                  </NavLink>
-                ))
+                <>
+                  {SAT_MAIN.map((item) => (
+                    <NavLink key={item.href} href={item.href} active={pathname.startsWith(item.href)}>
+                      {item.label}
+                    </NavLink>
+                  ))}
+                  {/* куратор и руководитель сами сбрасывают пароли ученикам SAT */}
+                  {user.role === "staff" && canManageRoster(user) ? (
+                    <NavLink href="/admin/accounts" active={pathname.startsWith("/admin/accounts")}>
+                      Входы учеников
+                    </NavLink>
+                  ) : null}
+                </>
               ) : user.role === "admin" ? (
                 <>
                   <NavLink href="/admin" active={pathname === "/admin" || pathname.startsWith("/admin/students")}>

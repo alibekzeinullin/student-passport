@@ -1,4 +1,5 @@
-import { errorResponse, HttpError, requireAdmin, loadLastSeen } from "@/lib/supabase/admin";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { errorResponse, getCaller, HttpError, loadLastSeen } from "@/lib/supabase/admin";
 import { emailToLogin, loginToEmail, type AccountRow } from "@/lib/accounts";
 import { generatePassword } from "@/lib/passwords";
 
@@ -19,10 +20,22 @@ interface ProfileRow {
   student_id: string | null;
 }
 
+/**
+ * Кто работает с аккаунтами: ментор (админ) — со всеми учениками;
+ * куратор SAT и руководитель — только с учениками SAT (менторских не видят и не трогают).
+ */
+async function accountsCaller(request: Request): Promise<{ admin: SupabaseClient; satOnly: boolean }> {
+  const caller = await getCaller(request);
+  if (!caller.active) throw new HttpError(403, "forbidden", "Аккаунт отключён");
+  if (caller.profileRole === "admin") return { admin: caller.admin, satOnly: false };
+  if (caller.roles.includes("head") || caller.roles.includes("sat_curator")) return { admin: caller.admin, satOnly: true };
+  throw new HttpError(403, "forbidden", "Только для ментора, куратора SAT и руководителя");
+}
+
 /** Список аккаунтов учеников с последним входом. */
 export async function GET(request: Request) {
   try {
-    const admin = await requireAdmin(request);
+    const { admin, satOnly } = await accountsCaller(request);
 
     const users: { id: string; email?: string; last_sign_in_at?: string | null; created_at?: string; user_metadata?: Record<string, unknown> }[] = [];
     for (let page = 1; page < 50; page++) {
@@ -70,7 +83,7 @@ export async function GET(request: Request) {
       };
     });
     rows.sort((a, b) => a.name.localeCompare(b.name, "ru"));
-    return Response.json({ accounts: rows });
+    return Response.json({ accounts: satOnly ? rows.filter((r) => r.courses.includes("sat")) : rows });
   } catch (err) {
     return errorResponse(err);
   }
@@ -79,7 +92,8 @@ export async function GET(request: Request) {
 /** Создать аккаунт ученика с временным паролем. */
 export async function POST(request: Request) {
   try {
-    const admin = await requireAdmin(request);
+    const { admin, satOnly } = await accountsCaller(request);
+    if (satOnly) throw new HttpError(403, "forbidden", "Новых учеников SAT создавайте в «Группы» → «+ Новый ученик»");
     const body = (await request.json()) as {
       fullName?: string;
       login?: string;
@@ -139,16 +153,23 @@ export async function POST(request: Request) {
 /** Сбросить пароль: новый временный, при входе попросит сменить. */
 export async function PATCH(request: Request) {
   try {
-    const admin = await requireAdmin(request);
+    const { admin, satOnly } = await accountsCaller(request);
     const body = (await request.json()) as { userId?: string };
     if (!body.userId) throw new HttpError(400, "bad_request", "Нет userId");
 
     const { data: target, error: getErr } = await admin.auth.admin.getUserById(body.userId);
     if (getErr || !target.user) throw new HttpError(404, "not_found", "Аккаунт не найден");
 
-    const { data: profile } = await admin.from("profiles").select("role").eq("id", body.userId).maybeSingle();
+    const { data: profile } = await admin.from("profiles").select("role, student_id").eq("id", body.userId).maybeSingle();
     if ((profile as { role?: string } | null)?.role !== "student") {
       throw new HttpError(403, "forbidden", "Здесь сбрасываются только пароли учеников — сотрудников см. «Команда»");
+    }
+    if (satOnly) {
+      const studentId = (profile as { student_id?: string | null } | null)?.student_id;
+      const { count } = studentId
+        ? await admin.from("enrollments").select("id", { count: "exact", head: true }).eq("student_id", studentId).eq("course_id", "sat").is("ends_on", null)
+        : { count: 0 };
+      if (!count) throw new HttpError(403, "forbidden", "Можно сбрасывать пароли только ученикам SAT");
     }
 
     const password = generatePassword();
