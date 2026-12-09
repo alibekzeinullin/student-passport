@@ -3,7 +3,7 @@ import { HttpError } from "@/lib/supabase/admin";
 
 /**
  * Вызов Claude API (Anthropic) с принудительным инструментом — ответ приходит структурированным JSON.
- * Ключ — переменная ANTHROPIC_API_KEY (Vercel). Модель — ANTHROPIC_MODEL (по умолчанию claude-sonnet-5-5).
+ * Ключ — переменная ANTHROPIC_API_KEY (Vercel). Модель — ANTHROPIC_MODEL (по умолчанию claude-haiku-5-5; качественнее — claude-sonnet-5-5).
  * ANTHROPIC_API_BASE — только для локальных тестов (подставной сервер).
  */
 
@@ -26,7 +26,7 @@ export async function callTool<T>(input: { system: string; content: ContentBlock
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new HttpError(503, "ai_not_configured", "ИИ не подключён: нет ключа ANTHROPIC_API_KEY. Сообщите администратору.");
   const base = process.env.ANTHROPIC_API_BASE || "https://api.anthropic.com";
-  const model = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
+  const model = process.env.ANTHROPIC_MODEL || "claude-haiku-5-5";
 
   let res: Response;
   try {
