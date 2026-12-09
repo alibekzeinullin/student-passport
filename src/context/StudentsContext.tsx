@@ -75,16 +75,20 @@ export function StudentsProvider({ children }: { children: ReactNode }) {
         // ученики и зачисления — параллельно
         const [{ data, error }, { data: enr, error: enrErr }] = await Promise.all([
           supabase.from("students").select("*").order("last_name", { ascending: true }),
-          supabase.from("enrollments").select("student_id, course_id").is("ends_on", null),
+          supabase.from("enrollments").select("student_id, course_id, ends_on"),
         ]);
 
         if (error) throw error;
-        // Менторская часть — только ученики менторства: «только SAT» живут в разделе SAT
+        // Менторская часть — только ученики менторства: «только SAT» живут в разделе SAT,
+        // а ушедшие со всех курсов (все зачисления закрыты) не показываются нигде.
+        // Ученик без единого зачисления — старый менторский, остаётся.
         const satOnly = new Set<string>();
         if (!enrErr && enr) {
           const courses = new Map<string, Set<string>>();
-          (enr as { student_id: string; course_id: string }[]).forEach((e) => {
-            courses.set(e.student_id, (courses.get(e.student_id) ?? new Set()).add(e.course_id));
+          (enr as { student_id: string; course_id: string; ends_on: string | null }[]).forEach((e) => {
+            const c = courses.get(e.student_id) ?? new Set<string>();
+            if (!e.ends_on) c.add(e.course_id);
+            courses.set(e.student_id, c);
           });
           courses.forEach((c, id) => {
             if (!c.has("mentoring")) satOnly.add(id);

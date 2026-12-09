@@ -1,6 +1,6 @@
 # Памятка — менторство
 
-Обновлено: 8 декабря 2026. Сначала прочитать общую `docs/HANDOFF.md` (правила работы, выкладка, тесты).
+Обновлено: 9 декабря 2026. Сначала прочитать общую `docs/HANDOFF.md` (правила работы, выкладка, тесты).
 
 ## Что есть
 
@@ -16,6 +16,11 @@
 - **Лимит возможностей**: ученик держит в работе не больше 5 (`students.opportunity_limit`, ментор меняет в
   карточке ученика). Считаются только выбранные учеником и ещё не поданные; добавленные ментором — нет.
 
+- **Кто в менторстве.** Ученик с активным зачислением `mentoring` — в менторстве; ученик без единого зачисления
+  (старые) — тоже. Если зачисления были, но все закрыты (ушёл со всех курсов) — не показывается нигде
+  (`StudentsContext`, `parent-reports-server`, `AuthContext.hasMentoring`). Уход оформляется закрытием
+  зачисления (`ends_on`, `end_reason` = `transfer`/`left`/`finished`), ученика не удаляем — история остаётся.
+
 - Группы менторства (для домашки) — обычные группы курса `mentoring`, ученик в группе = его зачисление на
   менторство; сейчас «1 группа», «2 группа», «3 группа». Управление — вкладка «Группы менторства» в «Домашке».
 
@@ -24,7 +29,7 @@
 - Главные файлы: `src/components/homework/*`, `src/lib/homework.ts`, `src/components/MeetingsJournal.tsx`,
   `src/components/StudentDashboard.tsx`, `src/components/StudentOverview.tsx`, `src/lib/student-todos.ts`,
   `src/components/OpportunitiesFeed.tsx`; миграции `migration-homework*.sql`, `migration-opportunity-limit.sql`.
-- e2e: `e2e_homework.py`, `e2e_opportunity_limit.py`, `e2e_mentoring2.py`.
+- e2e: `e2e_homework.py`, `e2e_opportunity_limit.py`, `e2e_mentoring2.py`, `e2e_left_students.py` (после `e2e_sat1`).
 
 ## Ждёт решения / не сделано
 

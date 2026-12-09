@@ -64,7 +64,12 @@ async function mentoringStudents(admin: SupabaseClient, onlyStudent?: string): P
   if (error) throw error;
   const students = (data as (DbStudent & { status?: string | null })[]) ?? [];
   const courses = new Map<string, Set<string>>();
-  enr.filter((e) => !e.ends_on).forEach((e) => courses.set(e.student_id, (courses.get(e.student_id) ?? new Set()).add(e.course_id)));
+  // ключ есть у каждого, у кого были зачисления; в наборе — только активные курсы
+  enr.forEach((e) => {
+    const c = courses.get(e.student_id) ?? new Set<string>();
+    if (!e.ends_on) c.add(e.course_id);
+    courses.set(e.student_id, c);
+  });
   return students.filter((s) => s.status !== "paused" && (!courses.has(s.id) || courses.get(s.id)?.has("mentoring")));
 }
 

@@ -103,11 +103,11 @@ async function loadAuthUserRaw(): Promise<AuthUser | null> {
     // Таблица зачислений появляется с migration-sat-1.sql; без неё — все ученики менторские
     const { data: enr, error: enrErr } = await supabase
       .from("enrollments")
-      .select("course_id")
-      .eq("student_id", typed.student_id)
-      .is("ends_on", null);
+      .select("course_id, ends_on")
+      .eq("student_id", typed.student_id);
+    // Были зачисления — менторство только при активном зачислении на него (ушедшим со всех курсов — нет)
     if (!enrErr && enr && enr.length > 0) {
-      hasMentoring = (enr as { course_id: string }[]).some((e) => e.course_id === "mentoring");
+      hasMentoring = (enr as { course_id: string; ends_on: string | null }[]).some((e) => e.course_id === "mentoring" && !e.ends_on);
     }
   }
   return {
