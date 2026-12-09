@@ -1,6 +1,12 @@
 // Поддельный Claude API для e2e загрузки тестов через ИИ (порт 3998).
 // POST /mode {"mode":"ok"|"401"|"429once"} — переключить поведение; GET /log — что приходило.
+// Запрос без инструментов (отчёт после встречи) — пишется в fake-anthropic.log и получает готовый текст;
+// если в заметках «СЛОМАЙСЯ» — ошибка 529 (проверка запасного шаблона).
 import http from "node:http";
+import fs from "node:fs";
+
+const TEXT_LOG = new URL("./fake-anthropic.log", import.meta.url).pathname;
+let textN = 0;
 
 let mode = "ok";
 let seen429 = false;
@@ -32,6 +38,12 @@ http
       }
       if (req.url === "/log") return send(200, log);
       const body = JSON.parse(Buffer.concat(chunks).toString() || "{}");
+      if (!body.tools) {
+        fs.appendFileSync(TEXT_LOG, JSON.stringify({ url: req.url, key: req.headers["x-api-key"], body }) + "\n");
+        if (JSON.stringify(body).includes("СЛОМАЙСЯ")) return send(529, { type: "error", error: { type: "overloaded_error", message: "Overloaded" } });
+        textN += 1;
+        return send(200, { id: "msg_e2e", type: "message", role: "assistant", stop_reason: "end_turn", content: [{ type: "text", text: `Салем! ИИ-вступление №${textN}: сегодня обсудили **эссе**.` }] });
+      }
       const tool = body.tools?.[0]?.name;
       const content = body.messages?.[0]?.content ?? [];
       const text = content.filter((c) => c.type === "text").map((c) => c.text).join("\n");

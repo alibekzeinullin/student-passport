@@ -31,6 +31,7 @@ TELEGRAM_BOT_TOKEN=123:TESTTOKEN
 TELEGRAM_API_BASE=http://127.0.0.1:3999
 ANTHROPIC_API_KEY=test-key
 ANTHROPIC_API_BASE=http://127.0.0.1:3998
+CRON_SECRET=test-cron
 ENV
 (cd ../.. && set -a && . tests/e2e/next.env && set +a && npx next build && npx next start -p 3000 &)
 # 5. Сценарии (перед каждым повтором — bash reset.sh); этап 2 идёт после этапа 1 на той же базе

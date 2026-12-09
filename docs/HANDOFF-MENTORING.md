@@ -21,6 +21,17 @@
   (`StudentsContext`, `parent-reports-server`, `AuthContext.hasMentoring`). Уход оформляется закрытием
   зачисления (`ends_on`, `end_reason` = `transfer`/`left`/`finished`), ученика не удаляем — история остаётся.
 
+- **Отчёт после индивидуальной встречи** (`src/lib/meeting-report.ts`, `/api/admin/meeting-report`, таблица
+  `meeting_reports`). Галочка в форме встречи (по умолчанию — у новой) → после сохранения сервер пишет черновик и
+  присылает ментору в личный чат с ботом (тот же, что для напоминаний: «Родителям» → «Напоминания в Telegram»).
+  Кнопки: ✅ Отправить (в группу ученика из `student_telegram`), ✏️ Изменить (следующее сообщение ментора = новый
+  черновик), 🔄 Переписать (ИИ ещё раз), Не отправлять. Кнопки работают только на последнем черновике и в чате ментора.
+  ИИ пишет только вступление (что обсудили, планы) из «Что обсудили» и полей «Для родителей»; домашку (открытые
+  задания со сроками) и итог прошлой домашки дописывает сервер из базы. План и самооценка в ИИ не уходят.
+  Нужен `ANTHROPIC_API_KEY` в Vercel (общий с загрузкой тестов SAT; модель отчётов — `ANTHROPIC_REPORT_MODEL`, по умолчанию `claude-sonnet-5-5`);
+  без ключа или если ИИ не ответил — тот же отчёт по шаблону. Если чат ментора не подключён — ИИ не вызывается,
+  в карточке встречи подсказка и кнопка «Прислать черновик».
+
 - Группы менторства (для домашки) — обычные группы курса `mentoring`, ученик в группе = его зачисление на
   менторство; сейчас «1 группа», «2 группа», «3 группа». Управление — вкладка «Группы менторства» в «Домашке».
 
@@ -28,8 +39,9 @@
 
 - Главные файлы: `src/components/homework/*`, `src/lib/homework.ts`, `src/components/MeetingsJournal.tsx`,
   `src/components/StudentDashboard.tsx`, `src/components/StudentOverview.tsx`, `src/lib/student-todos.ts`,
-  `src/components/OpportunitiesFeed.tsx`; миграции `migration-homework*.sql`, `migration-opportunity-limit.sql`.
-- e2e: `e2e_homework.py`, `e2e_opportunity_limit.py`, `e2e_mentoring2.py`, `e2e_left_students.py` (после `e2e_sat1`).
+  `src/components/OpportunitiesFeed.tsx`, `src/lib/meeting-report.ts`; миграции `migration-homework*.sql`, `migration-opportunity-limit.sql`, `migration-meeting-reports.sql`.
+- e2e: `e2e_homework.py`, `e2e_opportunity_limit.py`, `e2e_mentoring2.py`, `e2e_left_students.py` (после `e2e_sat1`),
+  `e2e_meeting_report.py` (поддельные Telegram :3999 и ИИ :3998 — общий с `e2e_ai_import`).
 
 ## Ждёт решения / не сделано
 

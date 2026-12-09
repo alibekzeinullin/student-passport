@@ -67,3 +67,13 @@ export function setWebhook(url: string) {
     drop_pending_updates: true,
   });
 }
+
+export function editMessageText(chatId: number | string, messageId: number, text: string, buttons?: InlineButton[][]) {
+  return call<unknown>("editMessageText", {
+    chat_id: chatId,
+    message_id: messageId,
+    text,
+    disable_web_page_preview: true,
+    reply_markup: { inline_keyboard: buttons ?? [] },
+  });
+}

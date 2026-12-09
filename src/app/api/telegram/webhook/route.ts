@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { answerCallback, botToken, sendMessage, webhookSecret } from "@/lib/telegram";
+import { handleReportButton, handleReportEdit } from "@/lib/meeting-report";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,7 @@ interface TgChat {
 
 interface TgUpdate {
   message?: { chat: TgChat; text?: string; migrate_to_chat_id?: number };
-  callback_query?: { id: string; data?: string; message?: { chat: TgChat } };
+  callback_query?: { id: string; data?: string; message?: { chat: TgChat; message_id?: number } };
 }
 
 function sameSecret(a: string, b: string): boolean {
@@ -70,9 +71,11 @@ export async function POST(request: Request) {
           await admin.from("mentor_telegram").update({ chat_id: msg.chat.id, link_code: null, linked_at: new Date().toISOString() }).eq("user_id", userId);
           await sendMessage(
             msg.chat.id,
-            "Готово! В последние 3 дня месяца и в первые 5 дней следующего я буду напоминать, сколько отчётов родителям ещё не отправлено. Когда всё отправлено — молчу.",
+            "Готово! Сюда будут приходить черновики отчётов после индивидуальных встреч — отправляете кнопкой «Отправить». А в конце месяца я напомню, сколько месячных отчётов родителям ещё не отправлено.",
           );
         }
+      } else if (msg.chat.type === "private" && !text.startsWith("/") && (await handleReportEdit(admin, msg.chat.id, text))) {
+        // исправленный ментором текст отчёта после встречи — обработан
       } else if (/^\/start\b/.test(text) && msg.chat.type === "private") {
         await sendMessage(
           msg.chat.id,
@@ -82,7 +85,14 @@ export async function POST(request: Request) {
     }
 
     const cb = update.callback_query;
-    if (cb?.data) {
+    const reportAnswer = cb?.data
+      ? await handleReportButton(admin, cb.data, cb.message?.chat.id, cb.message?.message_id).catch((e: unknown) =>
+          cb.data?.startsWith("mr") ? `Ошибка: ${e instanceof Error ? e.message : String(e)}`.slice(0, 190) : null,
+        )
+      : null;
+    if (cb && reportAnswer !== null) {
+      await answerCallback(cb.id, reportAnswer);
+    } else if (cb?.data) {
       const [kind, rawId] = cb.data.split(":");
       // кнопка должна прийти из той же группы, куда ушёл отчёт
       let reportId = "";

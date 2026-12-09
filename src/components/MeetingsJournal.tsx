@@ -1,6 +1,8 @@
 "use client";
 
 import { MeetingHomeworkReview, MeetingNewTasks } from "@/components/homework/MeetingHomework";
+import { MeetingReportStatus } from "@/components/MeetingReportStatus";
+import { callApi } from "@/lib/api-client";
 import { addDays, assignHomework, gradeOf, isClosed, loadStudentTasks, markAtMeeting, notifyHomeworkChanged, type HwGrade, type HwTask } from "@/lib/homework";
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -484,6 +486,7 @@ function MeetingCard({
           !(showMentorNotes && meeting.notes.plan) ? (
             <p className="text-muted">Подробности не заполнены.</p>
           ) : null}
+          {showMentorNotes && meeting.format === "individual" ? <MeetingReportStatus meetingId={meeting.id} /> : null}
           {onEdit ? (
             <Button type="button" variant="secondary" onClick={onEdit}>
               Редактировать
@@ -559,6 +562,8 @@ function MeetingForm({
     initial ? { ...initial.notes } : { ...EMPTY_NOTES },
   );
   const [saving, setSaving] = useState(false);
+  // короткий отчёт родителям: по умолчанию — для новой встречи; при правке старой — только если отметить
+  const [sendReport, setSendReport] = useState(!initial);
   const [error, setError] = useState("");
   const [templates, setTemplates] = useState<MeetingTemplate[]>(() => peekTemplates() ?? []);
   // Домашка с сайта: отметки ✓ / ½ / ✗ и новые задания
@@ -624,6 +629,10 @@ function MeetingForm({
         await assignHomework({ title, description: "", resourceUrl: "", section: "none", due: newDue || dueBase, groupIds: [], studentIds: [studentId] });
       }
       if (hwTasks.length || titles.length) notifyHomeworkChanged();
+      if (sendReport && meeting.format === "individual") {
+        // ошибка не мешает сохранению: она видна в карточке встречи («Прислать черновик ещё раз»)
+        await callApi("/api/admin/meeting-report", "POST", { meetingId: id }).catch((e: unknown) => console.error(e));
+      }
       await onSaved();
     } catch (err) {
       console.error(err);
@@ -712,6 +721,7 @@ function MeetingForm({
       <FormBlock title="2. План встречи" privateNote="только вы">
         <FieldTools kind="plan" templates={templates} value={notes.plan} onChange={(v) => patchNotes({ plan: v })} />
         <Textarea
+          aria-label="План встречи"
           value={notes.plan}
           onChange={(e) => patchNotes({ plan: e.target.value })}
           placeholder="Что спросить, что обсудить, на что обратить внимание"
@@ -763,6 +773,7 @@ function MeetingForm({
           <Label>Что обсудили</Label>
           <FieldTools kind="summary" templates={templates} value={meeting.summary} onChange={(v) => patch({ summary: v })} />
           <Textarea
+            aria-label="Что обсудили"
             value={meeting.summary}
             onChange={(e) => patch({ summary: e.target.value })}
             className="min-h-16"
@@ -839,10 +850,17 @@ function MeetingForm({
         </div>
       ) : null}
 
+      {meeting.format === "individual" ? (
+        <label className="flex items-center gap-2 text-sm text-navy">
+          <input type="checkbox" checked={sendReport} onChange={(e) => setSendReport(e.target.checked)} />
+          Отчёт родителям: прислать мне черновик в Telegram после сохранения
+        </label>
+      ) : null}
+
       <div className="flex flex-col gap-2 sm:flex-row sm:justify-between">
         <div className="flex flex-col gap-2 sm:flex-row">
           <Button type="button" onClick={handleSave} disabled={saving}>
-            {saving ? "Сохранение…" : "Сохранить встречу"}
+            {saving ? (sendReport && meeting.format === "individual" ? "Сохраняю и готовлю отчёт…" : "Сохранение…") : "Сохранить встречу"}
           </Button>
           <Button
             type="button"
