@@ -8,6 +8,8 @@ import { useAuth } from "@/context/AuthContext";
 import { friendly } from "@/lib/groups";
 import {
   ACTIVITY,
+  WORDS,
+  lessonSubject,
   addDays,
   addExtraLesson,
   ATTENDANCE,
@@ -453,6 +455,8 @@ function LessonPanel({
   }, [lesson]);
 
   const future = lesson.lesson_date > today;
+  // слова (1–3 «жизни») — только на Verbal
+  const verbal = lessonSubject(`${lesson.title ?? ""} ${topic}`) === "verbal";
   const locked = !manager && lesson.lesson_date < addDays(today, -MARK_WINDOW_DAYS);
   const cancelled = lesson.status === "cancelled";
   const canMark = !future && !locked && !cancelled;
@@ -559,6 +563,7 @@ function LessonPanel({
                     <th className="px-4 py-2.5 font-normal">Присутствие</th>
                     <th className="px-4 py-2.5 font-normal">ДЗ прошлого занятия{prevNoHw ? <span className="block normal-case tracking-normal text-muted/80">не задавали</span> : null}</th>
                     <th className="px-4 py-2.5 font-normal">Активность</th>
+                    {verbal ? <th className="px-4 py-2.5 font-normal">Слова</th> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -581,6 +586,17 @@ function LessonPanel({
                       <td className="px-4 py-2.5">
                         <Chips name={`Активность: ${r.full_name}`} options={ACTIVITY} value={r.activity} disabled={!canMark} onChange={(v) => set(r.student_id, { activity: v })} />
                       </td>
+                      {verbal ? (
+                        <td className="px-4 py-2.5">
+                          <Chips
+                            name={`Слова: ${r.full_name}`}
+                            options={WORDS}
+                            value={r.words ? (String(r.words) as "1" | "2" | "3") : null}
+                            disabled={!canMark}
+                            onChange={(v) => set(r.student_id, { words: v ? (Number(v) as 1 | 2 | 3) : null })}
+                          />
+                        </td>
+                      ) : null}
                     </tr>
                   ))}
                 </tbody>

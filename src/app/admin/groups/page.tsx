@@ -597,6 +597,7 @@ function StudentsTable({
             <th className="px-4 py-2.5 font-normal">Дата SAT</th>
             <th className="px-4 py-2.5 font-normal">Посещ.</th>
             <th className="px-4 py-2.5 font-normal">ДЗ</th>
+            <th className="px-4 py-2.5 font-normal" title="Слова на Verbal: среднее «жизней» из 3">Слова</th>
             <th className="px-4 py-2.5 font-normal">В группе с</th>
             <th className="px-4 py-2.5" />
           </tr>
@@ -687,6 +688,7 @@ function StudentRow({
         </td>
         <td className="px-4 py-2.5 text-navy">{pct(stat?.attendance_pct)}</td>
         <td className="px-4 py-2.5 text-navy">{pct(stat?.homework_pct)}</td>
+        <td className="px-4 py-2.5 text-navy">{stat?.words_avg != null ? `♥ ${Number(stat.words_avg).toFixed(1)}` : "—"}</td>
         <td className="whitespace-nowrap px-4 py-2.5 text-muted">{fmtDate(row.starts_on)}</td>
         <td className="px-4 py-2.5">
           {canEdit ? (
@@ -729,7 +731,7 @@ function StudentRow({
       </tr>
       {transferOpen && canRoster ? (
         <tr className="border-b border-white/[0.04] bg-white/[0.02]">
-          <td colSpan={7} className="px-4 py-3">
+          <td colSpan={8} className="px-4 py-3">
             <div className="flex flex-wrap items-end gap-3">
               <div>
                 <Label>В группу</Label>

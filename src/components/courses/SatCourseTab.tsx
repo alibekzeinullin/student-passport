@@ -320,6 +320,9 @@ export function SatCourseTab({
         <div className="flex items-center justify-around gap-2 border-t border-navy/10 px-4 py-5 lg:border-l lg:border-t-0">
           <Ring label="Посещаемость" pct={info?.attendance_pct ?? null} />
           <Ring label="Домашки" pct={info?.homework_pct ?? null} />
+          {info?.words_marked ? (
+            <Ring label="Слова" pct={info.words_avg != null ? Math.round((Number(info.words_avg) / 3) * 100) : null} text={`♥ ${Number(info.words_avg ?? 0).toFixed(1)}`} />
+          ) : null}
           <Ring
             label="Achievements"
             pct={achievements.length ? Math.round((100 * earnedCount) / achievements.length) : null}

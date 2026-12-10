@@ -48,6 +48,9 @@
   SQL отправлялся через workflow `db-import.yml`. Учеников создаём вставкой в `auth.users` + `auth.identities`
   (bcrypt-хэш пароля, `must_change_password`), триггер `handle_new_user` сам создаёт `students` и `profiles`.
 - e2e: `e2e_sat1.py` … `e2e_sat12.py` (строго по порядку после `reset.sh`).
+- «Слова» на Verbal (`lesson_marks.words` 1–3 «жизни», 3 — лучше): колонка в отметках только у занятий Verbal;
+  среднее — в `sat_student_info.words_avg` (кольцо «Слова» у ученика) и `sat_roster_stats.words_avg` (колонка в «Группы»).
+  e2e: `e2e_words.py`. Ссылки для выбранных групп — `useful_links.group_ids` (e2e_links_groups).
 - «Входы учеников» (/admin/accounts): куратор SAT и руководитель видят только учеников SAT и сбрасывают им пароли
   (сервер проверяет активное зачисление на SAT); создают учеников — в «Группы». Ментор видит всех. e2e: `e2e_sat_accounts.py`.
 - Загрузка тестов через ИИ (/admin/tests → «✨ Загрузить любой файл через ИИ»): PDF/Word/картинки → временное хранилище

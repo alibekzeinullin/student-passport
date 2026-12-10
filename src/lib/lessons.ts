@@ -23,6 +23,14 @@ export const ACTIVITY: { value: Activity; label: string }[] = [
   { value: "low", label: "низкая" },
 ];
 
+/** Слова (Verbal): «жизни» 1–3, 3 — выучил всё. */
+export type Words = 1 | 2 | 3;
+export const WORDS: { value: "1" | "2" | "3"; label: string }[] = [
+  { value: "1", label: "♥ 1" },
+  { value: "2", label: "♥♥ 2" },
+  { value: "3", label: "♥♥♥ 3" },
+];
+
 export const WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 export const WEEKDAYS_FULL = ["понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье"];
 
@@ -85,6 +93,8 @@ export interface RosterMark {
   homework: Homework | null;
   activity: Activity | null;
   comment: string;
+  /** слова на Verbal: 1–3 «жизни» */
+  words: Words | null;
 }
 
 export interface WeekData {
@@ -216,6 +226,7 @@ export async function saveMarks(lessonId: string, topic: string, marks: RosterMa
       homework: m.homework,
       activity: m.activity,
       comment: m.comment,
+      words: m.words ?? null,
     }));
   if (rows.length) {
     const { error } = await supabase.from("lesson_marks").upsert(rows, { onConflict: "lesson_id,student_id" });
@@ -312,6 +323,8 @@ export interface RosterStat {
   lessons_marked: number;
   attendance_pct: number | null;
   homework_pct: number | null;
+  /** среднее по словам (1–3), если ставили */
+  words_avg?: number | null;
 }
 
 export async function loadRosterStats(): Promise<Map<string, RosterStat>> {
@@ -326,6 +339,9 @@ export interface StudentSatInfo {
   homework_pct: number | null;
   stream_starts_on: string | null;
   weeks_total: number | null;
+  /** среднее по словам (1–3) и сколько раз ставили */
+  words_avg?: number | null;
+  words_marked?: number | null;
 }
 
 export async function loadStudentSatInfo(studentId: string): Promise<StudentSatInfo | null> {

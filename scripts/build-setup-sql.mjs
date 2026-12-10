@@ -49,6 +49,7 @@ const ORDER = [
   "migration-ai-import.sql",
   "migration-meeting-reports.sql",
   "migration-links-groups.sql",
+  "migration-words.sql",
 ];
 
 const header = `-- TODAY Scholars — ВСЯ база одним файлом
