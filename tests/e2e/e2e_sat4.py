@@ -158,9 +158,12 @@ with sync_playwright() as p:
     ok(n >= 1, f"на странице расписания — фильтр по видам ({n})")
     page.goto(BASE + "/dashboard")
     page.get_by_role("tab", name="SAT").click()
-    # домашка со ссылкой
-    hw = page.locator("li", has_text="К следующему занятию")
-    expect(hw.get_by_role("link", name=re.compile("example.com"))).to_be_visible()
+    # домашка: на главной — строка «к следующему занятию», ссылка кнопкой — на странице «Домашка»
+    expect(page.get_by_role("region", name="Домашнее задание").get_by_text("к следующему занятию", exact=True).first).to_be_visible()
+    page.goto(BASE + "/dashboard/homework")
+    expect(page.get_by_role("link", name=re.compile("example.com")).first).to_be_visible()
+    page.goto(BASE + "/dashboard")
+    page.get_by_role("tab", name="SAT").click()
     # места в группе у ученика больше нет
     ok(page.get_by_text("Место в группе").count() == 0, "у ученика нет «Места в группе»")
     # официальный SAT: виден в графике (динамика открыта сразу), но вносить его ученик не может
