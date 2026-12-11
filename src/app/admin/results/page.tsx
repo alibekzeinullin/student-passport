@@ -35,19 +35,18 @@ import { StudentDigestPanel } from "@/components/StudentDigestPanel";
 import { familyDraft, lastFamilyFeedback, loadStudentDigest, type Digest } from "@/lib/student-digest";
 import { useLive } from "@/lib/live";
 import { StudentSatStats } from "@/components/sat/StudentSatStats";
-import { ScoreChip } from "@/components/sat/ScoreChip";
 import { SAT_COLORS } from "@/lib/sat-colors";
 import { ageOf, loadStudentBasic, loadStudentsBasic, saveStudentBasic, saveStudentEntrance, telHref, waHref, type StudentBasic } from "@/lib/student-basic";
 
 type Run = (fn: () => Promise<void>, done?: string) => Promise<boolean>;
 type Tab = "overview" | "mocks";
 
-/** Статус — цветом имени ученика */
-const NAME_CLASS: Record<Status, string> = {
-  growing: "font-semibold text-emerald-600",
-  flat: "text-navy",
-  risk: "font-semibold text-burgundy",
-  none: "text-navy",
+/** Статус — точкой у имени ученика */
+const STATUS_DOT: Record<Status, string> = {
+  growing: "#2f9e5b",
+  flat: "#c9ccd3",
+  risk: "#c0392b",
+  none: "transparent",
 };
 
 /** Мок: заголовок в две строки — «Mock 1» и «BB 11» */
@@ -58,19 +57,31 @@ function mockTitleParts(title: string): [string, string] {
 
 /** Динамика мока: к прошлому моку ученика ±20 — «как было» (синий), больше — рост (зелёный), меньше — спад (красный) */
 const MOCK_FLAT = 20;
-const CHIP = { up: "#2f9e5b", down: "#c0392b", flat: "#4f6bd8", first: "#5b6478", goal: "#8a6d2b" };
-function mockColor(delta: number | null): string {
-  if (delta == null) return CHIP.first;
-  return delta > MOCK_FLAT ? CHIP.up : delta < -MOCK_FLAT ? CHIP.down : CHIP.flat;
+/** Мягкие плашки: светлая заливка и тёмный текст того же цвета */
+type Tone = "up" | "down" | "flat" | "first" | "mid";
+const TONE: Record<Tone, { bg: string; fg: string }> = {
+  up: { bg: "#e3f3e8", fg: "#1f6b3a" },
+  down: { bg: "#fbe6e4", fg: "#9b2c22" },
+  flat: { bg: "#e6ecfb", fg: "#2f4aa8" },
+  first: { bg: "#eef0f3", fg: "#4b5563" },
+  mid: { bg: "#fbf0d9", fg: "#8a5a0b" },
+};
+function mockTone(delta: number | null): Tone {
+  if (delta == null) return "first";
+  return delta > MOCK_FLAT ? "up" : delta < -MOCK_FLAT ? "down" : "flat";
+}
+/** Практис: 75%+ — зелёный, 50–74% — жёлтый, ниже 50% — красный */
+function practiceTone(p: number): Tone {
+  return p >= 75 ? "up" : p >= 50 ? "mid" : "down";
 }
 
-/** Плашка с заливкой — как у практисов */
-function Chip({ color, bold, title, children }: { color: string; bold?: boolean; title?: string; children: React.ReactNode }) {
+function Chip({ tone, bold, title, children }: { tone: Tone; bold?: boolean; title?: string; children: React.ReactNode }) {
+  const t = TONE[tone];
   return (
     <span
       title={title}
-      className={`inline-block h-6 min-w-[3.2rem] rounded-md px-2 text-center text-sm leading-6 tabular-nums text-white ${bold ? "font-extrabold ring-2 ring-offset-1" : "font-semibold"}`}
-      style={{ background: color, ...(bold ? { ["--tw-ring-color" as string]: color } : {}) }}
+      className={`inline-block h-6 min-w-[3rem] rounded-md px-2 text-center text-sm leading-6 tabular-nums ${bold ? "font-semibold" : "font-medium"}`}
+      style={{ background: t.bg, color: t.fg, boxShadow: bold ? `inset 0 0 0 1.5px ${t.fg}` : undefined }}
     >
       {children}
     </span>
@@ -314,7 +325,7 @@ function Overview({
   const open = roster.find((r) => r.student_id === openStudent) ?? null;
   // ДЗ и посещаемость: ниже 90% — ярко красной плашкой (проседает), 100% — зелёным
   const pctBadge = (v: number | null | undefined) =>
-    v == null ? <span className="text-muted">—</span> : <Chip color={v < 90 ? CHIP.down : CHIP.up}>{v}%</Chip>;
+    v == null ? <span className="text-muted">—</span> : v < 90 ? <Chip tone="down">{v}%</Chip> : <span className="text-sm tabular-nums text-navy">{v}%</span>;
 
   if (roster.length === 0) return <p className="text-sm text-muted">В группе пока нет учеников.</p>;
 
@@ -325,9 +336,9 @@ function Overview({
     const last = rs.at(-1)!;
     return (
       <span className="inline-flex h-6 items-center gap-1 whitespace-nowrap">
-        <ScoreChip p={firstPct} title={`${rs[0].correct} из ${max}`}>
+        <Chip tone={practiceTone(firstPct)} title={`${rs[0].correct} из ${max}`}>
           {firstPct}%
-        </ScoreChip>
+        </Chip>
         {rs.length > 1 ? (
           <span className="text-[11px] text-muted" title={`Перерешал: ${last.correct} из ${max}`}>
             → {pctOf(last.correct, max)}%
@@ -426,10 +437,11 @@ function Overview({
                         e.stopPropagation();
                         setOpenStudent(isOpen ? null : r.student_id);
                       }}
-                      className={`text-left leading-6 hover:underline ${NAME_CLASS[status]}`}
+                      className="inline-flex items-center gap-2 text-left leading-6 text-navy hover:underline"
                       data-status={status}
                       title={status !== "none" ? `Статус: ${STATUS_LABELS[status]}` : undefined}
                     >
+                      <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: STATUS_DOT[status] }} />
                       {r.full_name}
                     </button>
                   </td>
@@ -447,13 +459,13 @@ function Overview({
                     return (
                       <td key={m.id} className="px-3 py-2.5 text-center">
                         <Chip
-                          color={mockColor(delta)}
+                          tone={mockTone(delta)}
                           bold={total === best && totals.length > 1}
                           title={`${i > 0 ? `К прошлому моку: ${delta! > 0 ? "+" : ""}${delta}` : "Первый мок"}${total === best && totals.length > 1 ? " · лучший результат" : ""}`}
                         >
                           {total}
                         </Chip>
-                        <span className="block text-[11px] font-semibold leading-4 tabular-nums" style={{ color: delta == null ? "transparent" : mockColor(delta) }}>
+                        <span className="block text-[11px] font-medium leading-4 tabular-nums" style={{ color: delta == null ? "transparent" : TONE[mockTone(delta)].fg }}>
                           {delta == null ? "·" : `${delta > 0 ? "+" : delta < 0 ? "−" : "±"}${Math.abs(delta)}`}
                         </span>
                       </td>
@@ -467,8 +479,8 @@ function Overview({
                         setOpenStudent(r.student_id);
                       }}
                       title="Вся статистика ученика"
-                      className="inline-block h-6 min-w-[3.2rem] rounded-md px-2 text-sm font-semibold leading-6 tabular-nums text-white hover:opacity-90"
-                      style={{ background: r.target_score ? CHIP.goal : "#b9b2a3" }}
+                      className="inline-block h-6 min-w-[3rem] px-1 text-sm font-medium leading-6 tabular-nums hover:underline"
+                      style={{ color: r.target_score ? "#7a5c1e" : "#9ca3af" }}
                     >
                       {r.target_score ?? "—"}
                     </button>
@@ -499,7 +511,7 @@ function Overview({
                 const a = practiceGroupAvg(p.id, p.max_score);
                 return (
                   <td key={p.id} className="px-2 py-2.5 text-center">
-                    {a === null ? <span className="text-muted">—</span> : <ScoreChip p={a}>{a}%</ScoreChip>}
+                    {a === null ? <span className="text-muted">—</span> : <Chip tone={practiceTone(a)}>{a}%</Chip>}
                   </td>
                 );
               })}
@@ -511,8 +523,8 @@ function Overview({
       <p className="text-xs text-muted">
         Практисы попадают в таблицу сами, когда ученики решают практис на сайте (первая попытка → перерешивание). Видны последние 5{hiddenPractices > 0 ? `, ещё ${hiddenPractices} — по кнопке «показать все»` : ""};
         в последней строке — средний результат группы по каждому моку и практису (практис — по первой попытке). Моки: зелёный — выше прошлого мока ученика больше чем на 20, красный — ниже больше чем на 20, синий — примерно так же (±20), серый — первый мок;
-        под плашкой — разница, с обводкой — лучший мок ученика. Имя зелёное — растёт (+30 и больше), красное — риск (посещаемость ниже 75%, ДЗ ниже 60% или балл упал).
-        ДЗ и посещаемость: 90% и выше — зелёным, ниже 90% — красным. Нажмите на ученика — вся информация.
+        под плашкой — разница, с обводкой — лучший мок ученика. Практисы: 75%+ — зелёный, 50–74% — жёлтый, ниже 50% — красный.
+        Точка у имени: зелёная — растёт (+30 и больше), красная — риск (посещаемость ниже 75%, ДЗ ниже 60% или балл упал). ДЗ и посещаемость ниже 90% — красной плашкой. Нажмите на ученика — вся информация.
       </p>
       {open ? (
         <StudentPanel
