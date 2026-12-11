@@ -125,7 +125,7 @@ with sync_playwright() as p:
     expect(page.get_by_text("17/20", exact=True)).to_be_visible()
     ok(sql("select entrance_result from students where first_name='Тимур'") == "17/20", "вступительный в свободном формате (17/20)")
     daria = page.locator("tr", has_text="Сатова Дария")
-    ok(daria.get_by_text("риск").count() == 1, "у Дарии риск (балл упал между моками)")
+    ok(daria.locator('[data-status="risk"]').count() == 1, "у Дарии риск (балл упал между моками) — имя красным")
     page.get_by_label("Комментарий", exact=True).fill("Нужен разговор с родителем о нагрузке")
     page.get_by_role("button", name="Добавить", exact=True).click()
     expect(page.get_by_text("Комментарий добавлен")).to_be_visible()

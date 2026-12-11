@@ -42,12 +42,26 @@ import { ageOf, loadStudentBasic, loadStudentsBasic, saveStudentBasic, saveStude
 type Run = (fn: () => Promise<void>, done?: string) => Promise<boolean>;
 type Tab = "overview" | "mocks";
 
-const STATUS_CLASS: Record<Status, string> = {
-  growing: "bg-emerald-400/15 text-emerald-300",
-  flat: "bg-gold/15 text-gold",
-  risk: "bg-burgundy/20 text-burgundy",
-  none: "text-muted",
+/** Статус — цветом имени ученика */
+const NAME_CLASS: Record<Status, string> = {
+  growing: "font-semibold text-emerald-600",
+  flat: "text-navy",
+  risk: "font-semibold text-burgundy",
+  none: "text-navy",
 };
+
+/** Мок: заголовок в две строки — «Mock 1» и «BB 11» */
+function mockTitleParts(title: string): [string, string] {
+  const i = title.indexOf("·");
+  return i > 0 ? [title.slice(0, i).trim(), title.slice(i + 1).trim()] : [title.trim(), ""];
+}
+
+/** Динамика мока: к прошлому моку ученика ±20 — «как было» (синий), больше — рост (зелёный), меньше — спад (красный) */
+const MOCK_FLAT = 20;
+function mockTone(delta: number | null): string {
+  if (delta == null) return "text-navy";
+  return delta > MOCK_FLAT ? "text-emerald-600" : delta < -MOCK_FLAT ? "text-burgundy" : "text-[#4f6bd8]";
+}
 
 function toInt(v: string): number | null {
   const n = Number.parseInt(v, 10);
@@ -284,8 +298,18 @@ function Overview({
   const topicName = (id: string | null, title: string) => (id ? (results.topics.find((t) => t.id === id)?.name ?? title) : title || "Практис");
   const topicSection = (id: string | null) => (id ? (results.topics.find((t) => t.id === id)?.section ?? null) : null);
   const open = roster.find((r) => r.student_id === openStudent) ?? null;
-  // ДЗ и посещаемость: ниже 80% — красный, 100% — зелёный
-  const pctClass = (v: number | null | undefined) => (v == null ? "text-muted" : v < 80 ? "font-semibold text-burgundy" : v >= 100 ? "font-semibold text-emerald-600" : "text-navy");
+  // ДЗ и посещаемость: ниже 90% — ярко красной плашкой (проседает), 100% — зелёным
+  const pctBadge = (v: number | null | undefined) =>
+    v == null ? (
+      <span className="text-muted">—</span>
+    ) : (
+      <span
+        className={`inline-block rounded-md px-1.5 py-0.5 ${v < 90 ? "bg-burgundy font-bold text-white" : v >= 100 ? "font-semibold text-emerald-600" : "text-navy"}`}
+        style={v < 90 ? { backgroundColor: "#b0263e", color: "#fff" } : undefined}
+      >
+        {v}%
+      </span>
+    );
 
   if (roster.length === 0) return <p className="text-sm text-muted">В группе пока нет учеников.</p>;
 
@@ -333,6 +357,9 @@ function Overview({
                   Моки
                 </th>
               ) : null}
+              <th rowSpan={2} className="px-3 py-2 align-bottom font-normal">
+                Цель
+              </th>
               {groupPractices.length ? (
                 <th colSpan={groupPractices.length} className="border-b border-white/[0.07] px-3 pt-2 pb-1 text-center font-semibold" style={{ color: SAT_COLORS.practice }}>
                   {allPractices ? "Все практисы" : "Последние практисы"}
@@ -344,24 +371,22 @@ function Overview({
                 </th>
               ) : null}
               <th rowSpan={2} className="px-3 py-2 align-bottom font-normal">
-                Цель
-              </th>
-              <th rowSpan={2} className="px-3 py-2 align-bottom font-normal">
                 ДЗ
               </th>
               <th rowSpan={2} className="px-3 py-2 align-bottom font-normal">
                 Посещ.
               </th>
-              <th rowSpan={2} className="px-3 py-2 align-bottom font-normal">
-                Статус
-              </th>
             </tr>
             <tr className="border-b border-white/[0.07] text-left text-[11px] text-muted">
-              {streamMocks.map((m) => (
-                <th key={m.id} className="max-w-[9rem] px-3 pb-2 font-normal" title={`${m.title} · ${fmtDay(m.mock_date)}`}>
-                  <span className="line-clamp-2">{m.title}</span>
-                </th>
-              ))}
+              {streamMocks.map((m) => {
+                const [main, sub] = mockTitleParts(m.title);
+                return (
+                  <th key={m.id} className="min-w-[4.5rem] max-w-[8rem] px-3 pb-2 align-bottom font-normal" title={`${m.title}${m.mock_date ? ` · ${fmtDay(m.mock_date)}` : ""}`}>
+                    <span className="line-clamp-2 block text-xs font-semibold normal-case tracking-normal text-navy">{main}</span>
+                    {sub ? <span className="block whitespace-nowrap text-[11px] normal-case tracking-normal text-muted">{sub}</span> : null}
+                  </th>
+                );
+              })}
               {groupPractices.map((p) => {
                 const sec = topicSection(p.topic_id) ?? p.section ?? null;
                 return (
@@ -381,6 +406,7 @@ function Overview({
               const totals = mocks.map((m) => m.result.total as number);
               const st = stats.get(r.student_id);
               const status = studentStatus(totals, st?.attendance_pct ?? null, st?.homework_pct ?? null);
+              const best = totals.length ? Math.max(...totals) : null;
               const isOpen = openStudent === r.student_id;
               return (
                 <tr
@@ -395,21 +421,36 @@ function Overview({
                         e.stopPropagation();
                         setOpenStudent(isOpen ? null : r.student_id);
                       }}
-                      className="text-left text-navy hover:underline"
+                      className={`text-left hover:underline ${NAME_CLASS[status]}`}
+                      data-status={status}
+                      title={status !== "none" ? `Статус: ${STATUS_LABELS[status]}` : undefined}
                     >
                       {r.full_name}
                     </button>
                   </td>
-                  {streamMocks.map((m) => (
-                    <td key={m.id} className="px-3 py-2.5 text-navy">
-                      {results.mockResults.find((x) => x.mock_id === m.id && x.student_id === r.student_id)?.total ?? "—"}
-                    </td>
-                  ))}
-                  {groupPractices.map((p) => (
-                    <td key={p.id} className="px-2 py-2.5">
-                      {practiceCell(p.id, p.max_score, r.student_id)}
-                    </td>
-                  ))}
+                  {streamMocks.map((m) => {
+                    const i = mocks.findIndex((x) => x.mock.id === m.id);
+                    if (i < 0) {
+                      return (
+                        <td key={m.id} className="px-3 py-2.5 text-muted">
+                          —
+                        </td>
+                      );
+                    }
+                    const total = totals[i];
+                    const delta = i > 0 ? total - totals[i - 1] : null;
+                    return (
+                      <td key={m.id} className="px-3 py-2 leading-tight" title={i > 0 ? `К прошлому моку: ${delta! > 0 ? "+" : ""}${delta}` : "Первый мок"}>
+                        <span className={`${mockTone(delta)} ${total === best && totals.length > 1 ? "font-bold" : ""}`}>{total}</span>
+                        {delta != null ? (
+                          <span className={`block text-[10px] ${mockTone(delta)}`}>
+                            {delta > 0 ? "+" : delta < 0 ? "−" : "±"}
+                            {Math.abs(delta)}
+                          </span>
+                        ) : null}
+                      </td>
+                    );
+                  })}
                   <td className="px-3 py-2.5">
                     <button
                       type="button"
@@ -423,11 +464,13 @@ function Overview({
                       {r.target_score ?? "—"}
                     </button>
                   </td>
-                  <td className={`px-3 py-2.5 ${pctClass(st?.homework_pct)}`}>{st?.homework_pct != null ? `${st.homework_pct}%` : "—"}</td>
-                  <td className={`px-3 py-2.5 ${pctClass(st?.attendance_pct)}`}>{st?.attendance_pct != null ? `${st.attendance_pct}%` : "—"}</td>
-                  <td className="px-3 py-2.5">
-                    <span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_CLASS[status]}`}>{STATUS_LABELS[status]}</span>
-                  </td>
+                  {groupPractices.map((p) => (
+                    <td key={p.id} className="px-2 py-2.5">
+                      {practiceCell(p.id, p.max_score, r.student_id)}
+                    </td>
+                  ))}
+                  <td className="px-3 py-2.5">{pctBadge(st?.homework_pct)}</td>
+                  <td className="px-3 py-2.5">{pctBadge(st?.attendance_pct)}</td>
                 </tr>
               );
             })}
@@ -442,6 +485,7 @@ function Overview({
                   {mockGroupAvg(m.id) ?? <span className="font-normal text-muted">—</span>}
                 </td>
               ))}
+              <td />
               {groupPractices.map((p) => {
                 const a = practiceGroupAvg(p.id, p.max_score);
                 return (
@@ -450,15 +494,16 @@ function Overview({
                   </td>
                 );
               })}
-              <td colSpan={4} />
+              <td colSpan={2} />
             </tr>
           </tfoot>
         </table>
       </div>
       <p className="text-xs text-muted">
         Практисы попадают в таблицу сами, когда ученики решают практис на сайте (первая попытка → перерешивание). Видны последние 5{hiddenPractices > 0 ? `, ещё ${hiddenPractices} — по кнопке «показать все»` : ""};
-        в последней строке — средний результат группы по каждому моку и практису (практис — по первой попытке). Статус: «риск» — посещаемость ниже 75%, ДЗ ниже 60% или балл упал между моками;
-        «растёт» — +30 и больше. ДЗ и посещаемость: ниже 80% — красным, 100% — зелёным. Нажмите на ученика — вся информация.
+        в последней строке — средний результат группы по каждому моку и практису (практис — по первой попытке). Моки: цифра зелёная — выше прошлого мока ученика больше чем на 20, красная — ниже больше чем на 20, синяя — примерно так же (±20);
+        под ней — разница, жирным — лучший мок ученика. Имя зелёное — растёт (+30 и больше), красное — риск (посещаемость ниже 75%, ДЗ ниже 60% или балл упал).
+        ДЗ и посещаемость ниже 90% — красной плашкой, 100% — зелёным. Нажмите на ученика — вся информация.
       </p>
       {open ? (
         <StudentPanel
@@ -491,6 +536,7 @@ function StudentPanel({
   onClose: () => void;
 }) {
   const [extra, setExtra] = useState<"official" | "entrance" | null>(null);
+  const [allOh, setAllOh] = useState(false);
   const [basic, setBasic] = useState<StudentBasic | null>(null);
   const [basicRev, setBasicRev] = useState(0);
   useEffect(() => {
@@ -594,7 +640,7 @@ function StudentPanel({
             Office hours · пришёл {oh.filter((n) => n.attended).length} раз · видят только сотрудники
           </p>
           <ul className="mt-2 space-y-1.5 text-sm">
-            {oh.slice(0, 8).map((n) => (
+            {(allOh ? oh : oh.slice(0, 3)).map((n) => (
               <li key={n.lesson_id} className="text-navy">
                 <span className="text-xs text-muted">
                   {fmtDay(n.lesson_date)}
@@ -605,6 +651,11 @@ function StudentPanel({
               </li>
             ))}
           </ul>
+          {oh.length > 3 ? (
+            <button type="button" onClick={() => setAllOh((v) => !v)} className="mt-2 text-xs text-gold hover:underline" aria-expanded={allOh}>
+              {allOh ? "Свернуть" : `Показать все (${oh.length})`}
+            </button>
+          ) : null}
         </div>
       ) : null}
 
