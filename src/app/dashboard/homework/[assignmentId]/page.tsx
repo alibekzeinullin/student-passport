@@ -6,7 +6,7 @@ import { RequireAuth } from "@/components/RequireAuth";
 import { Button } from "@/components/ui/Button";
 import { MathText } from "@/components/tests/MathText";
 import { useSatTheme } from "@/lib/sat-theme";
-import { fmtDeadline, hwSave, hwStart, hwSubmit, loadHwView, type HwView } from "@/lib/hw-site";
+import { fmtDeadline, hwSave, hwStart, hwSubmit, hwTick, loadHwView, type HwView } from "@/lib/hw-site";
 import { SAT_COLORS } from "@/lib/sat-colors";
 
 const LETTERS = ["A", "B", "C", "D", "E", "F"];
@@ -31,12 +31,34 @@ function Solver({ assignmentId }: { assignmentId: string }) {
   const saving = useRef(0);
   const [pending, setPending] = useState(0);
 
+  // время решения: раз в 15 с, если вкладка открыта и ученик что-то делал за последние 2 минуты
+  const lastActive = useRef(0);
+  useEffect(() => {
+    if (!attempt) return;
+    lastActive.current = Date.now();
+    const mark = () => {
+      lastActive.current = Date.now();
+    };
+    const events = ["pointerdown", "keydown", "scroll", "pointermove", "touchstart"] as const;
+    events.forEach((e) => window.addEventListener(e, mark, { passive: true }));
+    let last = Date.now();
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      const sec = (now - last) / 1000;
+      last = now;
+      if (document.visibilityState === "visible" && now - lastActive.current < 120_000) void hwTick(attempt, sec).catch(() => undefined);
+    }, 15_000);
+    return () => {
+      window.clearInterval(timer);
+      events.forEach((e) => window.removeEventListener(e, mark));
+    };
+  }, [attempt]);
+
   const load = useCallback(async () => {
     try {
       const v = await loadHwView(assignmentId);
       setView(v);
       setAttempt(v.attempt_id);
-      // в решении — ответы текущей попытки; иначе — пусто (лучшая попытка показана отдельно)
       setAnswers(v.attempt_id ? Object.fromEntries(v.questions.filter((q) => q.my).map((q) => [q.id, q.my as string])) : {});
       setError("");
     } catch (err) {
@@ -79,7 +101,7 @@ function Solver({ assignmentId }: { assignmentId: string }) {
   const submit = async () => {
     if (!attempt || !view) return;
     const left = view.questions.length - Object.values(answers).filter((v) => v.trim()).length;
-    if (left && !window.confirm(`Без ответа: ${left}. Всё равно сдать?`)) return;
+    if (!window.confirm(left ? `Без ответа: ${left}. Сдать? Попытка одна — потом изменить нельзя.` : "Сдать? Попытка одна — потом изменить ответы нельзя.")) return;
     setBusy(true);
     try {
       const r = await hwSubmit(attempt);
@@ -119,7 +141,7 @@ function Solver({ assignmentId }: { assignmentId: string }) {
         </p>
         {view.best ? (
           <p className="mt-2 text-sm text-navy">
-            Лучший результат: <span className="font-semibold">{Number(view.best.score)}/{Number(view.best.max)}</span> ({bestPct}%) · попыток: {view.tries}
+            Результат: <span className="font-semibold">{Number(view.best.score)}/{Number(view.best.max)}</span> ({bestPct}%)
           </p>
         ) : null}
       </div>
@@ -127,15 +149,19 @@ function Solver({ assignmentId }: { assignmentId: string }) {
       {error ? <p className="rounded-2xl border border-burgundy/40 bg-burgundy/10 px-4 py-3 text-sm text-burgundy">{error}</p> : null}
       {result ? (
         <p className="rounded-2xl border border-gold/40 bg-gold/10 px-4 py-3 text-sm text-navy" role="status">
-          Сдано: {Number(result.score)}/{Number(result.max)}. {open ? "Можно перерешать до срока — в зачёт пойдёт лучшая попытка. Правильные ответы откроются после срока." : ""}
+          Сдано: {Number(result.score)}/{Number(result.max)}. {open ? "Правильные ответы откроются после срока." : ""}
         </p>
       ) : null}
 
-      {!solving && open ? (
-        <Button type="button" onClick={() => void start()} disabled={busy}>
-          {view.tries ? "Перерешать" : "Начать"}
-        </Button>
+      {!solving && open && !view.tries ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="button" onClick={() => void start()} disabled={busy}>
+            Начать
+          </Button>
+          <span className="text-sm text-muted">Попытка одна: после «Сдать» ответы изменить нельзя.</span>
+        </div>
       ) : null}
+      {!solving && open && view.tries && !result ? <p className="text-sm text-muted">Домашка сдана. Правильные ответы откроются после срока.</p> : null}
       {!open && !view.best ? <p className="text-sm text-muted">Срок прошёл — домашка не сдана.</p> : null}
 
       {solving || !open ? (

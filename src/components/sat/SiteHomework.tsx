@@ -10,7 +10,7 @@ export function hwStudentStatus(h: MyHomework): { text: string; tone: string; op
   const pct = h.best_score != null && h.max_score ? Math.round((100 * Number(h.best_score)) / Number(h.max_score)) : null;
   if (pct != null) {
     const ok = pct >= (h.pass_pct ?? 0);
-    return { text: `${Number(h.best_score)}/${Number(h.max_score)} · ${pct}%${ok ? " ✓" : open ? " — можно перерешать" : ""}`, tone: ok ? "text-emerald-700" : "text-gold", open };
+    return { text: `${Number(h.best_score)}/${Number(h.max_score)} · ${pct}%${ok ? " ✓" : ""}`, tone: ok ? "text-emerald-700" : "text-gold", open };
   }
   if (h.in_progress) return { text: "начато — продолжить", tone: "text-gold", open };
   return open ? { text: `сдать до ${fmtDeadline(h.closes_at)}`, tone: "text-burgundy", open } : { text: "не сдано", tone: "text-burgundy", open };
@@ -41,8 +41,8 @@ export function SiteHomeworkRows({ items, compact = false }: { items: MyHomework
                 <span className="block truncate font-medium">{h.title}</span>
                 <span className={`block truncate text-xs ${st.tone}`}>{st.text}</span>
               </span>
-              {st.open ? (
-                <span className="shrink-0 rounded-full bg-gold px-3 py-1 text-xs font-semibold text-gold-ink">{h.tries ? "Перерешать" : h.in_progress ? "Продолжить" : "Решить"}</span>
+              {st.open && !h.tries ? (
+                <span className="shrink-0 rounded-full bg-gold px-3 py-1 text-xs font-semibold text-gold-ink">{h.in_progress ? "Продолжить" : "Решить"}</span>
               ) : null}
             </Link>
           </li>

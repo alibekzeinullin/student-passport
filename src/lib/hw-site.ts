@@ -8,8 +8,8 @@ import { createTestFromImport } from "@/lib/tests";
 
 /**
  * Домашки на сайте (SAT): онлайн-тест вида «homework» — без таймера и перерыва, решается дома.
- * Назначается группам со сроком и порогом «сдал»; перерешивать можно до срока, в зачёт — лучшая попытка;
- * правильные ответы ученик видит после срока.
+ * Назначается группам со сроком и порогом «сдал»; попытка одна; правильные ответы ученик видит после срока.
+ * Время решения копится через hw_tick, пока ученик активен на странице.
  */
 
 function fail(error: { message: string; code?: string } | null): void {
@@ -91,6 +91,20 @@ export async function hwSubmit(attemptId: string): Promise<{ score: number; max:
   const { data, error } = await createClient().rpc("hw_submit", { p_attempt: attemptId });
   fail(error);
   return data as { score: number; max: number };
+}
+
+/** +sec к времени решения (страница шлёт раз в 15 с, пока ученик активен); ошибки не мешают решать */
+export async function hwTick(attemptId: string, sec: number): Promise<void> {
+  await createClient().rpc("hw_tick", { p_attempt: attemptId, p_sec: Math.round(sec) });
+}
+
+/** «23 мин», «1 ч 05 мин», «< 1 мин» */
+export function fmtDuration(sec: number | null | undefined): string {
+  if (sec == null) return "—";
+  const m = Math.round(sec / 60);
+  if (m < 1) return "< 1 мин";
+  if (m < 60) return `${m} мин`;
+  return `${Math.floor(m / 60)} ч ${String(m % 60).padStart(2, "0")} мин`;
 }
 
 // ---------- учитель ----------
@@ -195,6 +209,10 @@ export interface HwResultRow {
   last_at: string | null;
   in_progress: boolean;
   status: "done" | "partial" | "none" | "waiting";
+  /** сколько решал: страница открыта и ученик активен, сек */
+  active_sec: number | null;
+  /** с «Начать» до «Сдать», сек */
+  wall_sec: number | null;
 }
 
 export async function loadHwResults(testId: string): Promise<HwResultRow[]> {

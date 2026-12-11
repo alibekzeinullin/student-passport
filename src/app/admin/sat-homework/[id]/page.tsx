@@ -12,6 +12,7 @@ import { createClient } from "@/lib/supabase/client";
 import {
   deleteHomework,
   fmtDeadline,
+  fmtDuration,
   HW_STATUS_LABEL,
   loadHwQuestionStats,
   loadHwResults,
@@ -106,6 +107,8 @@ export default function HomeworkDetailPage({ params }: { params: Promise<{ id: s
           Array.from(byGroup.values()).map((list) => {
             const a = list[0];
             const done = list.filter((r) => r.status === "done").length;
+            const times = list.map((r) => r.active_sec).filter((x): x is number => x != null && x > 0).sort((x, y) => x - y);
+            const median = times.length ? times[Math.floor((times.length - 1) / 2)] : null;
             return (
               <section key={a.assignment_id} className="sp-glass rounded-3xl border px-5 py-5 sm:px-6" aria-label={`Группа ${a.group_name}`}>
                 <div className="flex flex-wrap items-end justify-between gap-3">
@@ -113,6 +116,7 @@ export default function HomeworkDetailPage({ params }: { params: Promise<{ id: s
                     <h3 className="text-lg text-navy">{a.group_name}</h3>
                     <p className="text-sm text-muted">
                       Сдали: <span className="font-semibold text-navy">{done}</span> из {list.length} · срок {fmtDeadline(a.closes_at)} · «сдал» от {a.pass_pct ?? 0}%
+                      {median != null ? ` · обычно решают за ${fmtDuration(median)}` : ""}
                     </p>
                   </div>
                   <DeadlineEdit
@@ -126,8 +130,8 @@ export default function HomeworkDetailPage({ params }: { params: Promise<{ id: s
                     <thead>
                       <tr className="border-b border-white/[0.07] text-left text-xs uppercase tracking-[0.12em] text-muted">
                         <th className="px-4 py-2.5 font-normal">Ученик</th>
-                        <th className="px-4 py-2.5 font-normal">Лучший результат</th>
-                        <th className="px-4 py-2.5 font-normal">Попыток</th>
+                        <th className="px-4 py-2.5 font-normal">Результат</th>
+                        <th className="px-4 py-2.5 font-normal">Время</th>
                         <th className="px-4 py-2.5 font-normal">Статус</th>
                       </tr>
                     </thead>
@@ -141,7 +145,12 @@ export default function HomeworkDetailPage({ params }: { params: Promise<{ id: s
                               {pct != null ? `${Number(r.best_score)}/${Number(r.max_score)} · ${pct}%` : "—"}
                               {r.in_progress ? <span className="ml-2 text-xs text-muted">решает сейчас</span> : null}
                             </td>
-                            <td className="px-4 py-2.5 text-muted">{r.tries || "—"}</td>
+                            <td className="px-4 py-2.5 text-navy" title={r.wall_sec != null ? `С «Начать» до «Сдать»: ${fmtDuration(r.wall_sec)}` : undefined}>
+                              {r.active_sec != null ? fmtDuration(r.active_sec) : "—"}
+                              {r.wall_sec != null && r.active_sec != null && r.wall_sec - r.active_sec > 600 ? (
+                                <span className="block text-xs text-muted">с перерывами: {fmtDuration(r.wall_sec)}</span>
+                              ) : null}
+                            </td>
                             <td className="px-4 py-2.5">
                               <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_TONE[r.status]}`}>{HW_STATUS_LABEL[r.status]}</span>
                             </td>
@@ -159,7 +168,7 @@ export default function HomeworkDetailPage({ params }: { params: Promise<{ id: s
         {stats.some((s) => s.answered) ? (
           <section className="sp-glass rounded-3xl border px-5 py-5 sm:px-6" aria-label="Где ошибаются">
             <h3 className="text-lg text-navy">Где ошибаются</h3>
-            <p className="text-sm text-muted">По лучшим попыткам учеников, сначала самые трудные задания.</p>
+            <p className="text-sm text-muted">По ответам учеников, сначала самые трудные задания.</p>
             <ul className="mt-3 space-y-2">
               {[...stats]
                 .filter((s) => s.answered)
