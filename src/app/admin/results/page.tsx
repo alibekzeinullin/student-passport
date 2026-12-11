@@ -58,9 +58,23 @@ function mockTitleParts(title: string): [string, string] {
 
 /** Динамика мока: к прошлому моку ученика ±20 — «как было» (синий), больше — рост (зелёный), меньше — спад (красный) */
 const MOCK_FLAT = 20;
-function mockTone(delta: number | null): string {
-  if (delta == null) return "text-navy";
-  return delta > MOCK_FLAT ? "text-emerald-600" : delta < -MOCK_FLAT ? "text-burgundy" : "text-[#4f6bd8]";
+const CHIP = { up: "#2f9e5b", down: "#c0392b", flat: "#4f6bd8", first: "#5b6478", goal: "#8a6d2b" };
+function mockColor(delta: number | null): string {
+  if (delta == null) return CHIP.first;
+  return delta > MOCK_FLAT ? CHIP.up : delta < -MOCK_FLAT ? CHIP.down : CHIP.flat;
+}
+
+/** Плашка с заливкой — как у практисов */
+function Chip({ color, bold, title, children }: { color: string; bold?: boolean; title?: string; children: React.ReactNode }) {
+  return (
+    <span
+      title={title}
+      className={`inline-block min-w-[3.2rem] rounded-md px-2 py-0.5 text-center text-sm tabular-nums text-white ${bold ? "font-extrabold ring-2 ring-offset-1" : "font-semibold"}`}
+      style={{ background: color, ...(bold ? { ["--tw-ring-color" as string]: color } : {}) }}
+    >
+      {children}
+    </span>
+  );
 }
 
 function toInt(v: string): number | null {
@@ -300,16 +314,7 @@ function Overview({
   const open = roster.find((r) => r.student_id === openStudent) ?? null;
   // ДЗ и посещаемость: ниже 90% — ярко красной плашкой (проседает), 100% — зелёным
   const pctBadge = (v: number | null | undefined) =>
-    v == null ? (
-      <span className="text-muted">—</span>
-    ) : (
-      <span
-        className={`inline-block rounded-md px-1.5 py-0.5 ${v < 90 ? "bg-burgundy font-bold text-white" : v >= 100 ? "font-semibold text-emerald-600" : "text-navy"}`}
-        style={v < 90 ? { backgroundColor: "#b0263e", color: "#fff" } : undefined}
-      >
-        {v}%
-      </span>
-    );
+    v == null ? <span className="text-muted">—</span> : <Chip color={v < 90 ? CHIP.down : CHIP.up}>{v}%</Chip>;
 
   if (roster.length === 0) return <p className="text-sm text-muted">В группе пока нет учеников.</p>;
 
@@ -357,7 +362,7 @@ function Overview({
                   Моки
                 </th>
               ) : null}
-              <th rowSpan={2} className="px-3 py-2 align-bottom font-normal">
+              <th rowSpan={2} className="px-3 py-2 text-center align-bottom font-normal">
                 Цель
               </th>
               {groupPractices.length ? (
@@ -370,10 +375,10 @@ function Overview({
                   ) : null}
                 </th>
               ) : null}
-              <th rowSpan={2} className="px-3 py-2 align-bottom font-normal">
+              <th rowSpan={2} className="px-3 py-2 text-center align-bottom font-normal">
                 ДЗ
               </th>
-              <th rowSpan={2} className="px-3 py-2 align-bottom font-normal">
+              <th rowSpan={2} className="px-3 py-2 text-center align-bottom font-normal">
                 Посещ.
               </th>
             </tr>
@@ -381,7 +386,7 @@ function Overview({
               {streamMocks.map((m) => {
                 const [main, sub] = mockTitleParts(m.title);
                 return (
-                  <th key={m.id} className="min-w-[4.5rem] max-w-[8rem] px-3 pb-2 align-bottom font-normal" title={`${m.title}${m.mock_date ? ` · ${fmtDay(m.mock_date)}` : ""}`}>
+                  <th key={m.id} className="min-w-[4.5rem] max-w-[8rem] px-3 pb-2 text-center align-bottom font-normal" title={`${m.title}${m.mock_date ? ` · ${fmtDay(m.mock_date)}` : ""}`}>
                     <span className="line-clamp-2 block text-xs font-semibold normal-case tracking-normal text-navy">{main}</span>
                     {sub ? <span className="block whitespace-nowrap text-[11px] normal-case tracking-normal text-muted">{sub}</span> : null}
                   </th>
@@ -390,7 +395,7 @@ function Overview({
               {groupPractices.map((p) => {
                 const sec = topicSection(p.topic_id) ?? p.section ?? null;
                 return (
-                  <th key={p.id} className="max-w-[9rem] px-2 pb-2 font-normal" title={`${topicName(p.topic_id, p.title)} · ${fmtDay(p.practice_date)} · задач: ${p.max_score}`}>
+                  <th key={p.id} className="max-w-[9rem] px-2 pb-2 text-center align-bottom font-normal" title={`${topicName(p.topic_id, p.title)} · ${fmtDay(p.practice_date)} · задач: ${p.max_score}`}>
                     <span className="line-clamp-2" style={{ color: sec ? SAT_COLORS[sec] : undefined }}>
                       {topicName(p.topic_id, p.title)}
                     </span>
@@ -432,7 +437,7 @@ function Overview({
                     const i = mocks.findIndex((x) => x.mock.id === m.id);
                     if (i < 0) {
                       return (
-                        <td key={m.id} className="px-3 py-2.5 text-muted">
+                        <td key={m.id} className="px-3 py-2.5 text-center text-muted">
                           —
                         </td>
                       );
@@ -440,18 +445,21 @@ function Overview({
                     const total = totals[i];
                     const delta = i > 0 ? total - totals[i - 1] : null;
                     return (
-                      <td key={m.id} className="px-3 py-2 leading-tight" title={i > 0 ? `К прошлому моку: ${delta! > 0 ? "+" : ""}${delta}` : "Первый мок"}>
-                        <span className={`${mockTone(delta)} ${total === best && totals.length > 1 ? "font-bold" : ""}`}>{total}</span>
-                        {delta != null ? (
-                          <span className={`block text-[10px] ${mockTone(delta)}`}>
-                            {delta > 0 ? "+" : delta < 0 ? "−" : "±"}
-                            {Math.abs(delta)}
-                          </span>
-                        ) : null}
+                      <td key={m.id} className="px-3 py-2 text-center leading-tight">
+                        <Chip
+                          color={mockColor(delta)}
+                          bold={total === best && totals.length > 1}
+                          title={`${i > 0 ? `К прошлому моку: ${delta! > 0 ? "+" : ""}${delta}` : "Первый мок"}${total === best && totals.length > 1 ? " · лучший результат" : ""}`}
+                        >
+                          {total}
+                        </Chip>
+                        <span className="mt-0.5 block text-[11px] font-semibold tabular-nums" style={{ color: delta == null ? "transparent" : mockColor(delta) }}>
+                          {delta == null ? "·" : `${delta > 0 ? "+" : delta < 0 ? "−" : "±"}${Math.abs(delta)}`}
+                        </span>
                       </td>
                     );
                   })}
-                  <td className="px-3 py-2.5">
+                  <td className="px-3 py-2.5 text-center">
                     <button
                       type="button"
                       onClick={(e) => {
@@ -459,18 +467,19 @@ function Overview({
                         setOpenStudent(r.student_id);
                       }}
                       title="Вся статистика ученика"
-                      className="rounded-lg border border-gold/60 bg-gold/15 px-2 py-0.5 font-semibold text-gold hover:bg-gold/25"
+                      className="inline-block min-w-[3.2rem] rounded-md px-2 py-0.5 text-sm font-semibold tabular-nums text-white hover:opacity-90"
+                      style={{ background: r.target_score ? CHIP.goal : "#b9b2a3" }}
                     >
                       {r.target_score ?? "—"}
                     </button>
                   </td>
                   {groupPractices.map((p) => (
-                    <td key={p.id} className="px-2 py-2.5">
+                    <td key={p.id} className="px-2 py-2.5 text-center">
                       {practiceCell(p.id, p.max_score, r.student_id)}
                     </td>
                   ))}
-                  <td className="px-3 py-2.5">{pctBadge(st?.homework_pct)}</td>
-                  <td className="px-3 py-2.5">{pctBadge(st?.attendance_pct)}</td>
+                  <td className="px-3 py-2.5 text-center">{pctBadge(st?.homework_pct)}</td>
+                  <td className="px-3 py-2.5 text-center">{pctBadge(st?.attendance_pct)}</td>
                 </tr>
               );
             })}
@@ -481,7 +490,7 @@ function Overview({
                 Среднее по группе
               </th>
               {streamMocks.map((m) => (
-                <td key={m.id} className="px-3 py-2.5 font-semibold">
+                <td key={m.id} className="px-3 py-2.5 text-center font-semibold tabular-nums">
                   {mockGroupAvg(m.id) ?? <span className="font-normal text-muted">—</span>}
                 </td>
               ))}
@@ -489,7 +498,7 @@ function Overview({
               {groupPractices.map((p) => {
                 const a = practiceGroupAvg(p.id, p.max_score);
                 return (
-                  <td key={p.id} className="px-2 py-2.5">
+                  <td key={p.id} className="px-2 py-2.5 text-center">
                     {a === null ? <span className="text-muted">—</span> : <ScoreChip p={a}>{a}%</ScoreChip>}
                   </td>
                 );
@@ -501,9 +510,9 @@ function Overview({
       </div>
       <p className="text-xs text-muted">
         Практисы попадают в таблицу сами, когда ученики решают практис на сайте (первая попытка → перерешивание). Видны последние 5{hiddenPractices > 0 ? `, ещё ${hiddenPractices} — по кнопке «показать все»` : ""};
-        в последней строке — средний результат группы по каждому моку и практису (практис — по первой попытке). Моки: цифра зелёная — выше прошлого мока ученика больше чем на 20, красная — ниже больше чем на 20, синяя — примерно так же (±20);
-        под ней — разница, жирным — лучший мок ученика. Имя зелёное — растёт (+30 и больше), красное — риск (посещаемость ниже 75%, ДЗ ниже 60% или балл упал).
-        ДЗ и посещаемость ниже 90% — красной плашкой, 100% — зелёным. Нажмите на ученика — вся информация.
+        в последней строке — средний результат группы по каждому моку и практису (практис — по первой попытке). Моки: зелёный — выше прошлого мока ученика больше чем на 20, красный — ниже больше чем на 20, синий — примерно так же (±20), серый — первый мок;
+        под плашкой — разница, с обводкой — лучший мок ученика. Имя зелёное — растёт (+30 и больше), красное — риск (посещаемость ниже 75%, ДЗ ниже 60% или балл упал).
+        ДЗ и посещаемость: 90% и выше — зелёным, ниже 90% — красным. Нажмите на ученика — вся информация.
       </p>
       {open ? (
         <StudentPanel
