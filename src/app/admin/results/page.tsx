@@ -69,7 +69,7 @@ function Chip({ color, bold, title, children }: { color: string; bold?: boolean;
   return (
     <span
       title={title}
-      className={`inline-block min-w-[3.2rem] rounded-md px-2 py-0.5 text-center text-sm tabular-nums text-white ${bold ? "font-extrabold ring-2 ring-offset-1" : "font-semibold"}`}
+      className={`inline-block h-6 min-w-[3.2rem] rounded-md px-2 text-center text-sm leading-6 tabular-nums text-white ${bold ? "font-extrabold ring-2 ring-offset-1" : "font-semibold"}`}
       style={{ background: color, ...(bold ? { ["--tw-ring-color" as string]: color } : {}) }}
     >
       {children}
@@ -324,7 +324,7 @@ function Overview({
     const firstPct = pctOf(rs[0].correct, max);
     const last = rs.at(-1)!;
     return (
-      <span className="inline-flex items-center gap-1 whitespace-nowrap">
+      <span className="inline-flex h-6 items-center gap-1 whitespace-nowrap">
         <ScoreChip p={firstPct} title={`${rs[0].correct} из ${max}`}>
           {firstPct}%
         </ScoreChip>
@@ -417,7 +417,7 @@ function Overview({
                 <tr
                   key={r.student_id}
                   onClick={() => setOpenStudent(isOpen ? null : r.student_id)}
-                  className={`cursor-pointer border-b border-white/[0.04] transition last:border-b-0 hover:bg-white/[0.03] ${isOpen ? "bg-gold/[0.06]" : ""}`}
+                  className={`cursor-pointer border-b border-white/[0.04] align-top leading-6 transition last:border-b-0 hover:bg-white/[0.03] ${isOpen ? "bg-gold/[0.06]" : ""}`}
                 >
                   <td className="sticky left-0 z-10 bg-[var(--card)] px-4 py-2.5">
                     <button
@@ -426,7 +426,7 @@ function Overview({
                         e.stopPropagation();
                         setOpenStudent(isOpen ? null : r.student_id);
                       }}
-                      className={`text-left hover:underline ${NAME_CLASS[status]}`}
+                      className={`text-left leading-6 hover:underline ${NAME_CLASS[status]}`}
                       data-status={status}
                       title={status !== "none" ? `Статус: ${STATUS_LABELS[status]}` : undefined}
                     >
@@ -445,7 +445,7 @@ function Overview({
                     const total = totals[i];
                     const delta = i > 0 ? total - totals[i - 1] : null;
                     return (
-                      <td key={m.id} className="px-3 py-2 text-center leading-tight">
+                      <td key={m.id} className="px-3 py-2.5 text-center">
                         <Chip
                           color={mockColor(delta)}
                           bold={total === best && totals.length > 1}
@@ -453,7 +453,7 @@ function Overview({
                         >
                           {total}
                         </Chip>
-                        <span className="mt-0.5 block text-[11px] font-semibold tabular-nums" style={{ color: delta == null ? "transparent" : mockColor(delta) }}>
+                        <span className="block text-[11px] font-semibold leading-4 tabular-nums" style={{ color: delta == null ? "transparent" : mockColor(delta) }}>
                           {delta == null ? "·" : `${delta > 0 ? "+" : delta < 0 ? "−" : "±"}${Math.abs(delta)}`}
                         </span>
                       </td>
@@ -467,7 +467,7 @@ function Overview({
                         setOpenStudent(r.student_id);
                       }}
                       title="Вся статистика ученика"
-                      className="inline-block min-w-[3.2rem] rounded-md px-2 py-0.5 text-sm font-semibold tabular-nums text-white hover:opacity-90"
+                      className="inline-block h-6 min-w-[3.2rem] rounded-md px-2 text-sm font-semibold leading-6 tabular-nums text-white hover:opacity-90"
                       style={{ background: r.target_score ? CHIP.goal : "#b9b2a3" }}
                     >
                       {r.target_score ?? "—"}
