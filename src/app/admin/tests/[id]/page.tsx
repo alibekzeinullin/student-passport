@@ -76,13 +76,21 @@ export default function TestEditorPage({ params }: { params: Promise<{ id: strin
   const canEdit = Boolean(full && (manager || full.test.created_by === user?.id));
   const issues = full ? full.questions.filter((q) => questionIssues(q).length).length : 0;
   const finished = attempts.attempts.filter((a) => a.finished_at).length;
+  // домашка: здесь только задания; срок, группы и результаты — на странице «Домашки»
+  const isHw = (full?.test.kind as string | undefined) === "homework";
 
   return (
     <RequireAuth role={["admin", "staff"]} allow={canOpenGroups}>
       <div className="sp-rise mx-auto w-full min-w-0 max-w-[1920px] space-y-5 px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
-        <Link href="/admin/tests" className="text-sm text-muted hover:text-navy">
-          ← Все тесты
-        </Link>
+        {full && isHw ? (
+          <Link href={`/admin/sat-homework/${full.test.id}`} className="text-sm text-muted hover:text-navy">
+            ← К домашке
+          </Link>
+        ) : (
+          <Link href="/admin/tests" className="text-sm text-muted hover:text-navy">
+            ← Все тесты
+          </Link>
+        )}
         {error ? <div className="rounded-2xl border border-burgundy/30 bg-burgundy/10 px-4 py-3 text-sm text-burgundy">{error}</div> : null}
         {notice ? <div className="rounded-2xl border border-gold/30 bg-gold/10 px-4 py-3 text-sm text-gold">{notice}</div> : null}
 
@@ -90,10 +98,10 @@ export default function TestEditorPage({ params }: { params: Promise<{ id: strin
           <>
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <p className="text-xs font-medium uppercase tracking-[0.16em] text-gold">Тест</p>
+                <p className="text-xs font-medium uppercase tracking-[0.16em] text-gold">{isHw ? "Домашка · задания" : "Тест"}</p>
                 <h2 className="mt-1 text-3xl font-light tracking-tight text-navy">{full.test.title}</h2>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
-                  {canEdit ? (
+                  {isHw ? null : canEdit ? (
                     <Select
                       aria-label="Тип теста"
                       value={full.test.kind}
@@ -123,7 +131,7 @@ export default function TestEditorPage({ params }: { params: Promise<{ id: strin
                   className="text-xs text-burgundy hover:underline"
                   onClick={async () => {
                     if (!window.confirm(`Удалить тест «${full.test.title}» со всеми результатами учеников?`)) return;
-                    if (await run(() => deleteTest(full.test.id))) router.push("/admin/tests");
+                    if (await run(() => deleteTest(full.test.id))) router.push(isHw ? "/admin/sat-homework" : "/admin/tests");
                   }}
                 >
                   удалить тест
@@ -133,6 +141,7 @@ export default function TestEditorPage({ params }: { params: Promise<{ id: strin
 
             <TeacherNote key={full.test.teacher_note} value={full.test.teacher_note} canEdit={canEdit} onSave={(v) => run(() => updateTest(full.test.id, { teacher_note: v }), "Заметка сохранена")} />
 
+            {isHw ? null : (
             <div role="tablist" className="flex w-fit flex-wrap rounded-full border border-white/10 p-1">
               {(
                 [
@@ -153,8 +162,9 @@ export default function TestEditorPage({ params }: { params: Promise<{ id: strin
                 </button>
               ))}
             </div>
+            )}
 
-            {tab === "questions" ? (
+            {tab === "questions" || isHw ? (
               <QuestionsEditor full={full} topics={topics} canEdit={canEdit} run={run} hasAttempts={finished > 0} />
             ) : tab === "publish" ? (
               <PublishPanel full={full} groups={groups} canEditGroup={(g) => manager || myGroupIds.has(g)} issues={issues} attempts={attempts.attempts} run={run} />

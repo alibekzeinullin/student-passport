@@ -103,7 +103,7 @@ function fail(error: { message: string; code?: string } | null): void {
 export async function loadTests(): Promise<{ tests: TestRow[]; sections: SectionRow[]; counts: Map<string, number>; assignments: AssignmentRow[] }> {
   const supabase = createClient();
   const [t, s, q, a] = await Promise.all([
-    supabase.from("online_tests").select("id, title, description, created_by, created_at, kind, teacher_note").order("created_at", { ascending: false }),
+    supabase.from("online_tests").select("id, title, description, created_by, created_at, kind, teacher_note").neq("kind", "homework").order("created_at", { ascending: false }),
     supabase.from("test_sections").select("id, test_id, position, title, section, minutes, calculator").order("position"),
     supabase.from("test_questions").select("section_id"),
     supabase.from("test_assignments").select("id, test_id, group_id, opens_at, closes_at, review_open, created_at, gated, access_code, code_until, mock_id"),

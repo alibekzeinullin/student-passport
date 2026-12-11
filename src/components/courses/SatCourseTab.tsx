@@ -35,6 +35,8 @@ import {
   type OfficialResult,
 } from "@/lib/sat-student";
 import { AchievementsCompact, CardHead, CommentsList, HomeworkPreview } from "@/components/sat/StudentSatParts";
+import { hwStudentStatus, SiteHomeworkRows } from "@/components/sat/SiteHomework";
+import { loadMyHomework, type MyHomework } from "@/lib/hw-site";
 import { lessonEventType, SAT_COLORS, SAT_EVENT_LABELS } from "@/lib/sat-colors";
 import { MyTests } from "@/components/tests/MyTests";
 import { StudentSatStats } from "@/components/sat/StudentSatStats";
@@ -82,6 +84,8 @@ export function SatCourseTab({
   const [info, setInfo] = useState<StudentSatInfo | null>(null);
   const [schedule, setSchedule] = useState<LessonRow[]>([]);
   const [homework, setHomework] = useState<LessonRow[]>([]);
+  // домашки на сайте (решать)
+  const [siteHw, setSiteHw] = useState<MyHomework[]>([]);
   const [results, setResults] = useState<ResultsData | null>(null);
   const [comments, setComments] = useState<CommentRow[]>([]);
   const [official, setOfficial] = useState<OfficialResult[]>([]);
@@ -117,7 +121,8 @@ export function SatCourseTab({
       loadMyMarks(studentId),
       loadHomeworkLessons(today, 20),
       loadMyTests(),
-    ]).then(([i, u, r, c, o, mk, hw, ts]) => {
+      loadMyHomework(),
+    ]).then(([i, u, r, c, o, mk, hw, ts, sh]) => {
       if (cancelled) return;
       setInfo(i);
       const sat = u.filter((l) => l.groups?.course_id === "sat");
@@ -133,6 +138,7 @@ export function SatCourseTab({
       setMarks(mk);
       setHomework(hw);
       setTests(ts);
+      setSiteHw(sh);
     });
     return () => {
       cancelled = true;
@@ -376,7 +382,8 @@ export function SatCourseTab({
         </section>
         <section className="rounded-3xl border border-gold/35 bg-gold/[0.05] px-5 py-4" aria-label="Домашнее задание">
           <CardHead title="Домашнее задание" href="/dashboard/homework" more="Вся домашка" />
-          <HomeworkPreview lessons={homework} marks={marks} limit={3} />
+          <SiteHomeworkRows items={siteHw.filter((h) => hwStudentStatus(h).open).slice(0, 2)} compact />
+          <HomeworkPreview lessons={homework} marks={marks} limit={Math.max(1, 3 - Math.min(2, siteHw.filter((h) => hwStudentStatus(h).open).length))} />
         </section>
         <section className="rounded-3xl border border-burgundy/20 bg-burgundy/[0.04] px-5 py-4" aria-label="Комментарии учителя">
           <CardHead title="Комментарии учителя" href={comments.length > 2 ? "/dashboard/comments" : undefined} more={`Все (${comments.length})`} />

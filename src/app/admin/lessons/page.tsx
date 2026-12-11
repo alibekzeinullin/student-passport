@@ -41,6 +41,7 @@ import {
 } from "@/lib/lessons";
 import { canManageSat, canOpenGroups, canRunExtra } from "@/lib/staff";
 import { ExtraRequests } from "@/components/sat/ExtraRequests";
+import { loadHwMarksForLesson } from "@/lib/hw-site";
 import { SatAttention } from "@/components/SatAttention";
 import { useLive } from "@/lib/live";
 import { lessonEventType, SAT_COLORS, SAT_EVENT_LABELS } from "@/lib/sat-colors";
@@ -429,12 +430,18 @@ function LessonPanel({
   const [moveTime, setMoveTime] = useState(hhmm(lesson.starts_at));
   const [subId, setSubId] = useState(lesson.teacher_id ?? "");
   const [loadError, setLoadError] = useState("");
+  // отметки ДЗ подставлены по домашке на сайте (название домашки)
+  const [hwAuto, setHwAuto] = useState("");
 
   useEffect(() => {
     let cancelled = false;
-    void loadRoster(lesson.id)
-      .then((r) => {
-        if (!cancelled) setRoster(r);
+    void Promise.all([loadRoster(lesson.id), loadHwMarksForLesson(lesson.id)])
+      .then(([r, hw]) => {
+        if (cancelled) return;
+        // ДЗ по домашке на сайте: пустые отметки заполняем сами, учитель может поправить
+        const filled = r.map((x) => (!x.homework && hw.get(x.student_id) ? { ...x, homework: hw.get(x.student_id)!.status } : x));
+        setHwAuto(r.some((x) => !x.homework && hw.get(x.student_id)) ? Array.from(new Set(Array.from(hw.values()).map((v) => v.titles))).join(", ") : "");
+        setRoster(filled);
       })
       .catch((err: Error) => {
         if (!cancelled) setLoadError(err.message);
@@ -554,6 +561,11 @@ function LessonPanel({
               >
                 Всем без отметки — «был»
               </button>
+            ) : null}
+            {hwAuto ? (
+              <p className="mt-3 rounded-xl border border-gold/30 bg-gold/[0.06] px-3 py-2 text-xs text-navy">
+                «ДЗ прошлого занятия» заполнено по домашке на сайте ({hwAuto}) — проверьте и сохраните.
+              </p>
             ) : null}
             <div className="mt-3 overflow-x-auto rounded-2xl border border-white/10">
               <table className="w-full min-w-[720px] text-sm">

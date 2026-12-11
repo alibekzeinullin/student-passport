@@ -130,7 +130,9 @@ with sync_playwright() as p:
 
     # будущее занятие: отметить нельзя, но можно дать замену и перенести
     page.get_by_role("button", name="Следующая неделя").click()
-    page.get_by_role("button", name=re.compile("17:00.*SAT-3B.*Практис")).first.click()
+    # ждём, пока неделя сменится (в пятницу на этой неделе тоже есть 17:00 «Практис»)
+    expect(page.get_by_text("· сегодня")).to_have_count(0)
+    page.get_by_role("button", name=re.compile("^17:00.*SAT-3B.*Практис")).first.click()
     expect(page.get_by_text("Отметки можно поставить в день занятия")).to_be_visible()
     ok(page.get_by_role("button", name="Сохранить отметки").count() == 0, "будущее занятие не отмечается")
     page.get_by_role("button", name="Замена учителя").click()

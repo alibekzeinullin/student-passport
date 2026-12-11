@@ -50,6 +50,7 @@ const ORDER = [
   "migration-meeting-reports.sql",
   "migration-links-groups.sql",
   "migration-words.sql",
+  "migration-homework-site.sql",
 ];
 
 const header = `-- TODAY Scholars — ВСЯ база одним файлом
