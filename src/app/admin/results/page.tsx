@@ -1079,7 +1079,7 @@ function BasicInfo({ basic, canEdit, today, onSave }: { basic: StudentBasic; can
       <div className="mt-3 rounded-2xl border border-white/10 bg-white/[0.02] px-4 py-3 text-sm">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <dl className="grid flex-1 gap-x-6 gap-y-1 sm:grid-cols-3">
-            <Info label="Школа" value={[basic.school, basic.class_name].filter(Boolean).join(", ")} />
+            <Info label="Школа" value={[basic.class_name, basic.school].filter(Boolean).join(" ")} />
             <Info label="День рождения" value={birthday ? `${birthday}${age !== null ? ` (${age} лет)` : ""}` : ""} />
             <div>
               <dt className="text-[11px] uppercase tracking-[0.1em] text-muted">Телефон ученика</dt>

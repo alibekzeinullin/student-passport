@@ -661,7 +661,7 @@ function StudentRow({
         <td className="px-4 py-2.5 text-navy">
           {row.full_name}
           <span className="block text-xs text-muted">
-            {[row.class_name, row.school].filter(Boolean).join(" · ")}
+            {[row.class_name, row.school].filter(Boolean).join(" ")}
           </span>
         </td>
         <td className="px-4 py-2.5">
@@ -830,7 +830,7 @@ function AddStudent({ group, roster, run, today }: { group: GroupRow; roster: Ro
                   <li key={h.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
                     <span className="text-navy">
                       {h.full_name}
-                      <span className="ml-2 text-xs text-muted">{[h.class_name, h.school].filter(Boolean).join(" · ")}</span>
+                      <span className="ml-2 text-xs text-muted">{[h.class_name, h.school].filter(Boolean).join(" ")}</span>
                     </span>
                     {already !== undefined ? (
                       <span className="text-xs text-muted">{already === group.id ? "уже в этой группе" : "в другой SAT-группе — «Перевести»"}</span>
