@@ -323,6 +323,29 @@ export async function markAtMeeting(
   return data === null ? null : Number(data);
 }
 
+/**
+ * Оценка прямо в «Домашке» ученика, без формы встречи. Баллы считаются по встречам, поэтому оценка
+ * привязывается к встрече: та, где задание уже оценивали; иначе первая встреча в день срока или позже;
+ * иначе последняя встреча до сегодня. Без встреч оценить нельзя.
+ */
+export async function gradeTask(task: Pick<HwItem, "id" | "student_id" | "due_date" | "meeting_id" | "created_at">, grade: HwGrade, today: string): Promise<void> {
+  let meetingId = task.meeting_id;
+  if (!meetingId) {
+    const { data, error } = await createClient()
+      .from("meetings")
+      .select("id, meeting_date")
+      .eq("student_id", task.student_id)
+      .lte("meeting_date", today)
+      .order("meeting_date", { ascending: true });
+    if (error) throw error;
+    const list = (data as { id: string; meeting_date: string }[]) ?? [];
+    const from = task.due_date ?? task.created_at.slice(0, 10);
+    meetingId = list.find((m) => m.meeting_date >= from)?.id ?? list[list.length - 1]?.id ?? null;
+  }
+  if (!meetingId) throw new Error("У ученика ещё нет ни одной встречи — оценка привязывается к встрече. Добавьте встречу и оцените снова.");
+  await markAtMeeting(meetingId, [{ id: task.id, grade }], null);
+}
+
 export async function saveGroup(id: string | null, name: string, archived = false): Promise<string> {
   const { data, error } = await createClient().rpc("hw_save_group", { p_id: id, p_name: name.trim(), p_archived: archived });
   if (error) throw error;

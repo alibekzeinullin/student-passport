@@ -204,7 +204,27 @@ with sync_playwright() as p:
     ok(sql(f"select count(*) from homework_items i join homework_assignments a on a.id=i.assignment_id where i.student_id='{AYLIN}' and a.title='Прочитать 2 главы книги'") == "1", "новое задание со встречи — у ученицы")
     ok(sql(f"select homework from meetings where student_id='{AYLIN}' order by created_at desc limit 1") == "Прочитать 2 главы книги", "задание записано и в журнал встречи")
     expect(hw.get_by_role("listitem", name="Прочитать 2 главы книги")).to_be_visible()
-    expect(hw.get_by_role("button", name=re.compile("Принятые задания \\(1\\)"))).to_be_visible()
+    # принятое на встрече видно в «Домашке» с выбранной оценкой 4
+    expect(hw.get_by_role("group", name="Оценка: 3 цели в Vision Map").get_by_role("button", name="4")).to_have_attribute("aria-pressed", "true")
+
+    # 5б. Оценка прямо в «Домашке», без формы встречи: ✗ / 1–5, итог «домашки дня»
+    new_item = sql(f"select i.id from homework_items i join homework_assignments a on a.id=i.assignment_id where i.student_id='{AYLIN}' and a.title='Прочитать 2 главы книги'")
+    grp = hw.get_by_role("group", name="Оценка: Прочитать 2 главы книги")
+    grp.get_by_role("button", name="5").click()
+    expect(grp.get_by_role("button", name="5")).to_have_attribute("aria-pressed", "true")
+    ok(sql(f"select mentor_mark || '|' || quality from homework_items where id='{new_item}'") == "done|5", "оценка 5 из «Домашки» сохранена")
+    ok(sql(f"select meeting_id is not null from homework_items where id='{new_item}'") == "t", "оценка привязана к встрече (для баллов)")
+    expect(hw.get_by_test_id("hw-day-summary").first).to_be_visible()
+    day = hw.locator("div[aria-label^='Домашка к']").filter(has=page.get_by_role("group", name="Оценка: Прочитать 2 главы книги"))
+    expect(day.get_by_test_id("hw-day-summary")).to_contain_text("итог 5/5")
+    grp.get_by_role("button", name="✗").click()
+    expect(grp.get_by_role("button", name="✗")).to_have_attribute("aria-pressed", "true")
+    expect(day.get_by_test_id("hw-day-summary")).to_contain_text("сделано 0 из 1")
+    expect(day.get_by_test_id("hw-day-summary")).to_contain_text("итог 0/5")
+    grp.get_by_role("button", name="✗").click()  # повторный клик — снять оценку
+    expect(grp.get_by_role("button", name="✗")).to_have_attribute("aria-pressed", "false")
+    ok(sql(f"select coalesce(mentor_mark,'-') || '|' || carry_count from homework_items where id='{new_item}'") == "-|0", "оценка снята, переноса нет")
+    page.screenshot(path=f"{SHOTS}/hw-inline-grading.png", full_page=True)
 
     # 6. Тимур: на встрече ✗ → перенос, «перенесено» и долг у ментора
     page.goto(f"{BASE}/admin/students/{TIMUR}")

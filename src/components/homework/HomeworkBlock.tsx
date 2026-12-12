@@ -12,6 +12,8 @@ import {
   daysBetween,
   fmtDue,
   fmtSize,
+  gradeOf,
+  gradeTask,
   HW_MARK_LABELS,
   HW_SECTION_HREF,
   HW_STATUS_LABELS,
@@ -19,6 +21,7 @@ import {
   isClosed,
   isOverdue,
   loadStudentTasks,
+  meetingHwScore,
   notifyHomeworkChanged,
   onHomeworkChanged,
   removeHwFile,
@@ -26,6 +29,7 @@ import {
   setMentorComment,
   updateSubmission,
   uploadHwFile,
+  type HwGrade,
   type HwStatus,
   type HwTask,
 } from "@/lib/homework";
@@ -41,7 +45,8 @@ const STATUS_STYLE: Record<HwStatus, string> = {
 /**
  * «Домашка» ученика. Ученик отмечает, что сделал, и сдаёт ссылку / файл / ответ;
  * ментор видит сдачу, пишет комментарий и может дать задание только этому ученику.
- * Подтверждение ✓ / ½ / ✗ — в форме встречи.
+ * Ментор оценивает прямо здесь (✗ или 1–5) или в форме встречи; задания сгруппированы по сроку,
+ * у каждой группы — итог «домашки дня».
  */
 export function HomeworkBlock({
   studentId,
@@ -138,19 +143,21 @@ export function HomeworkBlock({
         />
       ) : null}
 
-      {open.length ? (
+      {mode === "admin" && tasks?.length ? (
+        <AdminDays tasks={tasks} today={today} onChanged={reload} />
+      ) : open.length ? (
         <ul className="mt-4 space-y-3">
           {open.map((t) => (
             <TaskCard key={t.id} task={t} mode={mode} today={today} onChanged={reload} />
           ))}
         </ul>
-      ) : tasks !== null && !adding ? (
+      ) : tasks !== null && !adding && !(mode === "admin" && tasks.length) ? (
         <p className="mt-4 rounded-2xl border border-emerald-400/25 bg-emerald-400/[0.06] px-4 py-3 text-sm text-navy">
           {mode === "student" ? "Всё сдано — новых заданий пока нет." : "У ученика нет открытых заданий."}
         </p>
       ) : null}
 
-      {closed.length ? (
+      {closed.length && mode === "student" ? (
         <div className="mt-4">
           <button type="button" onClick={() => setShowDone((v) => !v)} className="text-sm text-muted hover:text-navy" aria-expanded={showDone}>
             {showDone ? "▲" : "▼"} Принятые задания ({closed.length})
@@ -165,6 +172,110 @@ export function HomeworkBlock({
         </div>
       ) : null}
     </section>
+  );
+}
+
+const r1 = (n: number) => String(n).replace(".", ",");
+
+/** Итог «домашки дня»: по заданиям с одним сроком — как на встрече (количество, качество, итог из 5). */
+function DaySummary({ tasks }: { tasks: HwTask[] }) {
+  const grades = tasks.map(gradeOf);
+  const graded = grades.filter((g) => g !== null).length;
+  const s = meetingHwScore(grades);
+  if (!graded) return <span className="text-xs text-muted">не оценено · {tasks.length} {tasks.length === 1 ? "задание" : tasks.length < 5 ? "задания" : "заданий"}</span>;
+  const done = grades.filter((g) => g !== null && g !== "x").length;
+  return (
+    <span className="flex flex-wrap items-center gap-2 text-xs" data-testid="hw-day-summary">
+      <span className="text-muted">сделано {done} из {graded}</span>
+      {s.quality !== null ? <span className="text-muted">· качество {r1(s.quality)}</span> : null}
+      <span className={`rounded-full border px-2.5 py-0.5 font-semibold ${s.total !== null && s.total >= 4 ? "border-emerald-400/50 bg-emerald-400/10 text-emerald-300" : s.total !== null && s.total >= 2.5 ? "border-gold/50 bg-gold/10 text-gold" : "border-burgundy/50 bg-burgundy/15 text-[#f3b8c3]"}`}>
+        итог {s.total !== null ? r1(s.total) : "—"}/5
+      </span>
+      {graded < tasks.length ? <span className="text-muted">· оценено {graded} из {tasks.length}</span> : null}
+    </span>
+  );
+}
+
+/** Ментор: задания по дням срока — сверху то, что ещё не оценено; прошлые дни свёрнуты. */
+function AdminDays({ tasks, today, onChanged }: { tasks: HwTask[]; today: string; onChanged: () => Promise<void> }) {
+  const [showOld, setShowOld] = useState(false);
+  const days = useMemo(() => {
+    const map = new Map<string, HwTask[]>();
+    for (const t of tasks) {
+      const k = t.due_date ?? "";
+      map.set(k, [...(map.get(k) ?? []), t]);
+    }
+    return [...map.entries()]
+      .map(([due, list]) => ({
+        due,
+        list: list.sort((a, b) => a.created_at.localeCompare(b.created_at)),
+        pending: list.some((t) => gradeOf(t) === null || (gradeOf(t) === "x" && !isClosed(t))),
+      }))
+      .sort((a, b) => (b.due || "9999").localeCompare(a.due || "9999"));
+  }, [tasks]);
+  // открытые дни + оценённые за последние 2 недели (видно итог); старше — под «Прошлые дни»
+  const recent = addDays(today, -14);
+  const active = days.filter((d) => d.pending || !d.due || d.due >= recent);
+  const past = days.filter((d) => !active.includes(d));
+  const shown = days.filter((d) => active.includes(d) || showOld);
+  const hidden = showOld ? 0 : past.length;
+
+  return (
+    <div className="mt-4 space-y-5">
+      {shown.map((d) => (
+        <div key={d.due || "none"} aria-label={`Домашка к ${d.due ? fmtDue(d.due) : "без срока"}`}>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2">
+            <p className="text-sm font-semibold text-navy">{d.due ? `Домашка к ${fmtDue(d.due)}` : "Без срока"}</p>
+            <DaySummary tasks={d.list} />
+          </div>
+          <ul className="space-y-3">
+            {d.list.map((t) => (
+              <TaskCard key={t.id} task={t} mode="admin" today={today} onChanged={onChanged} compact={isClosed(t)} />
+            ))}
+          </ul>
+        </div>
+      ))}
+      {past.length ? (
+        <button type="button" onClick={() => setShowOld((v) => !v)} className="text-sm text-muted hover:text-navy" aria-expanded={showOld}>
+          {showOld ? "▲ Скрыть прошлые дни" : `▼ Прошлые дни (${hidden})`}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+const GRADES: Exclude<HwGrade, null>[] = ["x", 1, 2, 3, 4, 5];
+
+/** ✗ — не сделано, 1–5 — сделано (качество). Повторный клик по выбранной оценке — снять. */
+function GradeButtons({ task, today, run, busy }: { task: HwTask; today: string; run: (fn: () => Promise<void>) => Promise<void>; busy: boolean }) {
+  const current = gradeOf(task);
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label={`Оценка: ${task.assignment.title}`}>
+      <span className="mr-1 text-xs text-muted">Оценка:</span>
+      {GRADES.map((g) => {
+        const on = current === g;
+        const base = "h-8 min-w-8 rounded-full border px-2 text-sm leading-none transition disabled:opacity-50";
+        const tone = on
+          ? g === "x"
+            ? "border-burgundy/60 bg-burgundy/30 text-[#f3b8c3] font-semibold"
+            : "border-gold bg-gold text-[#1b2232] font-semibold"
+          : "border-white/15 text-navy/80 hover:border-gold/60 hover:text-navy";
+        return (
+          <button
+            key={String(g)}
+            type="button"
+            disabled={busy}
+            aria-pressed={on}
+            title={g === "x" ? "Не сделано" : `Сделано, качество ${g} из 5`}
+            onClick={() => void run(() => gradeTask(task, on ? null : g, today))}
+            className={`${base} ${tone}`}
+          >
+            {g === "x" ? "✗" : g}
+          </button>
+        );
+      })}
+      {task.status === "done" && current === null ? <span className="ml-1 text-xs text-emerald-300">ученик сдал — оцените</span> : null}
+    </div>
   );
 }
 
@@ -239,7 +350,7 @@ function TaskCard({
               </span>
             ) : null}
             {!closed && task.mentor_mark ? (
-              <span className="text-xs text-muted">на встрече: {HW_MARK_LABELS[task.mentor_mark].toLowerCase()}</span>
+              <span className="text-xs text-muted">оценка: {HW_MARK_LABELS[task.mentor_mark].toLowerCase()}</span>
             ) : null}
             {mode === "admin" && !closed ? (
               <span className={`rounded-full border px-2.5 py-0.5 text-xs ${STATUS_STYLE[task.status]}`}>{HW_STATUS_LABELS[task.status]}</span>
@@ -252,6 +363,8 @@ function TaskCard({
           </button>
         ) : null}
       </div>
+
+      {mode === "admin" ? <GradeButtons task={task} today={today} run={run} busy={busy} /> : null}
 
       {!compact && (a.description || a.resource_url || href) ? (
         <div className="mt-2 space-y-1.5 text-sm">
