@@ -158,7 +158,7 @@ export async function POST(request: Request) {
       const content = await loadBlocks(caller, files);
       content.push({
         type: "text",
-        text: `These files contain ${kindHint}. Find its modules (sections) in order. Use question numbers exactly as printed (numbering often restarts in each module). If the file has no module headings, treat all questions as one module and decide Reading and Writing vs Math from the content.`,
+        text: `These files contain ${kindHint}. Find its modules (sections) in order. Use question numbers exactly as printed (numbering often restarts in each module). If the file has no module headings, treat all questions as one module and decide Reading and Writing vs Math from the content. Never split one continuous list of questions into parts by yourself: a new module starts only at a module/section heading in the file or where the numbering restarts.`,
       });
       const out = await callTool<Record<string, unknown>>({ system: COMMON, content, tool: OUTLINE_TOOL, maxTokens: 4000 });
       return Response.json(out);

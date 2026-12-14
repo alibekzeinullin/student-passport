@@ -1,5 +1,5 @@
 // Поддельный Claude API для e2e загрузки тестов через ИИ (порт 3998).
-// POST /mode {"mode":"ok"|"401"|"429once"} — переключить поведение; GET /log — что приходило.
+// POST /mode {"mode":"ok"|"401"|"429once"|"split"} — переключить поведение; GET /log — что приходило.
 // Запрос без инструментов (отчёт после встречи) — пишется в fake-anthropic.log и получает готовый текст;
 // если в заметках «СЛОМАЙСЯ» — ошибка 529 (проверка запасного шаблона).
 import http from "node:http";
@@ -54,7 +54,19 @@ http
         return send(429, { type: "error", error: { type: "rate_limit_error", message: "rate limited" } }, { "retry-after": "1" });
       }
       let input;
-      if (tool === "test_outline") {
+      if (tool === "test_outline" && mode === "split") {
+        // ИИ сам разрезал один сплошной список вопросов на куски — сайт должен склеить
+        input = {
+          title: "Week 1 Practice E2E",
+          modules: [
+            { title: "Reading and Writing — Practice, questions 1–2", section: "verbal", minutes: 10, calculator: false, first_question: 1, last_question: 2, page_from: 0, page_to: 0 },
+            { title: "Reading and Writing — Practice, questions 3–3", section: "verbal", minutes: 5, calculator: false, first_question: 3, last_question: 3, page_from: 0, page_to: 0 },
+          ],
+          answer_key: "partial",
+          answer_key_pages: [],
+          notes: [],
+        };
+      } else if (tool === "test_outline") {
         input = {
           title: "Bluebook Practice E2E",
           modules: [

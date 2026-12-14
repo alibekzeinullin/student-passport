@@ -99,6 +99,19 @@ try:
         opts = sql(f"select q.options::text from test_questions q join test_sections s on s.id=q.section_id where s.test_id='{TEST}' and s.position=1 and q.position=2")
         ok('"She wrote."' in opts and "A)" not in opts, f"буквы «A)» убраны из вариантов ({opts})")
         ok(sql(f"select kind from online_tests where id='{TEST}'") == "full_mock", "тип теста — Full mock")
+        # 3. ИИ разрезал один список вопросов на куски «1–2» и «3–3» — склеиваем в один модуль
+        fake("/mode", {"mode": "split"})
+        page.goto(BASE + "/admin/tests")
+        page.locator("#new-kind").select_option("practice")
+        page.get_by_label("Файлы теста для ИИ").set_input_files(PDF)
+        expect(page.get_by_text(re.compile(r"Модулей: 1 · вопросов: 3"))).to_be_visible(timeout=90000)
+        page.get_by_role("button", name="Создать тест и открыть редактор").click()
+        page.wait_for_url(re.compile(r"/admin/tests/[0-9a-f-]+$"), timeout=30000)
+        T2 = page.url.rsplit("/", 1)[1]
+        got = sql(f"select count(*) || '|' || string_agg(title || '|' || minutes, ';') from test_sections where test_id='{T2}'")
+        ok(got == "1|Reading and Writing — Practice|15", f"разрезанный ИИ список склеен в один модуль, время сложено ({got})")
+        ok(any(c["tool"] == "test_outline" and "Never split one continuous list" in c["text"] for c in fake("/log")), "ИИ просят не резать сплошной список")
+        fake("/mode", {"mode": "ok"})
         ok(not errors, "без ошибок на страницах" + (f": {errors[:2]}" if errors else ""))
         browser.close()
 finally:

@@ -104,7 +104,7 @@ export async function aiImport(
 
     opts.onProgress("ИИ читает файл и ищет модули…");
     const outline = await api<Outline>({ action: "outline", files: refs, kind: opts.kind });
-    const modules = (outline.modules ?? []).filter((m) => m.last_question >= m.first_question);
+    const modules = mergeSplitModules((outline.modules ?? []).filter((m) => m.last_question >= m.first_question));
     if (!modules.length) throw new Error("ИИ не нашёл в файле вопросов. Проверьте, что это тест, и что страницы читаются.");
 
     const topicNames = {
@@ -146,6 +146,31 @@ export async function aiImport(
   } finally {
     if (refs.length) void api({ action: "cleanup", files: refs }).catch(() => undefined);
   }
+}
+
+/**
+ * ИИ иногда режет один сплошной список вопросов на куски («questions 1–10», «11–20»).
+ * Настоящие модули SAT нумеруются заново, поэтому соседние куски одного предмета, где нумерация
+ * продолжается (11 после 10), склеиваем в один модуль; время складываем.
+ */
+export function mergeSplitModules(list: OutlineModule[]): OutlineModule[] {
+  const out: OutlineModule[] = [];
+  for (const m of list) {
+    const prev = out[out.length - 1];
+    if (prev && prev.section === m.section && m.first_question === prev.last_question + 1) {
+      const pages = [prev.page_from, prev.page_to, m.page_from, m.page_to].filter((x) => x > 0);
+      out[out.length - 1] = {
+        ...prev,
+        title: prev.title.replace(/[\s,·—–-]*(questions?|вопросы?|q\.?)\s*\d+\s*[–—-]\s*\d+\s*$/i, "").trim() || prev.title,
+        minutes: Math.min(240, (prev.minutes || 0) + (m.minutes || 0)),
+        calculator: prev.calculator || m.calculator,
+        last_question: m.last_question,
+        page_from: pages.length ? Math.min(...pages) : 0,
+        page_to: pages.length ? Math.max(...pages) : 0,
+      };
+    } else out.push({ ...m });
+  }
+  return out;
 }
 
 function assemble(outline: Outline, modules: OutlineModule[], got: AiQuestion[][], fallbackTitle: string): ImportResult {
