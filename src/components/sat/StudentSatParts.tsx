@@ -139,7 +139,7 @@ function plainHomework(text: string): string {
 }
 
 /** Карточка на главной — как «Ближайшие занятия»: короткие строки, всё целиком — на странице «Домашка». */
-export function HomeworkPreview({ lessons, marks, limit = 3 }: { lessons: LessonRow[]; marks: MyMark[]; limit?: number }) {
+export function HomeworkPreview({ lessons, marks, limit = 3, wrap = false }: { lessons: LessonRow[]; marks: MyMark[]; limit?: number; wrap?: boolean }) {
   const current = currentIds(lessons);
   const list = lessons.filter((l) => !l.no_homework || current.has(l.id)).slice(0, limit);
   const markOf = (id: string) => marks.find((m) => m.lesson_id === id)?.homework ?? null;
@@ -154,7 +154,7 @@ export function HomeworkPreview({ lessons, marks, limit = 3 }: { lessons: Lesson
           <li key={l.id}>
             <Link
               href="/dashboard/homework"
-              className="flex items-center gap-3 rounded-xl border-l-4 bg-white/70 px-3 py-2 transition hover:bg-white"
+              className={`flex gap-3 rounded-xl border-l-4 bg-white/70 px-3 py-2 transition hover:bg-white ${wrap ? "items-start" : "items-center"}`}
               style={{ borderLeftColor: sub.color }}
             >
               <span className="w-20 shrink-0 text-xs text-muted">
@@ -164,7 +164,7 @@ export function HomeworkPreview({ lessons, marks, limit = 3 }: { lessons: Lesson
                 {fmtDay(l.lesson_date)}
               </span>
               <span className="min-w-0 flex-1 text-sm text-navy">
-                <span className={`block truncate ${now ? "font-medium" : ""}`}>{l.no_homework ? "Домашнего задания нет" : plainHomework(l.homework ?? "")}</span>
+                <span className={`block ${wrap ? "whitespace-pre-line break-words" : "truncate"} ${now ? "font-medium" : ""}`}>{l.no_homework ? "Домашнего задания нет" : plainHomework(l.homework ?? "")}</span>
                 <span className={`block truncate text-xs ${now ? "text-gold" : hwTone(hw)}`}>
                   {now ? "к следующему занятию" : l.no_homework ? "" : hw ? HW_LABEL[hw] : "ещё не проверено"}
                 </span>
@@ -332,9 +332,10 @@ export function AchievementsCompact({ list, earnedLimit = 4 }: { list: Achieveme
 }
 
 /** Каркас отдельной страницы SAT ученика («все домашки», «все комментарии» и т.д.). */
-export function SatSubPageShell({ title, children, wide = false }: { title: string; children: ReactNode; wide?: boolean }) {
+/** Подстраницы кабинета SAT — той же ширины, что и сам кабинет (wide оставлен для совместимости) */
+export function SatSubPageShell({ title, children }: { title: string; children: ReactNode; wide?: boolean }) {
   return (
-    <div className={`sp-rise mx-auto min-w-0 space-y-5 px-4 py-6 sm:px-6 sm:py-8 ${wide ? "max-w-6xl" : "max-w-3xl"}`}>
+    <div className="sp-rise mx-auto w-full min-w-0 max-w-[1920px] space-y-5 px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
       <Link href="/dashboard" className="text-sm text-muted hover:text-navy">
         ← В кабинет
       </Link>

@@ -9,6 +9,7 @@ import { loadMyTests, type MyTest } from "@/lib/tests";
 import { useLive } from "@/lib/live";
 import { SAT_COLORS, SAT_EVENT_LABELS, type SatEventType } from "@/lib/sat-colors";
 import { buildScheduleItems, ScheduleList } from "@/components/sat/StudentSchedule";
+import { loadMySatTeachers, type SatTeacher } from "@/lib/sat-feedback";
 
 /** Всё расписание SAT ученика: по неделям, по дням, с фильтром по виду (Math, Verbal, практисы, моки…). */
 export default function StudentSchedulePage() {
@@ -19,6 +20,10 @@ export default function StudentSchedulePage() {
   const [tests, setTests] = useState<MyTest[]>([]);
   const [acked, setAcked] = useState<Set<string>>(new Set());
   const [hidden, setHidden] = useState<Set<SatEventType>>(new Set());
+  const [teachers, setTeachers] = useState<SatTeacher[]>([]);
+  useEffect(() => {
+    void loadMySatTeachers().then(setTeachers);
+  }, []);
   const weekEnd = addDays(weekStart, 6);
 
   const load = useCallback(async () => {
@@ -48,7 +53,7 @@ export default function StudentSchedulePage() {
 
   return (
     <RequireAuth role="student">
-      <div className="sp-rise mx-auto min-w-0 max-w-3xl space-y-5 px-4 py-6 sm:px-6 sm:py-8">
+      <div className="sp-rise mx-auto w-full min-w-0 max-w-[1920px] space-y-5 px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
         <Link href="/dashboard" className="text-sm text-muted hover:text-navy">
           ← В кабинет
         </Link>
@@ -112,7 +117,7 @@ export default function StudentSchedulePage() {
                     {label}, {fmtDay(day)}
                     {day === today ? " · сегодня" : ""}
                   </p>
-                  <div className="mt-2">{list.length ? <ScheduleList items={list} today={today} acked={acked} onAck={onAck} showDate={false} /> : <p className="text-sm text-muted">—</p>}</div>
+                  <div className="mt-2">{list.length ? <ScheduleList items={list} today={today} acked={acked} onAck={onAck} showDate={false} teachers={teachers} /> : <p className="text-sm text-muted">—</p>}</div>
                 </section>
               );
             })}

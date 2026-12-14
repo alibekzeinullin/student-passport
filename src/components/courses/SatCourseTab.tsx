@@ -8,7 +8,6 @@ import {
   addDays,
   courseWeek,
   fmtDay,
-  hhmm,
   isoDate,
   loadAcks,
   loadStudentSatInfo,
@@ -34,16 +33,16 @@ import {
   type MyMark,
   type OfficialResult,
 } from "@/lib/sat-student";
-import { AchievementsCompact, CardHead, CommentsList, HomeworkPreview } from "@/components/sat/StudentSatParts";
+import { AchievementsCompact, CardHead, HomeworkPreview } from "@/components/sat/StudentSatParts";
+import { loadMySatTeachers, loadSatFeedback, type SatFeedback, type SatTeacher } from "@/lib/sat-feedback";
 import { hwStudentStatus, SiteHomeworkRows } from "@/components/sat/SiteHomework";
 import { loadMyHomework, type MyHomework } from "@/lib/hw-site";
-import { lessonEventType, SAT_COLORS, SAT_EVENT_LABELS } from "@/lib/sat-colors";
 import { MyTests } from "@/components/tests/MyTests";
 import { StudentSatStats } from "@/components/sat/StudentSatStats";
 import { Redo } from "@/components/sat/Redo";
 import {
   buildScheduleItems,
-  endTime,
+  nextDaysItems,
   ScheduleLegend,
   ScheduleList,
 } from "@/components/sat/StudentSchedule";
@@ -96,6 +95,8 @@ export function SatCourseTab({
   const [statsOpen, setStatsOpen] = useState(false);
   // динамика по мокам открыта сразу; ученик может её скрыть
   const [showChart, setShowChart] = useState(true);
+  const [feedback, setFeedback] = useState<SatFeedback[]>([]);
+  const [teachers, setTeachers] = useState<SatTeacher[]>([]);
   // учитель добавил урок, домашку или результаты — вкладка обновится сама
   useLive(
     [
@@ -122,7 +123,9 @@ export function SatCourseTab({
       loadHomeworkLessons(today, 20),
       loadMyTests(),
       loadMyHomework(),
-    ]).then(([i, u, r, c, o, mk, hw, ts, sh]) => {
+      loadSatFeedback(studentId),
+      loadMySatTeachers(),
+    ]).then(([i, u, r, c, o, mk, hw, ts, sh, fb, th]) => {
       if (cancelled) return;
       setInfo(i);
       const sat = u.filter((l) => l.groups?.course_id === "sat");
@@ -139,6 +142,8 @@ export function SatCourseTab({
       setHomework(hw);
       setTests(ts);
       setSiteHw(sh);
+      setFeedback(fb);
+      setTeachers(th);
     });
     return () => {
       cancelled = true;
@@ -202,30 +207,24 @@ export function SatCourseTab({
   const last = points.at(-1) ?? null;
   const path = pathToTarget(
     points[0]?.total ?? null,
-    last?.total ?? null,
+    points.length ? Math.max(...points.map((x) => x.total)) : null,
     target,
   );
 
-  // На главной — только эта неделя; всё расписание — на отдельной странице
-  const weekItems = buildScheduleItems(
-    schedule,
-    tests,
-    today,
-    addDays(today, 6),
-  );
+  // На главной — сегодня и следующий день с занятиями; всё расписание — на отдельной странице
+  const nowHm = new Date().toTimeString().slice(0, 5);
+  const nearItems = nextDaysItems(buildScheduleItems(schedule, tests, today, addDays(today, 27)), today, nowHm);
   const onAck = async (id: string) => {
     await ackLesson(id);
     setAcked((prev) => new Set(prev).add(id));
   };
 
-  // Ближайшие занятия: ещё не закончившиеся сегодня и дальше
-  const nowHm = new Date().toTimeString().slice(0, 5);
-  const nextLessons = schedule
-    .filter((l) => l.lesson_date > today || (l.lesson_date === today && endTime(l.starts_at, l.duration_min ?? 90) > nowHm))
-    .slice(0, 3);
   const first = points[0] ?? null;
+  // Главный балл — лучший за всё время; последний мок — рядом, мельче
+  const best = points.length ? points.reduce((a, b) => (b.total > a.total ? b : a)) : null;
+  const openSiteHw = siteHw.filter((h) => hwStudentStatus(h).open);
+  const HW_LIMIT = 3;
   const earnedCount = achievements.filter((a) => a.earned).length;
-  const SCHEDULE_LIMIT = 8;
 
   return (
     <div className="space-y-4">
@@ -263,7 +262,7 @@ export function SatCourseTab({
 
         <div className="border-t border-navy/10 bg-gold/[0.05] px-5 py-5 lg:border-l lg:border-t-0">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[11px] uppercase tracking-[0.14em] text-muted">{last ? "Результат" : "Цель"}</p>
+            <p className="text-[11px] uppercase tracking-[0.14em] text-muted">{last ? "Мой лучший результат" : "Цель"}</p>
             <button
               type="button"
               onClick={() => setStatsOpen((v) => !v)}
@@ -273,27 +272,35 @@ export function SatCourseTab({
               {statsOpen ? "Свернуть статистику ▲" : "Вся статистика ▼"}
             </button>
           </div>
-          {last ? (
+          {last && best ? (
             <>
-              <p className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <span className="text-5xl font-light leading-none tracking-tight text-navy">{last.total}</span>
-                <span className="text-base text-muted">из 1600</span>
-                {first && points.length > 1 && last.total - first.total !== 0 ? (
-                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${last.total > first.total ? "bg-emerald-500/10 text-emerald-700" : "bg-burgundy/10 text-burgundy"}`}>
-                    {last.total > first.total ? "+" : ""}
-                    {last.total - first.total} с начала
-                  </span>
-                ) : null}
-              </p>
-              <p className="mt-1 text-xs text-muted">
-                по {last.official ? "официальному SAT" : last.label}
-                {target ? (
-                  <>
-                    {" "}
-                    · цель <span className="font-semibold text-gold">{target}</span>
-                  </>
-                ) : null}
-              </p>
+              <div className="mt-1 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+                <div>
+                  <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <span className="text-5xl font-light leading-none tracking-tight text-navy">{best.total}</span>
+                    <span className="text-base text-muted">из 1600</span>
+                    {first && points.length > 1 && best.total - first.total > 0 ? (
+                      <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">+{best.total - first.total} с начала</span>
+                    ) : null}
+                  </p>
+                  <p className="mt-1 text-xs text-muted">
+                    {best.official ? "официальный SAT" : best.label}
+                    {target ? (
+                      <>
+                        {" "}
+                        · цель <span className="font-semibold text-gold">{target}</span>
+                      </>
+                    ) : null}
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-navy/10 bg-white/70 px-3 py-2 text-right" aria-label="Последний результат">
+                  <p className="text-[11px] uppercase tracking-[0.12em] text-muted">{last.official ? "Последний SAT" : "Последний мок"}</p>
+                  <p className="mt-0.5 text-2xl font-medium leading-none tabular-nums text-navy">{last.total}</p>
+                  <p className="mt-1 max-w-[9rem] truncate text-[11px] text-muted" title={last.label}>
+                    {last.official ? fmt(last.date) : last.label}
+                  </p>
+                </div>
+              </div>
               {path !== null && target ? (
                 <div className="mt-3">
                   <div className="h-2.5 rounded-full bg-navy/10">
@@ -301,8 +308,8 @@ export function SatCourseTab({
                   </div>
                   <p className="mt-1 flex justify-between text-[11px] text-muted">
                     <span>старт {first?.total ?? "—"}</span>
-                    <span className={last.total >= target ? "font-semibold text-emerald-700" : ""}>
-                      {last.total >= target ? "цель достигнута" : `осталось ${target - last.total}`}
+                    <span className={best.total >= target ? "font-semibold text-emerald-700" : ""}>
+                      {best.total >= target ? "цель достигнута" : `осталось ${target - best.total}`}
                     </span>
                     <span>{target}</span>
                   </p>
@@ -351,44 +358,14 @@ export function SatCourseTab({
         </section>
       ) : null}
 
-      {/* 2. Сегодня: ближайшие занятия · домашка · комментарии учителя (у каждого — лимит и «все →») */}
-      <div className="grid items-start gap-3 lg:grid-cols-3">
-        <section className="rounded-3xl border border-[#3b6fd8]/30 bg-[#3b6fd8]/[0.05] px-5 py-4" aria-label="Ближайшие занятия">
-          <CardHead title="Ближайшие занятия" href="/dashboard/schedule" more="Расписание" />
-          {nextLessons.length ? (
-            <ul className="mt-3 space-y-2">
-              {nextLessons.map((l, i) => {
-                const type = lessonEventType(l);
-                return (
-                  <li key={l.id} className="flex items-center gap-3 rounded-xl border-l-4 bg-white/70 px-3 py-2" style={{ borderLeftColor: SAT_COLORS[type] }}>
-                    <span className="w-20 shrink-0 text-xs text-muted">
-                      <span className={`block font-semibold ${i === 0 ? "text-navy" : ""}`}>{dayLabel(l.lesson_date, today)}</span>
-                      {hhmm(l.starts_at)}
-                    </span>
-                    <span className="min-w-0 text-sm text-navy">
-                      <span className="block truncate font-medium">
-                        {SAT_EVENT_LABELS[type]}
-                        {l.title ? ` · ${l.title}` : ""}
-                      </span>
-                      {l.topic ? <span className="block truncate text-xs text-muted">{l.topic}</span> : null}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p className="mt-3 text-sm text-muted">Ближайших занятий нет.</p>
-          )}
-        </section>
-        <section className="rounded-3xl border border-gold/35 bg-gold/[0.05] px-5 py-4" aria-label="Домашнее задание">
+      {/* 2. Домашка · сильные стороны и точки роста — две равные карточки на всю ширину */}
+      <div className="grid gap-3 lg:grid-cols-2">
+        <section className="flex flex-col rounded-3xl border border-gold/35 bg-gold/[0.05] px-5 py-4" aria-label="Домашнее задание">
           <CardHead title="Домашнее задание" href="/dashboard/homework" more="Вся домашка" />
-          <SiteHomeworkRows items={siteHw.filter((h) => hwStudentStatus(h).open).slice(0, 2)} compact />
-          <HomeworkPreview lessons={homework} marks={marks} limit={Math.max(1, 3 - Math.min(2, siteHw.filter((h) => hwStudentStatus(h).open).length))} />
+          <SiteHomeworkRows items={openSiteHw.slice(0, HW_LIMIT)} compact wrap />
+          {openSiteHw.length < HW_LIMIT ? <HomeworkPreview lessons={homework} marks={marks} limit={HW_LIMIT - openSiteHw.length} wrap /> : null}
         </section>
-        <section className="rounded-3xl border border-burgundy/20 bg-burgundy/[0.04] px-5 py-4" aria-label="Комментарии учителя">
-          <CardHead title="Комментарии учителя" href={comments.length > 2 ? "/dashboard/comments" : undefined} more={`Все (${comments.length})`} />
-          <CommentsList comments={comments} limit={2} clamp />
-        </section>
+        <FeedbackCard feedback={feedback} commentsCount={comments.length} />
       </div>
 
       {/* 3. Слева: тесты, что перерешать, динамика. Справа: расписание на 7 дней, награды */}
@@ -416,19 +393,15 @@ export function SatCourseTab({
         </div>
         <div className="order-first min-w-0 space-y-3 lg:order-none lg:col-span-2">
           <section className="sp-glass rounded-3xl border px-5 py-4">
-            <CardHead
-              title="Расписание · 7 дней"
-              href="/dashboard/schedule"
-              more={weekItems.length > SCHEDULE_LIMIT ? `Всё (${weekItems.length})` : "Всё расписание"}
-            />
+            <CardHead title="Расписание" href="/dashboard/schedule" more="Всё расписание" />
             <div className="mt-1">
-              <ScheduleLegend items={weekItems.slice(0, SCHEDULE_LIMIT)} />
+              <ScheduleLegend items={nearItems} />
             </div>
             <div className="mt-3">
-              {weekItems.length ? (
-                <ScheduleList items={weekItems.slice(0, SCHEDULE_LIMIT)} today={today} acked={acked} onAck={onAck} compact />
+              {nearItems.length ? (
+                <ScheduleList items={nearItems} today={today} acked={acked} onAck={onAck} compact teachers={teachers} />
               ) : (
-                <p className="text-sm text-muted">На этой неделе ничего нет.</p>
+                <p className="text-sm text-muted">Ближайших занятий нет.</p>
               )}
             </div>
           </section>
@@ -443,10 +416,46 @@ export function SatCourseTab({
   );
 }
 
-function dayLabel(d: string, today: string): string {
-  if (d === today) return "Сегодня";
-  if (d === addDays(today, 1)) return "Завтра";
-  return new Date(`${d}T00:00:00`).toLocaleDateString("ru-RU", { weekday: "short", day: "numeric", month: "short" });
+/** «Мои сильные стороны» и «Мои точки роста» — до трёх пунктов от учителя Verbal и учителя Math */
+function FeedbackCard({ feedback, commentsCount }: { feedback: SatFeedback[]; commentsCount: number }) {
+  const rows = (key: "strengths" | "growth") =>
+    (["verbal", "math"] as const).flatMap((subject) =>
+      (feedback.find((f) => f.subject === subject)?.[key] ?? []).map((text, i) => ({ key: `${subject}-${i}`, subject, text })),
+    );
+  const block = (title: string, key: "strengths" | "growth", mark: string, markColor: string) => {
+    const list = rows(key);
+    return (
+      <div>
+        <h4 className="text-sm font-semibold text-navy">{title}</h4>
+        {list.length ? (
+          <ul className="mt-1.5 space-y-1.5">
+            {list.map((r) => (
+              <li key={r.key} className="flex items-start gap-2 text-sm text-navy">
+                <span aria-hidden="true" className="mt-0.5 shrink-0 font-semibold" style={{ color: markColor }}>
+                  {mark}
+                </span>
+                <span className="min-w-0 flex-1 break-words">{r.text}</span>
+                <span className="mt-0.5 shrink-0 text-[11px] font-semibold" style={{ color: r.subject === "math" ? MATH : VERBAL }}>
+                  {r.subject === "math" ? "Math" : "Verbal"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-1.5 text-sm text-muted">Учителя заполнят после первых занятий.</p>
+        )}
+      </div>
+    );
+  };
+  return (
+    <section className="flex flex-col rounded-3xl border border-burgundy/20 bg-burgundy/[0.04] px-5 py-4" aria-label="Сильные стороны и точки роста">
+      <CardHead title="От учителей" href={commentsCount ? "/dashboard/comments" : undefined} more={`Все комментарии (${commentsCount})`} />
+      <div className="mt-3 grid gap-4 sm:grid-cols-2">
+        {block("Мои сильные стороны", "strengths", "✓", "#2f9e5b")}
+        {block("Мои точки роста", "growth", "↗", "#c0392b")}
+      </div>
+    </section>
+  );
 }
 
 /** Раздел в цели: сейчас, полоска до 800, рост с начала и лучший результат. */

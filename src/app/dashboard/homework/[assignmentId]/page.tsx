@@ -116,7 +116,7 @@ function Solver({ assignmentId }: { assignmentId: string }) {
   };
 
   if (!view) {
-    return <div className="mx-auto max-w-3xl px-4 py-10 text-muted">{error || "Загрузка…"}</div>;
+    return <div className="mx-auto w-full max-w-[1920px] px-4 py-10 text-muted lg:px-10">{error || "Загрузка…"}</div>;
   }
 
   const solving = Boolean(attempt);
@@ -126,7 +126,7 @@ function Solver({ assignmentId }: { assignmentId: string }) {
   const color = view.questions[0]?.section === "math" ? SAT_COLORS.math : SAT_COLORS.verbal;
 
   return (
-    <div className="sp-rise mx-auto min-w-0 max-w-3xl space-y-5 px-4 py-6 sm:px-6 sm:py-8">
+    <div className="sp-rise mx-auto w-full min-w-0 max-w-[1920px] space-y-5 px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
       <Link href="/dashboard/homework" className="text-sm text-muted hover:text-navy">
         ← Домашние задания
       </Link>

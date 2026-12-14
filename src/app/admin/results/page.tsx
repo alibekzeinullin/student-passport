@@ -1,5 +1,6 @@
 "use client";
 
+import { FeedbackEditor } from "@/components/sat/FeedbackEditor";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RequireAuth } from "@/components/RequireAuth";
 import { Button } from "@/components/ui/Button";
@@ -654,6 +655,8 @@ function StudentPanel({
           entrance={basic ? { date: basic.entrance_date, result: basic.entrance_result, note: basic.entrance_note } : null}
         />
       </div>
+
+      <FeedbackEditor studentId={student.student_id} />
 
       {oh.length ? (
         <div className="mt-4 rounded-2xl border border-violet-500/30 bg-violet-500/[0.05] px-4 py-3">

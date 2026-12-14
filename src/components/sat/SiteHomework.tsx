@@ -17,7 +17,7 @@ export function hwStudentStatus(h: MyHomework): { text: string; tone: string; op
 }
 
 /** Строки «домашка на сайте» — как строки расписания, по нажатию — решать. */
-export function SiteHomeworkRows({ items, compact = false }: { items: MyHomework[]; compact?: boolean }) {
+export function SiteHomeworkRows({ items, compact = false, wrap = false }: { items: MyHomework[]; compact?: boolean; wrap?: boolean }) {
   if (!items.length) return null;
   return (
     <ul className={compact ? "mt-3 space-y-2" : "space-y-2"}>
@@ -38,7 +38,7 @@ export function SiteHomeworkRows({ items, compact = false }: { items: MyHomework
                 на сайте
               </span>
               <span className="min-w-0 flex-1 text-sm text-navy">
-                <span className="block truncate font-medium">{h.title}</span>
+                <span className={`block font-medium ${wrap ? "break-words" : "truncate"}`}>{h.title}</span>
                 <span className={`block truncate text-xs ${st.tone}`}>{st.text}</span>
               </span>
               {st.open && !h.tries ? (

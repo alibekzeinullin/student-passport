@@ -167,12 +167,19 @@ with sync_playwright() as p:
     page.get_by_role("tab", name="SAT").click()
     expect(page.get_by_text("Неделя 5 из 12")).to_be_visible()
     expect(page.get_by_role("heading", name="Расписание")).to_be_visible()
-    expect(page.get_by_text("перенесено с", exact=False).first).to_be_visible()
     att = page.get_by_label(re.compile("^Посещаемость:")).get_attribute("aria-label")
     ok(att == "Посещаемость: 100%", f"посещаемость ученика {att}")
     hw = page.get_by_label(re.compile("^Домашки:")).get_attribute("aria-label")
     ok(hw == "Домашки: 50%", f"ДЗ ученика {hw} (частично = половина)")
     page.screenshot(path=f"{SHOTS}/15-student-sat.png", full_page=True)
+    # перенесённое занятие (через 4 дня) — на главной только ближайшие 2 дня, полностью — в «Всё расписание»
+    page.goto(BASE + "/dashboard/schedule")
+    try:
+        expect(page.get_by_text("перенесено с", exact=False).first).to_be_visible(timeout=4000)
+    except AssertionError:
+        page.get_by_role("button", name="Следующая неделя").click()
+    expect(page.get_by_text("перенесено с", exact=False).first).to_be_visible()
+    ok(True, "перенесённое занятие видно в расписании")
     logout(page)
 
     # 7. Таблица группы с посещаемостью

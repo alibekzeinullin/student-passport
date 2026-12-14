@@ -455,6 +455,96 @@ export function TestReport({
   );
 }
 
+function ruPlural(n: number, one: string, few: string, many: string): string {
+  const d = n % 10;
+  const h = n % 100;
+  return d === 1 && h !== 11 ? one : d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many;
+}
+
+/** Пороги «обратите внимание» */
+const FAST_TOTAL = 0.7; // весь тест заметно быстрее обычного времени группы (меньше 70%)
+const STALL_X = 3; // на одном задании в 3 раза дольше обычного…
+const STALL_MIN_MS = 90_000; // …и дольше полутора минут
+const GUESS_MS = 15_000; // неверный ответ быстрее 15 с — похоже на «наугад»
+const GUESS_MIN = 3; // таких ответов хотя бы три
+
+type MatrixRow = { a: AttemptRow; list: (AnswerRow | undefined)[]; right: number; wrong: number; empty: number; time: number };
+
+/** Тревожные знаки по практису: слишком быстро, застревал, наугад, пропуски, уходил со вкладки */
+function Attention({
+  rows,
+  cols,
+  med,
+  nameOf,
+  label,
+}: {
+  rows: MatrixRow[];
+  cols: { q: TestFull["questions"][number] }[];
+  med: Map<string, number>;
+  nameOf: Map<string, string>;
+  label: (qid: string) => string;
+}) {
+  const totals = rows.filter((r) => r.time > 0).map((r) => r.time);
+  const usual = median(totals);
+  const items = rows
+    .map((r) => {
+      const flags: { kind: "fast" | "stall" | "guess" | "empty" | "tabs"; text: string }[] = [];
+      if (usual > 0 && r.time > 0 && r.time < usual * FAST_TOTAL && totals.length >= 3) {
+        flags.push({ kind: "fast", text: `весь тест за ${secLabel(Math.round(r.time / 1000))} — обычно ${secLabel(Math.round(usual / 1000))}` });
+      }
+      const stalls = cols
+        .map(({ q }, i) => ({ q, x: r.list[i], m: med.get(q.id) ?? 0 }))
+        .filter(({ x, m }) => x && m > 0 && x.time_ms >= STALL_MIN_MS && x.time_ms > m * STALL_X)
+        .sort((p, q) => (q.x?.time_ms ?? 0) - (p.x?.time_ms ?? 0));
+      if (stalls.length) {
+        flags.push({
+          kind: "stall",
+          text: `застрял: ${stalls
+            .slice(0, 3)
+            .map(({ q, x, m }) => `${label(q.id)} — ${secLabel(Math.round((x?.time_ms ?? 0) / 1000))} (обычно ${secLabel(Math.round(m / 1000))})`)
+            .join(", ")}${stalls.length > 3 ? ` и ещё ${stalls.length - 3}` : ""}`,
+        });
+      }
+      const guesses = r.list.filter((x) => x && x.answer && !x.is_correct && x.time_ms > 0 && x.time_ms < GUESS_MS);
+      if (guesses.length >= GUESS_MIN) flags.push({ kind: "guess", text: `похоже на «наугад»: ${guesses.length} ${ruPlural(guesses.length, "неверный ответ", "неверных ответа", "неверных ответов")} быстрее ${GUESS_MS / 1000} с` });
+      if (r.empty > 0 && r.a.finished_at) {
+        const names = cols.filter((_, i) => !r.list[i]?.answer).map(({ q }) => label(q.id));
+        flags.push({ kind: "empty", text: `без ответа: ${r.empty} (${names.slice(0, 4).join(", ")}${names.length > 4 ? "…" : ""})` });
+      }
+      if (r.a.tab_switches >= 3) flags.push({ kind: "tabs", text: `уходил со вкладки ${r.a.tab_switches} раз` });
+      return { r, flags };
+    })
+    .filter((x) => x.flags.length);
+  if (!items.length) return null;
+  const TONE: Record<string, string> = {
+    fast: "bg-orange-500/15 text-orange-800",
+    stall: "bg-sky-500/15 text-sky-800",
+    guess: "bg-burgundy/15 text-burgundy",
+    empty: "bg-navy/10 text-navy",
+    tabs: "bg-violet-500/15 text-violet-800",
+  };
+  return (
+    <div className="mx-4 mt-3 rounded-2xl border border-orange-400/40 bg-orange-400/[0.06] px-4 py-3" role="region" aria-label="Обратите внимание">
+      <p className="text-sm font-semibold text-navy">⚠ Обратите внимание · {items.length}</p>
+      <ul className="mt-2 space-y-1.5">
+        {items.map(({ r, flags }) => (
+          <li key={r.a.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
+            <span className="font-medium text-navy">{nameOf.get(r.a.student_id) ?? "Ученик"}</span>
+            {flags.map((f) => (
+              <span key={f.kind} className={`rounded-md px-2 py-0.5 text-xs ${TONE[f.kind]}`}>
+                {f.text}
+              </span>
+            ))}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-[11px] text-muted">
+        Слишком быстро — весь тест меньше чем за 70% обычного времени группы; застрял — на задании в {STALL_X} раза дольше обычного и больше 1,5 мин; «наугад» — {GUESS_MIN}+ неверных ответа быстрее {GUESS_MS / 1000} с.
+      </p>
+    </div>
+  );
+}
+
 function secLabel(sec: number): string {
   return sec >= 60 ? `${Math.floor(sec / 60)} мин ${String(sec % 60).padStart(2, "0")} с` : `${sec} с`;
 }
@@ -561,6 +651,7 @@ function Matrix({
           </span>
         ) : null}
       </div>
+      <Attention rows={rows} cols={cols} med={med} nameOf={nameOf} label={label} />
       <div className="overflow-x-auto">
         <table className="mt-2 text-xs">
           <thead>

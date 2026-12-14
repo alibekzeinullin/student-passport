@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { addDays, fmtDay, hhmm, type LessonRow } from "@/lib/lessons";
+import { addDays, fmtDay, hhmm, lessonSubject, type LessonRow } from "@/lib/lessons";
 import { lessonEventType, SAT_COLORS, SAT_EVENT_LABELS, type SatEventType } from "@/lib/sat-colors";
+import type { SatTeacher } from "@/lib/sat-feedback";
 import type { MyTest } from "@/lib/tests";
 
 /** Событие в расписании ученика: занятие группы или тест на сайте. */
@@ -21,6 +22,27 @@ export function endTime(start: string, minutes: number): string {
   const [h, m] = hhmm(start).split(":").map(Number);
   const t = h * 60 + m + minutes;
   return `${String(Math.floor(t / 60) % 24).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+}
+
+/** Учитель занятия: кто ведёт его по расписанию, иначе учитель этого предмета в группе */
+export function lessonTeacher(l: LessonRow, teachers: SatTeacher[]): string {
+  if (l.kind && l.kind !== "lesson") return "";
+  const own = l.teacher_id ? teachers.find((t) => t.user_id === l.teacher_id) : undefined;
+  if (own?.full_name) return own.full_name;
+  const subject = lessonSubject(l.title ?? "");
+  const bySubject = subject ? teachers.filter((t) => t.group_id === l.group_id && t.subject === subject) : [];
+  return bySubject.length === 1 ? bySubject[0].full_name : "";
+}
+
+/**
+ * Ближайшие дни для кабинета: сегодня (если ещё остались занятия) и следующий день с занятиями;
+ * если сегодня занятий уже нет — два ближайших дня с занятиями.
+ */
+export function nextDaysItems(items: ScheduleItem[], today: string, nowHm: string): ScheduleItem[] {
+  const left = items.filter((it) => it.date > today || (it.date === today && (!it.lesson || endTime(it.lesson.starts_at, it.lesson.duration_min) > nowHm)));
+  // дни выбираем по занятиям; тесты на сайте показываем, только если попали в эти дни
+  const days = Array.from(new Set(left.filter((it) => it.lesson).map((it) => it.date))).sort().slice(0, 2);
+  return left.filter((it) => days.includes(it.date));
 }
 
 /** Всё в одном списке: занятия (Math/Verbal), office hours, инфосессии, моки, практисы и тесты на сайте. */
@@ -65,6 +87,7 @@ export function ScheduleList({
   onAck,
   compact = false,
   showDate = true,
+  teachers = [],
 }: {
   items: ScheduleItem[];
   today: string;
@@ -72,6 +95,8 @@ export function ScheduleList({
   onAck: (lessonId: string) => Promise<void>;
   compact?: boolean;
   showDate?: boolean;
+  /** учителя группы — подписывать занятия «Math · Ануар ұстаз» */
+  teachers?: SatTeacher[];
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const tomorrow = addDays(today, 1);
@@ -89,7 +114,7 @@ export function ScheduleList({
             ? `Office hours${l.title && l.title !== "Office hours" ? ` · ${l.title}` : ""}`
             : l.kind === "info_session" || l.kind === "mock"
               ? `${SAT_EVENT_LABELS[it.type]}${l.title ? ` · ${l.title}` : ""}`
-              : l.title || "Занятие"
+              : [l.title || SAT_EVENT_LABELS[it.type] || "Занятие", lessonTeacher(l, teachers)].filter(Boolean).join(" · ")
           : (it.title ?? "");
         const day = it.date === today ? "Сегодня" : it.date === tomorrow ? "Завтра" : fmtDay(it.date);
         const time = l ? `${hhmm(l.starts_at)}–${endTime(l.starts_at, l.duration_min)}` : SAT_EVENT_LABELS[it.type];
