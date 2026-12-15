@@ -47,8 +47,13 @@ export default function StudentSchedulePage() {
   const types = Array.from(new Set(items.map((x) => x.type)));
   const shown = items.filter((x) => !hidden.has(x.type));
   const onAck = async (id: string) => {
-    await ackLesson(id);
-    setAcked((prev) => new Set(prev).add(id));
+    try {
+      await ackLesson(id);
+      setAcked((prev) => new Set(prev).add(id));
+    } catch (err) {
+      // в предпросмотре сотрудника отметка не сохраняется — просто ничего не меняем
+      console.warn((err as Error).message);
+    }
   };
 
   return (

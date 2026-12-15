@@ -215,8 +215,13 @@ export function SatCourseTab({
   const nowHm = new Date().toTimeString().slice(0, 5);
   const nearItems = nextDaysItems(buildScheduleItems(schedule, tests, today, addDays(today, 27)), today, nowHm);
   const onAck = async (id: string) => {
-    await ackLesson(id);
-    setAcked((prev) => new Set(prev).add(id));
+    try {
+      await ackLesson(id);
+      setAcked((prev) => new Set(prev).add(id));
+    } catch (err) {
+      // в предпросмотре сотрудника отметка не сохраняется — просто ничего не меняем
+      console.warn((err as Error).message);
+    }
   };
 
   const first = points[0] ?? null;

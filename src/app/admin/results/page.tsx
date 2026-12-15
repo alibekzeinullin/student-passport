@@ -2,6 +2,7 @@
 
 import type { PracticeRow } from "@/lib/results";
 import { FeedbackEditor } from "@/components/sat/FeedbackEditor";
+import { PreviewButton } from "@/components/PreviewButton";
 import { PracticeEditDialog } from "@/components/sat/PracticeEditDialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RequireAuth } from "@/components/RequireAuth";
@@ -656,7 +657,10 @@ function StudentPanel({
     <section id="student-full" className="sp-rise sp-glass scroll-mt-4 rounded-3xl border border-gold/30 px-5 py-5 sm:px-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-2xl font-light text-navy">{student.full_name}</h3>
+          <div className="flex flex-wrap items-center gap-3">
+            <h3 className="text-2xl font-light text-navy">{student.full_name}</h3>
+            <PreviewButton studentId={student.student_id} name={student.full_name} />
+          </div>
           <p className="mt-1 text-sm text-muted">
             Цель {student.target_score ?? "—"}
             {mocks.length ? ` · сейчас ${mocks.at(-1)?.result.total} (${mocks.at(-1)?.mock.title}: Verbal ${mocks.at(-1)?.result.verbal}, Math ${mocks.at(-1)?.result.math})` : " · моков пока нет"}

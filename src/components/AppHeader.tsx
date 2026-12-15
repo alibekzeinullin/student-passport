@@ -38,7 +38,7 @@ const ROLE_LABELS: Record<string, string> = {
 };
 
 export function AppHeader() {
-  const { user, loading, logout } = useAuth();
+  const { user, loading, logout, preview, exitPreview } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const isParentGuest = pathname.startsWith("/parent/");
@@ -68,6 +68,30 @@ export function AppHeader() {
   const showSwitch = Boolean(user && user.role === "admin" && canOpenGroups(user));
 
   return (
+    <>
+    {preview ? (
+      <div
+        role="status"
+        aria-label="Предпросмотр кабинета ученика"
+        className="sticky top-0 z-50 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 px-4 py-2 text-sm print:hidden"
+        style={{ background: "#7a2e3b", color: "#fff" }}
+      >
+        <span>
+          Предпросмотр кабинета: <b className="font-semibold">{preview.name}</b> · только просмотр, изменения не сохраняются
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            // полная загрузка: иначе страница ученика успеет увести сотрудника на его главную
+            window.location.assign(exitPreview());
+          }}
+          className="rounded-full border border-white/60 px-3 py-0.5 text-xs font-semibold hover:bg-white/15"
+          style={{ color: "#fff" }}
+        >
+          Выйти из предпросмотра
+        </button>
+      </div>
+    ) : null}
     <header className="relative z-40 border-b print:hidden border-white/[0.07] bg-[#121b29]/70 text-navy backdrop-blur-md">
       {/* страницы SAT для сотрудников — во всю ширину экрана (широкие таблицы), шапка вместе с ними */}
       <div className={`mx-auto px-4 sm:px-6 ${wide ? "w-full max-w-[1920px] lg:px-10" : `${pathname === "/dashboard" ? "sp-wide-sat " : ""}max-w-6xl`}`}>
@@ -161,6 +185,7 @@ export function AppHeader() {
         ) : null}
       </div>
     </header>
+    </>
   );
 }
 

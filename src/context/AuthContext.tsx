@@ -13,6 +13,7 @@ import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { splitFullName } from "@/lib/supabase/mappers";
 import { loginToEmail } from "@/lib/accounts";
 import { clearCache } from "@/lib/cache";
+import { getPreview, startPreview, stopPreview, type PreviewState } from "@/lib/preview";
 import type { DbProfile } from "@/lib/supabase/database.types";
 import type {
   AuthUser,
@@ -26,7 +27,13 @@ interface AuthResult {
 }
 
 interface AuthContextValue {
+  /** В предпросмотре — ученик, которого смотрит сотрудник (только чтение) */
   user: AuthUser | null;
+  /** Сам вошедший сотрудник (в предпросмотре отличается от user) */
+  realUser: AuthUser | null;
+  preview: PreviewState | null;
+  enterPreview: (state: PreviewState) => void;
+  exitPreview: () => string;
   loading: boolean;
   loginWithCredentials: (
     email: string,
@@ -125,6 +132,44 @@ async function loadAuthUserRaw(): Promise<AuthUser | null> {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [preview, setPreview] = useState<PreviewState | null>(null);
+  // пока не прочитали, включён ли предпросмотр, страницы ждут — иначе успеют увести сотрудника из кабинета ученика
+  const [previewReady, setPreviewReady] = useState(false);
+  useEffect(() => {
+    // после монтирования: на сервере sessionStorage нет
+    void Promise.resolve().then(() => {
+      setPreview(getPreview());
+      setPreviewReady(true);
+    });
+  }, []);
+  const enterPreview = useCallback((state: PreviewState) => {
+    clearCache();
+    startPreview(state);
+    setPreview(state);
+  }, []);
+  // менторский ли ученик в предпросмотре — от этого зависят пункты меню
+  const [previewMentoring, setPreviewMentoring] = useState(true);
+  useEffect(() => {
+    if (!preview) return;
+    let cancelled = false;
+    void createClient()
+      .from("enrollments")
+      .select("course_id, ends_on")
+      .eq("student_id", preview.studentId)
+      .then(({ data }) => {
+        if (cancelled || !data || !data.length) return;
+        setPreviewMentoring((data as { course_id: string; ends_on: string | null }[]).some((e) => e.course_id === "mentoring" && !e.ends_on));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [preview]);
+  const exitPreview = useCallback(() => {
+    clearCache();
+    const was = stopPreview();
+    setPreview(null);
+    return was?.back ?? "/admin";
+  }, []);
 
   const refreshUser = useCallback(async () => {
     try {
@@ -343,20 +388,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await supabase.auth.signOut();
     }
     clearCache();
+    stopPreview();
+    setPreview(null);
     writeCachedUser(null);
     setUser(null);
   }, []);
 
+  // предпросмотр только для сотрудников: кабинет показывается так, будто вошёл этот ученик
+  const shown = useMemo<AuthUser | null>(
+    () =>
+      user && preview && user.role !== "student"
+        ? { id: user.id, name: preview.name, email: "", role: "student", studentId: preview.studentId, staffRoles: [], hasMentoring: previewMentoring, mustChangePassword: false }
+        : user,
+    [user, preview, previewMentoring],
+  );
+
   const value = useMemo(
     () => ({
-      user,
-      loading,
+      user: shown,
+      realUser: user,
+      preview: user && user.role !== "student" ? preview : null,
+      enterPreview,
+      exitPreview,
+      loading: loading || !previewReady,
       loginWithCredentials,
       registerStudent,
       logout,
       refreshUser,
     }),
-    [user, loading, loginWithCredentials, registerStudent, logout, refreshUser],
+    [shown, user, preview, enterPreview, exitPreview, loading, previewReady, loginWithCredentials, registerStudent, logout, refreshUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

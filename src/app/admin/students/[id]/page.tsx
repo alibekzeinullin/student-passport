@@ -4,6 +4,7 @@ import Link from "next/link";
 import { use } from "react";
 import { RequireAuth } from "@/components/RequireAuth";
 import { StudentDashboard } from "@/components/StudentDashboard";
+import { PreviewButton } from "@/components/PreviewButton";
 
 export default function AdminStudentPage({
   params,
@@ -21,6 +22,9 @@ export default function AdminStudentPage({
         >
           ← К реестру учеников
         </Link>
+        <div className="flex justify-end">
+          <PreviewButton studentId={id} />
+        </div>
         <StudentDashboard studentId={id} accessMode="admin" />
       </div>
     </RequireAuth>
