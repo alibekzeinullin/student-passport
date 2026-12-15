@@ -55,7 +55,8 @@ def login(page, name: str, pw: str):
 
 G = sql("select id from groups where name='SAT-3B'")
 TIMUR = sql("select id from students where first_name='Тимур'")
-DARIA = sql("select id from students where first_name='Дария'")
+# другой ученик той же группы, который ещё в ней учится
+DARIA = sql(f"select e.student_id from enrollments e where e.group_id='{G}' and e.ends_on is null and e.student_id <> '{TIMUR}' limit 1")
 
 
 def counts() -> str:
