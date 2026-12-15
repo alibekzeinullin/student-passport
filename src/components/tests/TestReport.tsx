@@ -197,7 +197,7 @@ export function TestReport({
         </div>
       </div>
 
-      {full.test.kind === "full_mock" && finished.length ? (
+      {(full.test.kind === "full_mock" || full.test.kind === "partial_mock") && finished.length ? (
         <Approvals full={full} groups={groups} attempts={attempts} canEditGroup={canEditGroup} run={run} />
       ) : null}
 
@@ -882,6 +882,8 @@ function Approvals({
   const [can, setCan] = useState<Record<string, boolean>>({});
   const [tick, setTick] = useState(0);
   const sections = (["verbal", "math"] as const).filter((k) => full.sections.some((s) => s.section === k));
+  const partial = full.test.kind === "partial_mock";
+  const target = partial ? "Partial Mock Tests" : "Моки";
   const ids = full.assignments.map((a) => a.id).join(",");
 
   useEffect(() => {
@@ -909,8 +911,12 @@ function Approvals({
 
   return (
     <section className="sp-glass rounded-3xl border px-5 py-4" aria-label="Одобрение и перенос в моки">
-      <h3 className="text-base text-navy">Перенос в моки</h3>
-      <p className="mt-0.5 text-xs text-muted">Учитель Verbal и учитель Math проверяют свои разделы и одобряют. Когда одобрены оба — баллы можно перенести в «Моки».</p>
+      <h3 className="text-base text-navy">Перенос в {partial ? "Partial Mock Tests" : "моки"}</h3>
+      <p className="mt-0.5 text-xs text-muted">
+        {sections.length > 1
+          ? `Учитель Verbal и учитель Math проверяют свои разделы и одобряют. Когда одобрены оба — баллы можно перенести в «${target}».`
+          : `Учитель ${sections[0] === "math" ? "Math" : "Verbal"} проверяет раздел и одобряет — после этого баллы можно перенести в «Результаты → ${target}».`}
+      </p>
       <ul className="mt-3 space-y-2">
         {full.assignments.map((asg) => {
           const done = attempts.filter((a) => a.assignment_id === asg.id && a.finished_at).length;
@@ -956,18 +962,18 @@ function Approvals({
               })}
               <span className="ml-auto">
                 {asg.mock_id ? (
-                  <span className="text-xs text-emerald-600">✓ перенесено в моки</span>
+                  <span className="text-xs text-emerald-600">✓ перенесено в {partial ? "Partial Mock Tests" : "моки"}</span>
                 ) : (
                   <Button
                     type="button"
                     disabled={!all || !done || !canEditGroup(asg.group_id)}
-                    title={!all ? "Нужны одобрения обоих учителей" : undefined}
+                    title={!all ? (sections.length > 1 ? "Нужны одобрения обоих учителей" : "Нужно одобрение учителя") : undefined}
                     onClick={() => {
-                      if (!window.confirm(`Перенести баллы ${done} учеников группы ${groupName(asg.group_id)} в «Моки»? Шкала 200–800 примерная — по доле баллов.`)) return;
-                      void act(() => transferToMock(asg.id), "Баллы перенесены в «Результаты → Моки»");
+                      if (!window.confirm(`Перенести баллы ${done} учеников группы ${groupName(asg.group_id)} в «${target}»? Шкала 200–800 примерная — по доле баллов.`)) return;
+                      void act(() => transferToMock(asg.id), `Баллы перенесены в «Результаты → ${target}»`);
                     }}
                   >
-                    Перенести в моки
+                    {partial ? "Перенести в Partial Mock Tests" : "Перенести в моки"}
                   </Button>
                 )}
               </span>

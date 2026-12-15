@@ -174,7 +174,7 @@ with sync_playwright() as p:
     code, _ = rest("POST", "/rest/v1/rpc/approve_test_section", te, {"p_assignment": FA, "p_section": "math", "p_on": True})
     ok(code < 300, "учитель Math одобрил Math")
     code, body = rest("POST", "/rest/v1/rpc/transfer_test_to_mock", te, {"p_assignment": FA})
-    ok(code >= 400 and "оба учителя" in body, "без одобрения Verbal в моки не перенести")
+    ok(code >= 400 and "одобряют" in body, "без одобрения Verbal в моки не перенести")
 
     login(page, "dana.erlanova", "Dana-New-2026")
     page.wait_for_url(re.compile(r"/admin"))

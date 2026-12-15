@@ -10,7 +10,7 @@ import type { TopicRow } from "@/lib/results";
 export type TestKind = "full_mock" | "partial_mock" | "practice";
 export const TEST_KIND_LABELS: Record<TestKind, string> = { full_mock: "Full mock", partial_mock: "Partial mock", practice: "Practice" };
 /** Цвета видов тестов — одинаковые у учителя и ученика. */
-export const TEST_KIND_COLORS: Record<TestKind, string> = { full_mock: "#dc2626", partial_mock: "#ea580c", practice: "#16a34a" };
+export const TEST_KIND_COLORS: Record<TestKind, string> = { full_mock: "#dc2626", partial_mock: "#ea580c", practice: "#a67c00" };
 
 export interface TestRow {
   id: string;

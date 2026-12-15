@@ -7,8 +7,8 @@ import { lessonSubject, type LessonRow } from "@/lib/lessons";
 export const SAT_COLORS = {
   math: "#2a9d8f",
   verbal: "#4f6bd8",
-  lesson: "#b8892c",
-  practice: "#16a34a",
+  lesson: "#78716c",
+  practice: "#a67c00",
   mock: "#dc2626",
   partial: "#ea580c",
   office_hours: "#7c3aed",

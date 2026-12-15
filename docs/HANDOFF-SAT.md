@@ -101,6 +101,9 @@
 - «Результаты» → «Таблица группы»: вкладки Mock Tests / Practice Tests / Partial Mock Tests (`migration-results-tabs.sql`:
   `mocks.kind` full|partial). Partial — можно внести одну часть; в лучший балл, прогресс, место (`my_mock_rank`,
   `mock_rank_history`) и «мок упал» не идёт. Точка у имени — только красная (зона риска).
+- Partial mock с сайта (`migration-partial-transfer.sql`): одобрение учителя раздела → «Перенести в Partial Mock Tests»
+  (transfer_test_to_mock создаёт мок kind = 'partial', раздела без вопросов в баллах нет).
+- Цвета: практис — золотистый (#a67c00), мок — красный; цвета учителей не пересекаются с видами занятий.
 - Заметки office hours: `sat_comments.section = 'office_hours'` — в карточке ученика в блоке Office hours (вместе с
   отметками office_hours_notes), в общих комментариях их нет; новая — радио «в office hours».
 - Светлая тема SAT перекрашивает классы `bg-[#1…]` в белый — тёмные экраны (перерыв в тесте, подсказки) красить через `style`.

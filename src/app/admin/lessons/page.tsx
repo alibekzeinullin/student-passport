@@ -52,7 +52,7 @@ import { lastOhFeedback, loadStudentDigest, ohDraft, type Digest } from "@/lib/s
 type Run = (fn: () => Promise<void>, done?: string) => Promise<boolean>;
 
 // цвета учителей не совпадают с цветами мока, практиса, инфосессии и office hours
-const TEACHER_COLORS = ["#1e40af", "#db2777", "#0f766e", "#854d0e", "#475569", "#a21caf"];
+const TEACHER_COLORS = ["#1e3a8a", "#0f766e", "#a21caf", "#334155", "#4d7c0f"];
 
 export default function LessonsPage() {
   const { user } = useAuth();
