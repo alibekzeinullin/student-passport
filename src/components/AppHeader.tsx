@@ -85,8 +85,8 @@ export function AppHeader() {
             // полная загрузка: иначе страница ученика успеет увести сотрудника на его главную
             window.location.assign(exitPreview());
           }}
-          className="rounded-full border border-white/60 px-3 py-0.5 text-xs font-semibold hover:bg-white/15"
-          style={{ color: "#fff" }}
+          className="rounded-full px-4 py-1 text-sm font-bold shadow-sm ring-2 ring-white/70 transition hover:scale-[1.03]"
+          style={{ background: "#ffffff", color: "#7a2e3b" }}
         >
           Выйти из предпросмотра
         </button>
