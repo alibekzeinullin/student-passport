@@ -196,10 +196,17 @@ export function lessonTeacher(lesson: LessonRow, links: GroupStaffRow[]): string
   const active = links.filter(
     (l) => l.group_id === lesson.group_id && l.role === "teacher" && l.starts_on <= lesson.lesson_date && (!l.ends_on || l.ends_on >= lesson.lesson_date),
   );
-  // Учитель Math ведёт занятия по математике, учитель Verbal — по вербалу; иначе — учитель без предмета или первый
+  // Учитель Math ведёт занятия по математике, учитель Verbal — по вербалу.
+  // Без предмета (мок, практис, инфосессия, разбор) — проводит куратор группы.
   const subject = lessonSubject(lesson.title);
-  const link = (subject && active.find((l) => l.subject === subject)) || active.find((l) => !l.subject) || active[0];
-  return link?.user_id ?? null;
+  if (subject) {
+    const link = active.find((l) => l.subject === subject) || active.find((l) => !l.subject) || active[0];
+    return link?.user_id ?? null;
+  }
+  const curator = links.find(
+    (l) => l.group_id === lesson.group_id && l.role === "curator" && l.starts_on <= lesson.lesson_date && (!l.ends_on || l.ends_on >= lesson.lesson_date),
+  );
+  return curator?.user_id ?? active.find((l) => !l.subject)?.user_id ?? active[0]?.user_id ?? null;
 }
 
 /** Ведёт ли пользователь это занятие (учитель/куратор группы на дату или замена). */
@@ -506,4 +513,51 @@ export async function loadPresentToday(groupId: string, today: string): Promise<
   if (!ids.length) return [];
   const { data } = await supabase.from("lesson_marks").select("student_id, attendance").in("lesson_id", ids).in("attendance", ["present", "late"]);
   return Array.from(new Set(((data as { student_id: string }[]) ?? []).map((m) => m.student_id)));
+}
+
+/**
+ * «Требует внимания» — только то, что относится к учителю.
+ * Куратор группы, руководитель и старший учитель видят по группе всё.
+ * Учитель: занятия и office hours, которые ведёт сам (по предмету), тесты своего предмета или созданные им,
+ * зона риска — ученики его групп.
+ */
+export async function scopeAttention(
+  rows: AttentionRow[],
+  opts: { userId: string; wide: boolean; isMine: (l: LessonRow) => boolean },
+): Promise<AttentionRow[]> {
+  if (opts.wide || !rows.length) return rows;
+  const supabase = createClient();
+  const { data: linkData } = await supabase.from("group_staff").select("id, group_id, user_id, role, starts_on, ends_on, subject").eq("user_id", opts.userId);
+  const today = new Date().toISOString().slice(0, 10);
+  const myLinks = ((linkData as GroupStaffRow[]) ?? []).filter((l) => !l.ends_on || l.ends_on >= today);
+  const curates = new Set(myLinks.filter((l) => l.role === "curator").map((l) => l.group_id));
+  const lessonKinds = new Set<AttentionRow["kind"]>(["unmarked", "oh_unread", "missed"]);
+  const lessonIds = [...new Set(rows.filter((r) => lessonKinds.has(r.kind) && r.ref_id && !curates.has(r.group_id)).map((r) => r.ref_id as string))];
+  const testIds = [...new Set(rows.filter((r) => r.kind === "test_review" && r.ref_id && !curates.has(r.group_id)).map((r) => r.ref_id as string))];
+  const [ls, ts] = await Promise.all([
+    lessonIds.length ? supabase.from("lessons").select(`${LESSON_COLUMNS}, created_by`).in("id", lessonIds) : Promise.resolve({ data: [] }),
+    testIds.length ? supabase.from("online_tests").select("id, title, created_by").in("id", testIds) : Promise.resolve({ data: [] }),
+  ]);
+  const lessons = new Map(((ls.data as unknown as (LessonRow & { created_by: string | null })[]) ?? []).map((l) => [l.id, l]));
+  const tests = new Map(((ts.data as { id: string; title: string; created_by: string | null }[]) ?? []).map((t) => [t.id, t]));
+  return rows.filter((r) => {
+    if (curates.has(r.group_id)) return true;
+    if (lessonKinds.has(r.kind)) {
+      const l = r.ref_id ? lessons.get(r.ref_id) : undefined;
+      if (!l) return false;
+      if (l.created_by === opts.userId) return true;
+      if (opts.isMine(l)) return true;
+      // учитель, которого привязали к группе позже занятия: смотрим по предмету
+      const subject = lessonSubject(l.title ?? "");
+      return !!subject && myLinks.some((m) => m.group_id === r.group_id && m.role === "teacher" && m.subject === subject);
+    }
+    if (r.kind === "test_review") {
+      const t = r.ref_id ? tests.get(r.ref_id) : undefined;
+      if (!t) return false;
+      if (t.created_by === opts.userId) return true;
+      const subject = lessonSubject(t.title);
+      return !!subject && myLinks.some((l) => l.group_id === r.group_id && l.role === "teacher" && l.subject === subject);
+    }
+    return myLinks.some((l) => l.group_id === r.group_id);
+  });
 }

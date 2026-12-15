@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { fmtDay, loadSatAttention, type AttentionRow } from "@/lib/lessons";
+import { fmtDay, loadSatAttention, scopeAttention, type AttentionRow, type LessonRow } from "@/lib/lessons";
 
 const TITLES: Record<AttentionRow["kind"], string> = {
   unmarked: "Нет посещаемости",
@@ -21,8 +21,11 @@ export function SatAttention({
   hide = [],
   onOpenLesson,
   reloadKey = 0,
+  scope,
 }: {
   today: string;
+  /** учителю — только своё; куратору группы и руководителю — всё (wide) */
+  scope?: { userId: string; wide: boolean; isMine: (l: LessonRow) => boolean };
   hide?: AttentionRow["kind"][];
   onOpenLesson?: (lessonId: string, date: string | null) => void;
   reloadKey?: number;
@@ -32,13 +35,17 @@ export function SatAttention({
 
   useEffect(() => {
     let cancelled = false;
-    void loadSatAttention(today).then((r) => {
-      if (!cancelled) setRows(r);
-    });
+    void loadSatAttention(today)
+      .then((r) => (scope ? scopeAttention(r, scope) : r))
+      .then((r) => {
+        if (!cancelled) setRows(r);
+      });
     return () => {
       cancelled = true;
     };
-  }, [today, reloadKey]);
+    // scope.isMine меняется вместе с данными страницы; перезагружаем по ключу и пользователю
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [today, reloadKey, scope?.userId, scope?.wide, scope ? 1 : 0]);
 
   const list = (rows ?? []).filter((r) => !hide.includes(r.kind));
   if (!list.length) return null;

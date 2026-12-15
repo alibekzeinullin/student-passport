@@ -51,7 +51,8 @@ import { lastOhFeedback, loadStudentDigest, ohDraft, type Digest } from "@/lib/s
 
 type Run = (fn: () => Promise<void>, done?: string) => Promise<boolean>;
 
-const TEACHER_COLORS = ["#2563eb", "#db2777", "#16a34a", "#ea580c", "#7c3aed", "#0891b2", "#ca8a04", "#dc2626", "#4f46e5", "#0d9488"];
+// цвета учителей не совпадают с цветами мока, практиса, инфосессии и office hours
+const TEACHER_COLORS = ["#1e40af", "#db2777", "#0f766e", "#854d0e", "#475569", "#a21caf"];
 
 export default function LessonsPage() {
   const { user } = useAuth();
@@ -126,6 +127,9 @@ export default function LessonsPage() {
         (s) => s.group_id === l.group_id && s.user_id === userId && s.role === "curator" && s.starts_on <= l.lesson_date && (!s.ends_on || s.ends_on >= l.lesson_date),
       );
       if (curates) return true;
+      // мок, практис, инфосессия группы — видят все учителя этой группы
+      const ev = lessonEventType(l);
+      if ((ev === "mock" || ev === "partial" || ev === "practice" || ev === "info_session") && isMyLesson(l, data.staffLinks, userId)) return true;
       const teaches = data.staffLinks.some((s) => s.user_id === userId && s.role === "teacher") || data.lessons.some((x) => x.teacher_id === userId);
       return teaches ? lessonTeacher(l, data.staffLinks) === userId : isMyLesson(l, data.staffLinks, userId);
     },
@@ -184,22 +188,36 @@ export default function LessonsPage() {
         {error ? <div className="rounded-2xl border border-burgundy/30 bg-burgundy/10 px-4 py-3 text-sm text-burgundy">{error}</div> : null}
         {notice ? <div className="rounded-2xl border border-gold/30 bg-gold/10 px-4 py-3 text-sm text-gold">{notice}</div> : null}
 
-        <SatAttention
-          today={today}
-          hide={["unmarked"]}
-          reloadKey={attentionKey}
-          onOpenLesson={(id, date) => {
-            if (date) setWeekStart(mondayOf(date));
-            setOpenId(id);
-          }}
-        />
+        {data && userId ? (
+          <SatAttention
+            today={today}
+            hide={["unmarked"]}
+            reloadKey={attentionKey}
+            scope={{ userId, wide: manager, isMine: mine }}
+            onOpenLesson={(id, date) => {
+              if (date) setWeekStart(mondayOf(date));
+              setOpenId(id);
+            }}
+          />
+        ) : null}
 
         {extraOpen ? (
           <ExtraForm
             groups={editableGroups}
             today={today}
+            curatorOf={(gid) => {
+              const c = (data?.staffLinks ?? []).find((l) => l.group_id === gid && l.role === "curator" && (!l.ends_on || l.ends_on >= today));
+              return c ? staffName(c.user_id) : "";
+            }}
             onSubmit={async (input) => {
-              if (await run(() => addExtraLesson(input), `${input.kind === "office_hours" ? "Office hours добавлены" : `${LESSON_KIND_LABELS[input.kind]} — добавлено`}: ${fmtDay(input.date)}, ${input.time}`)) setExtraOpen(false);
+              const label = input.kind === "office_hours" ? "Office hours добавлены" : `${LESSON_KIND_LABELS[input.kind]} — добавлено`;
+              const groupsText = input.groupIds.length > 1 ? ` · групп: ${input.groupIds.length}` : "";
+              if (
+                await run(async () => {
+                  for (const groupId of input.groupIds) await addExtraLesson({ ...input, groupId });
+                }, `${label}: ${fmtDay(input.date)}, ${input.time}${groupsText}`)
+              )
+                setExtraOpen(false);
             }}
           />
         ) : null}
@@ -285,16 +303,23 @@ export default function LessonsPage() {
                       const oh = l.kind !== "lesson" && l.kind !== undefined;
                       const tid = data ? lessonTeacher(l, data.staffLinks) : null;
                       const ev = lessonEventType(l);
-                      // «Все группы» — полоска цвета учителя; «Мои» — цвет вида занятия (Math, Verbal, практис…)
-                      const color = scope === "all" && tid ? teacherColors.get(tid) : SAT_COLORS[ev];
+                      // «Все группы» — у предметных занятий цвет учителя; мок, практис, инфосессия, office hours — всегда свой цвет
+                      const subjectLesson = ev === "math" || ev === "verbal" || ev === "lesson";
+                      const color = scope === "all" && tid && subjectLesson ? teacherColors.get(tid) : SAT_COLORS[ev];
                       return (
                         <button
                           key={l.id}
                           type="button"
                           onClick={() => setOpenId((id) => (id === l.id ? null : l.id))}
                           aria-pressed={openId === l.id}
-                          style={color ? { borderLeftColor: color, borderLeftWidth: 5 } : undefined}
-                          title={tid ? `Ведёт: ${staffName(tid)}` : undefined}
+                          style={
+                            color && openId !== l.id
+                              ? { borderColor: `${color}80`, borderLeftColor: color, borderLeftWidth: 5, background: `${color}14` }
+                              : color
+                                ? { borderLeftColor: color, borderLeftWidth: 5 }
+                                : undefined
+                          }
+                          title={tid ? `${subjectLesson ? "Ведёт" : "Проводит"}: ${staffName(tid)}` : undefined}
                           className={`w-full rounded-xl border px-2.5 py-2 text-left text-xs transition ${
                             openId === l.id
                               ? "border-gold bg-gold/15"
@@ -347,6 +372,18 @@ export default function LessonsPage() {
                   {staffName(id)}
                 </span>
               ))}
+              <span className="ml-2">Своим цветом:</span>
+              {(["practice", "mock", "info_session"] as const).map((t) => (
+                <span key={t} className="inline-flex items-center gap-1.5 text-navy">
+                  <span className="inline-block h-3 w-3 rounded-sm" style={{ background: SAT_COLORS[t] }} />
+                  {SAT_EVENT_LABELS[t]}
+                </span>
+              ))}
+              <span>— проводит куратор группы;</span>
+              <span className="inline-flex items-center gap-1.5 text-navy">
+                <span className="inline-block h-3 w-3 rounded-sm" style={{ background: SAT_COLORS.office_hours }} />
+                {SAT_EVENT_LABELS.office_hours}
+              </span>
             </div>
           ) : null}
           {data && week.length === 0 ? (
@@ -861,11 +898,14 @@ function SmallButton({ children, onClick, danger = false, active = false }: { ch
 function ExtraForm({
   groups,
   today,
+  curatorOf,
   onSubmit,
 }: {
   groups: { id: string; name: string }[];
   today: string;
-  onSubmit: (input: { groupId: string; date: string; time: string; duration: number; title: string; kind: LessonKind; studentIds: string[] | null }) => Promise<void>;
+  /** кто проводит мок/инфосессию в группе — куратор */
+  curatorOf: (groupId: string) => string;
+  onSubmit: (input: { groupIds: string[]; date: string; time: string; duration: number; title: string; kind: LessonKind; studentIds: string[] | null }) => Promise<void>;
 }) {
   // обычное доп. занятие теперь — заявка куратору (блок «Доп. занятия»), здесь — office hours, инфосессии и моки
   const [kind, setKind] = useState<LessonKind>("office_hours");
@@ -873,6 +913,9 @@ function ExtraForm({
   const [members, setMembers] = useState<{ student_id: string; full_name: string }[]>([]);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [groupId, setGroupId] = useState(groups[0]?.id ?? "");
+  // мок и инфосессия — сразу для нескольких групп (по умолчанию для всех)
+  const [groupIds, setGroupIds] = useState<Set<string>>(() => new Set(groups.map((g) => g.id)));
+  const multi = kind !== "office_hours";
   const [date, setDate] = useState(today);
   const [time, setTime] = useState("17:00");
   const [duration, setDuration] = useState("90");
@@ -900,16 +943,53 @@ function ExtraForm({
           <option value="mock">Мок (экзамен)</option>
         </Select>
       </div>
-      <div className="sm:col-span-2">
-        <Label htmlFor="ex-group">Группа</Label>
-        <Select id="ex-group" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
-          {groups.map((g) => (
-            <option key={g.id} value={g.id}>
-              {g.name}
-            </option>
-          ))}
-        </Select>
-      </div>
+      {multi ? (
+        <div className="sm:col-span-6">
+          <Label>Группы</Label>
+          <div className="flex flex-wrap gap-2 text-sm" role="group" aria-label="Группы">
+            <button
+              type="button"
+              onClick={() => setGroupIds(groupIds.size === groups.length ? new Set() : new Set(groups.map((g) => g.id)))}
+              className={`rounded-full border px-3 py-1.5 font-semibold ${groupIds.size === groups.length ? "border-gold bg-gold/15 text-navy" : "border-white/15 text-navy"}`}
+            >
+              Все группы
+            </button>
+            {groups.map((g) => (
+              <label key={g.id} className={`flex items-center gap-2 rounded-full border px-3 py-1.5 ${groupIds.has(g.id) ? "border-gold bg-gold/10 text-navy" : "border-white/15 text-navy"}`}>
+                <input
+                  type="checkbox"
+                  checked={groupIds.has(g.id)}
+                  onChange={(e) => {
+                    const n = new Set(groupIds);
+                    if (e.target.checked) n.add(g.id);
+                    else n.delete(g.id);
+                    setGroupIds(n);
+                  }}
+                />
+                {g.name}
+              </label>
+            ))}
+          </div>
+          <p className="mt-1.5 text-xs text-muted">
+            Проводит куратор группы:{" "}
+            {groups
+              .filter((g) => groupIds.has(g.id))
+              .map((g) => `${g.name} — ${curatorOf(g.id) || "куратор не назначен"}`)
+              .join("; ") || "выберите группы"}
+          </p>
+        </div>
+      ) : (
+        <div className="sm:col-span-2">
+          <Label htmlFor="ex-group">Группа</Label>
+          <Select id="ex-group" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+            {groups.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </Select>
+        </div>
+      )}
       <div>
         <Label htmlFor="ex-date">Дата</Label>
         <Input id="ex-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
@@ -923,8 +1003,8 @@ function ExtraForm({
         <Input id="ex-dur" value={duration} inputMode="numeric" onChange={(e) => setDuration(e.target.value.replace(/\D/g, "").slice(0, 3))} />
       </div>
       <div>
-        <Label htmlFor="ex-title">Что</Label>
-        <Input id="ex-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={kind === "office_hours" ? "Вопросы по Math" : "Math"} />
+        <Label htmlFor="ex-title">Название</Label>
+        <Input id="ex-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={kind === "office_hours" ? "Вопросы по Math" : kind === "mock" ? "Mock test 1" : "Как устроен SAT"} />
       </div>
       {kind === "office_hours" ? (
         <div className="sm:col-span-6">
@@ -950,10 +1030,18 @@ function ExtraForm({
       <div className="sm:col-span-6">
         <Button
           type="button"
-          disabled={busy || !groupId || !date || !time || Number(duration) < 15 || (kind === "office_hours" && forWhom === "some" && !picked.size)}
+          disabled={busy || (multi ? !groupIds.size : !groupId) || !date || !time || Number(duration) < 15 || (kind === "office_hours" && forWhom === "some" && !picked.size)}
           onClick={async () => {
             setBusy(true);
-            await onSubmit({ groupId, date, time, duration: Number(duration), title, kind, studentIds: kind === "office_hours" && forWhom === "some" ? Array.from(picked) : null });
+            await onSubmit({
+              groupIds: multi ? groups.filter((g) => groupIds.has(g.id)).map((g) => g.id) : [groupId],
+              date,
+              time,
+              duration: Number(duration),
+              title,
+              kind,
+              studentIds: kind === "office_hours" && forWhom === "some" ? Array.from(picked) : null,
+            });
             setBusy(false);
           }}
         >

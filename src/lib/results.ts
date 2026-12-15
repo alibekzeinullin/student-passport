@@ -21,7 +21,11 @@ export interface MockRow {
   /** комментарий к моку: что за тест, условия и т.п. */
   note: string;
   created_at: string;
+  /** full — полный мок, partial — частичный (Partial mock): не идёт в лучший балл, прогресс и место */
+  kind?: MockKind;
 }
+
+export type MockKind = "full" | "partial";
 
 /** Ключ сортировки мока: дата, а у мока без даты — когда его завели. */
 export function mockSortKey(m: Pick<MockRow, "mock_date" | "created_at">): string {
@@ -64,6 +68,8 @@ export interface CommentRow {
   visibility: "team" | "family";
   body: string;
   created_at: string;
+  /** general — обычный комментарий, office_hours — заметка office hours (видит только команда) */
+  section?: "general" | "office_hours";
 }
 
 export const SECTION_LABELS = { math: "Math", verbal: "Verbal" } as const;
@@ -91,7 +97,7 @@ export async function loadResults(): Promise<ResultsData> {
   const supabase = createClient();
   const [topics, mocks, mr, practices, pr] = await Promise.all([
     supabase.from("sat_topics").select("id, section, name, sort, practice_url").eq("active", true).order("section").order("sort"),
-    supabase.from("mocks").select("id, stream_id, title, mock_date, note, created_at").order("created_at"),
+    supabase.from("mocks").select("id, stream_id, title, mock_date, note, created_at, kind").order("created_at"),
     supabase.from("mock_results").select("mock_id, student_id, verbal, math, total"),
     supabase.from("practices").select("id, group_id, practice_date, topic_id, title, max_score, section, title_locked").order("practice_date"),
     supabase.from("practice_results").select("practice_id, student_id, attempt, correct"),
@@ -118,10 +124,10 @@ export async function setTopicPracticeUrl(topicId: string, url: string) {
   fail(error);
 }
 
-export async function createMock(input: { streamId: string | null; title: string; date: string | null; note?: string }) {
+export async function createMock(input: { streamId: string | null; title: string; date: string | null; note?: string; kind?: MockKind }) {
   const { error } = await createClient()
     .from("mocks")
-    .insert({ stream_id: input.streamId, title: input.title.trim(), mock_date: input.date || null, note: (input.note ?? "").trim() });
+    .insert({ stream_id: input.streamId, title: input.title.trim(), mock_date: input.date || null, note: (input.note ?? "").trim(), kind: input.kind ?? "full" });
   fail(error);
 }
 
@@ -137,9 +143,10 @@ export async function deleteMock(id: string) {
 }
 
 /** Сохранить баллы мока: заполненные — записать, очищенные — удалить. */
-export async function saveMockResults(mockId: string, rows: { studentId: string; verbal: number | null; math: number | null }[]) {
+export async function saveMockResults(mockId: string, rows: { studentId: string; verbal: number | null; math: number | null }[], partial = false) {
   const supabase = createClient();
-  const filled = rows.filter((r) => r.verbal !== null && r.math !== null);
+  // частичный мок: можно внести только одну часть (только Verbal или только Math)
+  const filled = rows.filter((r) => (partial ? r.verbal !== null || r.math !== null : r.verbal !== null && r.math !== null));
   const cleared = rows.filter((r) => r.verbal === null && r.math === null).map((r) => r.studentId);
   if (filled.length) {
     const { error } = await supabase
@@ -190,15 +197,17 @@ export async function savePracticeResults(practiceId: string, rows: { studentId:
 export async function loadComments(studentId: string): Promise<CommentRow[]> {
   const { data, error } = await createClient()
     .from("sat_comments")
-    .select("id, student_id, author_id, author_name, visibility, body, created_at")
+    .select("id, student_id, author_id, author_name, visibility, body, created_at, section")
     .eq("student_id", studentId)
     .order("created_at", { ascending: false });
   fail(error);
   return (data as CommentRow[]) ?? [];
 }
 
-export async function addComment(studentId: string, visibility: "team" | "family", body: string) {
-  const { error } = await createClient().from("sat_comments").insert({ student_id: studentId, visibility, body: body.trim() });
+export async function addComment(studentId: string, visibility: "team" | "family", body: string, section: "general" | "office_hours" = "general") {
+  const { error } = await createClient()
+    .from("sat_comments")
+    .insert({ student_id: studentId, visibility: section === "office_hours" ? "team" : visibility, body: body.trim(), section });
   fail(error);
 }
 
@@ -225,8 +234,9 @@ export interface StudentMock {
   result: MockResultRow;
 }
 
-export function studentMocks(studentId: string, data: Pick<ResultsData, "mocks" | "mockResults">): StudentMock[] {
-  const byId = new Map(data.mocks.map((m) => [m.id, m]));
+/** Полные моки ученика (частичные — отдельно, kind = "partial"). */
+export function studentMocks(studentId: string, data: Pick<ResultsData, "mocks" | "mockResults">, kind: MockKind = "full"): StudentMock[] {
+  const byId = new Map(data.mocks.filter((m) => (m.kind ?? "full") === kind).map((m) => [m.id, m]));
   return data.mockResults
     .filter((r) => r.student_id === studentId && r.total !== null && byId.has(r.mock_id))
     .map((r) => ({ mock: byId.get(r.mock_id) as MockRow, result: r }))
