@@ -27,7 +27,7 @@ G = sql("select id from groups where name='SAT-3B'")
 sql("update lessons set homework='', no_homework=false where lesson_date >= current_date - 30")
 LONG = "по 1 примеру на каждый вид clause: independent, dependent, relative, noun clause. Подчеркнуть подлежащее и сказуемое в каждом. Принести в тетради."
 sql(f"insert into lessons (group_id, lesson_date, starts_at, duration_min, title, homework) values ('{G}', current_date, '04:00', 60, 'Verbal', E'Google Classroom: https://classroom.google.com/c/OTAyNjYxMzMwNzkw?cjc=lhkmljse\\\\n{LONG}')")
-sql(f"insert into lessons (group_id, lesson_date, starts_at, duration_min, title, homework) values ('{G}', current_date, '03:00', 60, 'Math', 'доделать задания в конце презентации (слайды 15 и 16), затем решить 10 задач из практиса по exponents and radicals и записать вопросы к следующему занятию')")
+sql(f"insert into lessons (group_id, lesson_date, starts_at, duration_min, title, homework) values ('{G}', current_date, '03:00', 60, 'Math', 'доделать задания&nbsp; в конце презентации (слайды 15 и 16), затем решить 10 задач из практиса по exponents and radicals и записать вопросы к следующему занятию')")
 sql(f"insert into lessons (group_id, lesson_date, starts_at, duration_min, title, homework) values ('{G}', current_date, '02:00', 60, 'Verbal', 'старая домашка: прочитать статью и выписать 15 новых слов с переводом и примерами, затем составить с ними пять предложений по теме урока. Дополнительно повторить правила пунктуации, решить два упражнения из рабочей тетради и подготовить короткий пересказ статьи на одну минуту для следующего занятия')")
 
 with sync_playwright() as p:
@@ -51,8 +51,10 @@ with sync_playwright() as p:
     cm = m.evaluate("e => getComputedStyle(e).borderLeftColor")
     ok(cv == "rgb(79, 107, 216)" and cm == "rgb(42, 157, 143)", f"разные цвета: Verbal синий, Math бирюзовый ({cv}, {cm})")
     ok(page.get_by_role("region", name="Ближайшие занятия").count() == 0, "«Ближайшие занятия» убраны — есть расписание")
-    expect(card.get_by_text(re.compile("записать вопросы к следующему занятию"))).to_be_visible()
-    ok(True, "текст домашки на главной виден целиком, без обрезки")
+    rows = card.locator("a[href='/dashboard/homework']")
+    hs = [rows.nth(i).bounding_box()["height"] for i in range(rows.count())]
+    ok(all(h < 70 for h in hs), f"на главной у домашки только название в одну строку ({[round(h) for h in hs]})")
+    ok(card.get_by_text("Google Classroom", exact=False).count() == 0 and card.get_by_text("&nbsp;").count() == 0, "в названии нет ссылок и «&nbsp;»")
     fb = page.get_by_role("region", name="Сильные стороны и точки роста")
     bh = card.bounding_box()
     bf = fb.bounding_box()
@@ -61,6 +63,7 @@ with sync_playwright() as p:
     page.screenshot(path=E2E_DIR + "/shots/hw-card.png", full_page=False, clip={"x": 0, "y": max(0, card.bounding_box()["y"] - 20), "width": 1500, "height": 420})
     v.click()
     page.wait_for_url(BASE + "/dashboard/homework")
+    ok(page.get_by_text("&nbsp;", exact=False).count() == 0, "на странице домашки нет «&nbsp;»")
     w = page.locator("div.sp-rise").first.bounding_box()["width"]
     ok(w > 1300, f"страница домашки той же ширины, что и кабинет ({w:.0f}px)")
     full = page.locator("li").filter(has_text="noun clause").first

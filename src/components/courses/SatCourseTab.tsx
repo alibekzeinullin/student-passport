@@ -362,8 +362,8 @@ export function SatCourseTab({
       <div className="grid gap-3 lg:grid-cols-2">
         <section className="flex flex-col rounded-3xl border border-gold/35 bg-gold/[0.05] px-5 py-4" aria-label="Домашнее задание">
           <CardHead title="Домашнее задание" href="/dashboard/homework" more="Вся домашка" />
-          <SiteHomeworkRows items={openSiteHw.slice(0, HW_LIMIT)} compact wrap />
-          {openSiteHw.length < HW_LIMIT ? <HomeworkPreview lessons={homework} marks={marks} limit={HW_LIMIT - openSiteHw.length} wrap /> : null}
+          <SiteHomeworkRows items={openSiteHw.slice(0, HW_LIMIT)} compact />
+          {openSiteHw.length < HW_LIMIT ? <HomeworkPreview lessons={homework} marks={marks} limit={HW_LIMIT - openSiteHw.length} titleOnly /> : null}
         </section>
         <FeedbackCard feedback={feedback} commentsCount={comments.length} />
       </div>

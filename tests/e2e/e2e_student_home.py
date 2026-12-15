@@ -63,7 +63,7 @@ DAMIR = sql("select id from students where first_name='Дамир'")
 
 # расписание: чистим будущие занятия группы и ставим Math завтра 17:30 на 90 мин, Verbal послезавтра, Math через 3 дня
 sql(f"delete from lessons where group_id='{G}' and lesson_date >= current_date")
-sql(f"insert into lessons (group_id, lesson_date, starts_at, duration_min, title) values ('{G}', current_date + 1, '17:30', 90, 'Math'), ('{G}', current_date + 2, '18:55', 105, 'Verbal'), ('{G}', current_date + 3, '17:30', 75, 'Math')")
+sql(f"insert into lessons (group_id, lesson_date, starts_at, duration_min, title) values ('{G}', current_date + 1, '17:30', 90, 'Math'), ('{G}', current_date + 1, '18:55', 105, 'Verbal'), ('{G}', current_date + 5, '17:30', 75, 'Math')")
 
 # отчёт: тест из 4 вопросов, три завершённые попытки
 T = sql("insert into online_tests (title, kind) values ('Practice: Attention', 'practice') returning id")

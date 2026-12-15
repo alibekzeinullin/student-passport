@@ -75,8 +75,20 @@ function linkLabel(href: string): string {
  * Текст домашки: ссылки — короткими кнопками «Google Classroom ↗» вместо длинного адреса.
  * Подпись перед ссылкой вида «Google Classroom: https://…» становится названием кнопки.
  */
+/** Текст из Google Docs / Classroom приходит с HTML-сущностями (&nbsp; и т.п.) — показываем обычным текстом */
+export function decodeEntities(text: string): string {
+  return text
+    .replace(/&(nbsp|ndsp|nbps);?/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0?39;|&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
+}
+
 export function HomeworkText({ text }: { text: string }) {
-  const parts = linkParts(text);
+  const parts = linkParts(decodeEntities(text));
   const out: ReactNode[] = [];
   parts.forEach((p, i) => {
     if (!p.href) {
@@ -128,7 +140,7 @@ function currentIds(lessons: LessonRow[]): Set<string> {
 
 /** Текст одной строкой для карточки: без ссылок и их подписей («Google Classroom: https://…»); если остались только ссылки — их названия. */
 function plainHomework(text: string): string {
-  const parts = linkParts(text);
+  const parts = linkParts(decodeEntities(text));
   const labels = parts.filter((p) => p.href).map((p) => linkLabel(p.href as string));
   const words = parts
     .map((p, i) => (p.href ? " " : parts[i + 1]?.href ? p.text.replace(/(^|\n)[^\n:]{2,40}:\s*$/, "$1") : p.text))
@@ -139,7 +151,17 @@ function plainHomework(text: string): string {
 }
 
 /** Карточка на главной — как «Ближайшие занятия»: короткие строки, всё целиком — на странице «Домашка». */
-export function HomeworkPreview({ lessons, marks, limit = 3, wrap = false }: { lessons: LessonRow[]; marks: MyMark[]; limit?: number; wrap?: boolean }) {
+/** Название домашки для превью: первая непустая строка, без ссылок и HTML-сущностей */
+export function homeworkTitle(text: string): string {
+  // первая строка, где есть сам текст (а не только «Google Classroom: ссылка»)
+  const first = decodeEntities(text)
+    .split("\n")
+    .map((x) => x.trim())
+    .find((x) => x.replace(/https?:\/\/\S+/gi, "").replace(/[^\n:]{2,40}:\s*$/, "").trim().length > 2);
+  return plainHomework(first ?? text);
+}
+
+export function HomeworkPreview({ lessons, marks, limit = 3, titleOnly = false }: { lessons: LessonRow[]; marks: MyMark[]; limit?: number; titleOnly?: boolean }) {
   const current = currentIds(lessons);
   const list = lessons.filter((l) => !l.no_homework || current.has(l.id)).slice(0, limit);
   const markOf = (id: string) => marks.find((m) => m.lesson_id === id)?.homework ?? null;
@@ -154,7 +176,7 @@ export function HomeworkPreview({ lessons, marks, limit = 3, wrap = false }: { l
           <li key={l.id}>
             <Link
               href="/dashboard/homework"
-              className={`flex gap-3 rounded-xl border-l-4 bg-white/70 px-3 py-2 transition hover:bg-white ${wrap ? "items-start" : "items-center"}`}
+              className="flex items-center gap-3 rounded-xl border-l-4 bg-white/70 px-3 py-2 transition hover:bg-white"
               style={{ borderLeftColor: sub.color }}
             >
               <span className="w-20 shrink-0 text-xs text-muted">
@@ -164,7 +186,7 @@ export function HomeworkPreview({ lessons, marks, limit = 3, wrap = false }: { l
                 {fmtDay(l.lesson_date)}
               </span>
               <span className="min-w-0 flex-1 text-sm text-navy">
-                <span className={`block ${wrap ? "whitespace-pre-line break-words" : "truncate"} ${now ? "font-medium" : ""}`}>{l.no_homework ? "Домашнего задания нет" : plainHomework(l.homework ?? "")}</span>
+                <span className={`block truncate ${now ? "font-medium" : ""}`}>{l.no_homework ? "Домашнего задания нет" : titleOnly ? homeworkTitle(l.homework ?? "") : plainHomework(l.homework ?? "")}</span>
                 <span className={`block truncate text-xs ${now ? "text-gold" : hwTone(hw)}`}>
                   {now ? "к следующему занятию" : l.no_homework ? "" : hw ? HW_LABEL[hw] : "ещё не проверено"}
                 </span>
