@@ -94,8 +94,9 @@ async function loadAuthUserRaw(): Promise<AuthUser | null> {
 
   // профиль и роли — параллельно (у ученика ролей просто нет)
   const [{ data: profile, error }, { data: roles }] = await Promise.all([
-    supabase.from("profiles").select("id, role, full_name, student_id").eq("id", user.id).maybeSingle(),
-    supabase.from("staff_roles").select("role").eq("user_id", user.id),
+    // x-no-preview: сам вошедший пользователь грузится всегда как есть, даже в предпросмотре
+    supabase.from("profiles").select("id, role, full_name, student_id").eq("id", user.id).setHeader("x-no-preview", "1").maybeSingle(),
+    supabase.from("staff_roles").select("role").eq("user_id", user.id).setHeader("x-no-preview", "1"),
   ]);
 
   if (error || !profile) {
@@ -111,7 +112,8 @@ async function loadAuthUserRaw(): Promise<AuthUser | null> {
     const { data: enr, error: enrErr } = await supabase
       .from("enrollments")
       .select("course_id, ends_on")
-      .eq("student_id", typed.student_id);
+      .eq("student_id", typed.student_id)
+      .setHeader("x-no-preview", "1");
     // Были зачисления — менторство только при активном зачислении на него (ушедшим со всех курсов — нет)
     if (!enrErr && enr && enr.length > 0) {
       hasMentoring = (enr as { course_id: string; ends_on: string | null }[]).some((e) => e.course_id === "mentoring" && !e.ends_on);
@@ -147,10 +149,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     startPreview(state);
     setPreview(state);
   }, []);
+  // «Посмотреть как сотрудник»: профиль и роли этого сотрудника (запросы идут уже от его имени, только чтение)
+  const [previewStaff, setPreviewStaff] = useState<AuthUser | null>(null);
+  useEffect(() => {
+    if (!preview || preview.kind !== "staff" || !preview.userId) return;
+    let cancelled = false;
+    const id = preview.userId;
+    const supabase = createClient();
+    void Promise.all([
+      supabase.from("profiles").select("id, role, full_name, student_id").eq("id", id).maybeSingle(),
+      supabase.from("staff_roles").select("role").eq("user_id", id),
+    ]).then(([{ data: profile }, { data: roles }]) => {
+      if (cancelled) return;
+      const p = profile as DbProfile | null;
+      setPreviewStaff(
+        p
+          ? {
+              id,
+              name: p.full_name || preview.name,
+              email: "",
+              role: p.role,
+              staffRoles: ((roles as { role: string }[] | null) ?? []).map((r) => r.role).sort(),
+              hasMentoring: true,
+              mustChangePassword: false,
+            }
+          : null,
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [preview]);
+
   // менторский ли ученик в предпросмотре — от этого зависят пункты меню
   const [previewMentoring, setPreviewMentoring] = useState(true);
   useEffect(() => {
-    if (!preview) return;
+    if (!preview || preview.kind === "staff") return;
     let cancelled = false;
     void createClient()
       .from("enrollments")
@@ -398,9 +432,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const shown = useMemo<AuthUser | null>(
     () =>
       user && preview && user.role !== "student"
-        ? { id: user.id, name: preview.name, email: "", role: "student", studentId: preview.studentId, staffRoles: [], hasMentoring: previewMentoring, mustChangePassword: false }
+        ? preview.kind === "staff"
+          ? previewStaff
+          : { id: user.id, name: preview.name, email: "", role: "student", studentId: preview.studentId, staffRoles: [], hasMentoring: previewMentoring, mustChangePassword: false }
         : user,
-    [user, preview, previewMentoring],
+    [user, preview, previewMentoring, previewStaff],
   );
 
   const value = useMemo(
@@ -410,13 +446,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       preview: user && user.role !== "student" ? preview : null,
       enterPreview,
       exitPreview,
-      loading: loading || !previewReady,
+      // в предпросмотре сотрудника ждём, пока загрузится его профиль
+      loading: loading || !previewReady || Boolean(user && preview?.kind === "staff" && user.role !== "student" && !previewStaff),
       loginWithCredentials,
       registerStudent,
       logout,
       refreshUser,
     }),
-    [shown, user, preview, enterPreview, exitPreview, loading, previewReady, loginWithCredentials, registerStudent, logout, refreshUser],
+    [shown, user, preview, previewStaff, enterPreview, exitPreview, loading, previewReady, loginWithCredentials, registerStudent, logout, refreshUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { addDays, fmtDay, hhmm, lessonSubject, type LessonRow } from "@/lib/lessons";
 import { lessonEventType, SAT_COLORS, SAT_EVENT_LABELS, type SatEventType } from "@/lib/sat-colors";
 import type { SatTeacher } from "@/lib/sat-feedback";
+import type { MyExtraLesson } from "@/lib/extra";
 import type { MyTest } from "@/lib/tests";
 
 /** Событие в расписании ученика: занятие группы или тест на сайте. */
@@ -16,6 +17,8 @@ export interface ScheduleItem {
   lesson?: LessonRow;
   title?: string;
   sub?: string;
+  /** время для пунктов не из расписания группы (доп. занятие) */
+  timeLabel?: string;
 }
 
 export function endTime(start: string, minutes: number): string {
@@ -39,15 +42,36 @@ export function lessonTeacher(l: LessonRow, teachers: SatTeacher[]): string {
  * если сегодня занятий уже нет — два ближайших дня с занятиями.
  */
 export function nextDaysItems(items: ScheduleItem[], today: string, nowHm: string): ScheduleItem[] {
-  const left = items.filter((it) => it.date > today || (it.date === today && (!it.lesson || endTime(it.lesson.starts_at, it.lesson.duration_min) > nowHm)));
-  // дни выбираем по занятиям; тесты на сайте показываем, только если попали в эти дни
-  const days = Array.from(new Set(left.filter((it) => it.lesson).map((it) => it.date))).sort().slice(0, 2);
+  const ends = (it: ScheduleItem) => (it.lesson ? endTime(it.lesson.starts_at, it.lesson.duration_min) : it.type === "extra" && it.time ? endTime(it.time, 60) : "99:99");
+  const left = items.filter((it) => it.date > today || (it.date === today && ends(it) > nowHm));
+  // дни выбираем по занятиям (и доп. занятиям); тесты на сайте показываем, только если попали в эти дни
+  const days = Array.from(new Set(left.filter((it) => it.lesson || it.type === "extra").map((it) => it.date))).sort().slice(0, 2);
   return left.filter((it) => days.includes(it.date));
 }
 
 /** Всё в одном списке: занятия (Math/Verbal), office hours, инфосессии, моки, практисы и тесты на сайте. */
-export function buildScheduleItems(lessons: LessonRow[], tests: MyTest[], today: string, until: string): ScheduleItem[] {
+/** Доп. занятия ученика → пункты расписания (время по Алматы, длительность ~1 час) */
+export function extraItems(extras: MyExtraLesson[]): ScheduleItem[] {
+  return extras.map((x) => {
+    const d = new Date(x.scheduled_at);
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Almaty", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(d);
+    const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+    const time = `${get("hour").replace("24", "00")}:${get("minute")}`;
+    return {
+      key: `extra-${x.id}`,
+      date: `${get("year")}-${get("month")}-${get("day")}`,
+      time,
+      timeLabel: `${time}–${endTime(time, 60)}`,
+      type: "extra" as SatEventType,
+      title: ["Доп. занятие", x.curator_name].filter(Boolean).join(" · "),
+      sub: x.status === "done" ? "проведено" : "лично для вас",
+    };
+  });
+}
+
+export function buildScheduleItems(lessons: LessonRow[], tests: MyTest[], today: string, until: string, extras: MyExtraLesson[] = []): ScheduleItem[] {
   return [
+    ...extraItems(extras).filter((x) => x.date <= until),
     ...lessons.filter((l) => l.lesson_date <= until).map((l) => ({ key: l.id, date: l.lesson_date, time: l.starts_at, type: lessonEventType(l), lesson: l })),
     ...tests
       .filter((t) => !t.finished_at && t.opens_at.slice(0, 10) <= until && (!t.closes_at || t.closes_at.slice(0, 10) >= today))
@@ -117,7 +141,7 @@ export function ScheduleList({
               : [l.title || SAT_EVENT_LABELS[it.type] || "Занятие", lessonTeacher(l, teachers)].filter(Boolean).join(" · ")
           : (it.title ?? "");
         const day = it.date === today ? "Сегодня" : it.date === tomorrow ? "Завтра" : fmtDay(it.date);
-        const time = l ? `${hhmm(l.starts_at)}–${endTime(l.starts_at, l.duration_min)}` : SAT_EVENT_LABELS[it.type];
+        const time = l ? `${hhmm(l.starts_at)}–${endTime(l.starts_at, l.duration_min)}` : (it.timeLabel ?? SAT_EVENT_LABELS[it.type]);
         const sub = l
           ? [cancelled ? "отменено" : "", l.moved_from && !cancelled ? `перенесено с ${l.moved_from}` : "", l.topic, personal && !cancelled ? "лично для вас" : ""].filter(Boolean).join(" · ")
           : (it.sub ?? "");

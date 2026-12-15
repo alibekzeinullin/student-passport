@@ -81,3 +81,17 @@ export function astanaParts(iso: string): { date: string; time: string; label: s
   const day = d.toLocaleDateString("ru-RU", { timeZone: "Asia/Almaty", weekday: "short", day: "numeric", month: "short" });
   return { date, time, label: `${day}, ${time}` };
 }
+
+/** Доп. занятие, назначенное ученику (видит сам ученик в расписании) */
+export interface MyExtraLesson {
+  id: string;
+  scheduled_at: string;
+  status: "new" | "scheduled" | "done";
+  curator_name: string;
+}
+
+export async function loadMyExtraLessons(): Promise<MyExtraLesson[]> {
+  const { data, error } = await createClient().rpc("my_extra_lessons");
+  if (error) return [];
+  return (data as MyExtraLesson[]) ?? [];
+}

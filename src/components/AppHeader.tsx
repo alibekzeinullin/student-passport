@@ -72,12 +72,12 @@ export function AppHeader() {
     {preview ? (
       <div
         role="status"
-        aria-label="Предпросмотр кабинета ученика"
+        aria-label={preview.kind === "staff" ? "Предпросмотр сотрудника" : "Предпросмотр кабинета ученика"}
         className="sticky top-0 z-50 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 px-4 py-2 text-sm print:hidden"
         style={{ background: "#7a2e3b", color: "#fff" }}
       >
         <span>
-          Предпросмотр кабинета: <b className="font-semibold">{preview.name}</b> · только просмотр, изменения не сохраняются
+          {preview.kind === "staff" ? "Сайт глазами сотрудника" : "Предпросмотр кабинета"}: <b className="font-semibold">{preview.name}</b> · только просмотр, изменения не сохраняются
         </span>
         <button
           type="button"

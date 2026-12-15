@@ -5,6 +5,7 @@ import { RequireAuth } from "@/components/RequireAuth";
 import { Button } from "@/components/ui/Button";
 import { Input, Label, Textarea } from "@/components/ui/Field";
 import { useAuth } from "@/context/AuthContext";
+import { StaffPreviewButton } from "@/components/PreviewButton";
 import { suggestLogin } from "@/lib/accounts";
 import { callApi, formatSeen } from "@/lib/api-client";
 import {
@@ -194,6 +195,7 @@ export default function TeamPage() {
                       {r.userId === data?.me ? <span className="ml-2 whitespace-nowrap text-xs text-gold">это вы</span> : null}
                       <span className="block font-mono text-xs text-muted">{r.login}</span>
                       {r.city ? <span className="block text-xs text-muted">{r.city}</span> : null}
+                      {r.active ? <StaffPreviewButton userId={r.userId} name={r.fullName} /> : null}
                     </td>
                     <td className="px-5 py-3">
                       <div className="flex flex-wrap gap-1.5">

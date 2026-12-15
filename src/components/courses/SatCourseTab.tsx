@@ -34,6 +34,7 @@ import {
   type OfficialResult,
 } from "@/lib/sat-student";
 import { AchievementsCompact, CardHead, HomeworkPreview } from "@/components/sat/StudentSatParts";
+import { loadMyExtraLessons, type MyExtraLesson } from "@/lib/extra";
 import { loadMySatTeachers, loadSatFeedback, type SatFeedback, type SatTeacher } from "@/lib/sat-feedback";
 import { hwStudentStatus, SiteHomeworkRows } from "@/components/sat/SiteHomework";
 import { loadMyHomework, type MyHomework } from "@/lib/hw-site";
@@ -97,6 +98,7 @@ export function SatCourseTab({
   const [showChart, setShowChart] = useState(true);
   const [feedback, setFeedback] = useState<SatFeedback[]>([]);
   const [teachers, setTeachers] = useState<SatTeacher[]>([]);
+  const [extras, setExtras] = useState<MyExtraLesson[]>([]);
   // учитель добавил урок, домашку или результаты — вкладка обновится сама
   useLive(
     [
@@ -125,7 +127,8 @@ export function SatCourseTab({
       loadMyHomework(),
       loadSatFeedback(studentId),
       loadMySatTeachers(),
-    ]).then(([i, u, r, c, o, mk, hw, ts, sh, fb, th]) => {
+      loadMyExtraLessons(),
+    ]).then(([i, u, r, c, o, mk, hw, ts, sh, fb, th, ex]) => {
       if (cancelled) return;
       setInfo(i);
       const sat = u.filter((l) => l.groups?.course_id === "sat");
@@ -144,6 +147,7 @@ export function SatCourseTab({
       setSiteHw(sh);
       setFeedback(fb);
       setTeachers(th);
+      setExtras(ex);
     });
     return () => {
       cancelled = true;
@@ -213,7 +217,7 @@ export function SatCourseTab({
 
   // На главной — сегодня и следующий день с занятиями; всё расписание — на отдельной странице
   const nowHm = new Date().toTimeString().slice(0, 5);
-  const nearItems = nextDaysItems(buildScheduleItems(schedule, tests, today, addDays(today, 27)), today, nowHm);
+  const nearItems = nextDaysItems(buildScheduleItems(schedule, tests, today, addDays(today, 27), extras), today, nowHm);
   const onAck = async (id: string) => {
     try {
       await ackLesson(id);

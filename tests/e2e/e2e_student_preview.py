@@ -80,9 +80,11 @@ def get(path: str, token: str, preview: str) -> str:
         return e.read().decode()
 
 
-ok(DARIA in get("/rest/v1/rpc/current_user_student_id", er, DARIA), "учитель группы в предпросмотре видит ученика")
+al = json.loads(call("/auth/v1/token?grant_type=password", {"email": "alibek@students.todayscholars.local", "password": "Admin-1234"})[1])["access_token"]
+ok(DARIA in get("/rest/v1/rpc/current_user_student_id", al, DARIA), "руководитель в предпросмотре видит ученика")
+ok(DARIA not in get("/rest/v1/rpc/current_user_student_id", er, DARIA), "учителю предпросмотр не доступен — только руководителю")
 ok(TIMUR in get("/rest/v1/rpc/current_user_student_id", st, DARIA), "ученик чужой кабинет через предпросмотр не откроет")
-ok("read-only" in get(f"/rest/v1/rpc/sat_feedback_save?p_student={TIMUR}&p_subject=math&p_strengths=%7Bx%7D&p_growth=%7B%7D", er, TIMUR), "в предпросмотре база только читает")
+ok("read-only" in get(f"/rest/v1/rpc/sat_feedback_save?p_student={TIMUR}&p_subject=math&p_strengths=%7Bx%7D&p_growth=%7B%7D", al, TIMUR), "в предпросмотре база только читает")
 
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--ignore-certificate-errors", "--no-proxy-server"])
@@ -91,6 +93,16 @@ with sync_playwright() as p:
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("dialog", lambda d: d.accept())
     login(page, "erlan.saparov", "Erlan-New-2026")
+    page.wait_for_url(re.compile(r"/admin"))
+    page.goto(BASE + "/admin/results")
+    page.locator("#res-group").select_option(value=G)
+    page.get_by_role("button", name="Ахметов Тимур").first.click()
+    expect(page.get_by_role("region", name="Сильные стороны и точки роста")).to_be_visible()
+    ok(page.get_by_role("button", name="Посмотреть как ученик").count() == 0, "у учителя кнопки предпросмотра нет")
+    page.goto(BASE + "/")
+    page.evaluate("() => { localStorage.clear(); sessionStorage.clear(); }")
+    page.context.clear_cookies()
+    login(page, "alibek", "Admin-1234")
     page.wait_for_url(re.compile(r"/admin"))
     page.goto(BASE + "/admin/results")
     page.locator("#res-group").select_option(value=G)

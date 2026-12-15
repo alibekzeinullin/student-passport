@@ -67,6 +67,12 @@ export function createClient() {
 const previewFetch: typeof fetch = (input, init) => {
   const preview = getPreview();
   if (!preview) return fetch(input, init);
+  // запросы самого вошедшего (его профиль и роли) идут без предпросмотра
+  const own = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+  if (own.has("x-no-preview")) {
+    own.delete("x-no-preview");
+    return fetch(input, { ...init, headers: own });
+  }
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
   const isData = url.includes("/rest/v1/") || url.includes("/storage/v1/") || url.includes("/functions/v1/");
@@ -77,6 +83,7 @@ const previewFetch: typeof fetch = (input, init) => {
   }
   if (!url.includes("/rest/v1/")) return fetch(input, init);
   const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-  headers.set("x-preview-student", preview.studentId);
+  if (preview.kind === "staff" && preview.userId) headers.set("x-preview-user", preview.userId);
+  else headers.set("x-preview-student", preview.studentId);
   return fetch(input, { ...init, headers });
 };

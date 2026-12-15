@@ -117,10 +117,15 @@ export default function LessonsPage() {
   );
 
   const userId = user?.id ?? "";
-  // «Мои» — только занятия, которые ведёт сам (с учётом замен). Куратор без своих уроков видит занятия своих групп.
+  // «Мои» — занятия, которые ведёт сам (с учётом замен), и все занятия групп, где он куратор:
+  // куратор отмечает посещения за всю группу, даже если сам ведёт в ней один предмет.
   const mine = useCallback(
     (l: LessonRow) => {
       if (!data) return false;
+      const curates = data.staffLinks.some(
+        (s) => s.group_id === l.group_id && s.user_id === userId && s.role === "curator" && s.starts_on <= l.lesson_date && (!s.ends_on || s.ends_on >= l.lesson_date),
+      );
+      if (curates) return true;
       const teaches = data.staffLinks.some((s) => s.user_id === userId && s.role === "teacher") || data.lessons.some((x) => x.teacher_id === userId);
       return teaches ? lessonTeacher(l, data.staffLinks) === userId : isMyLesson(l, data.staffLinks, userId);
     },

@@ -13,6 +13,7 @@ export const SAT_COLORS = {
   partial: "#ea580c",
   office_hours: "#7c3aed",
   info_session: "#0284c7",
+  extra: "#d97706",
 } as const;
 
 export type SatEventType = keyof typeof SAT_COLORS;
@@ -26,6 +27,7 @@ export const SAT_EVENT_LABELS: Record<SatEventType, string> = {
   partial: "Partial mock",
   office_hours: "Office hours",
   info_session: "Инфосессия",
+  extra: "Доп. занятие",
 };
 
 /** Вид занятия для цвета: office hours / инфосессия / мок / практис / Math / Verbal / просто занятие. */

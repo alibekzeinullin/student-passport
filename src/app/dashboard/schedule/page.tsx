@@ -10,6 +10,7 @@ import { useLive } from "@/lib/live";
 import { SAT_COLORS, SAT_EVENT_LABELS, type SatEventType } from "@/lib/sat-colors";
 import { buildScheduleItems, ScheduleList } from "@/components/sat/StudentSchedule";
 import { loadMySatTeachers, type SatTeacher } from "@/lib/sat-feedback";
+import { loadMyExtraLessons, type MyExtraLesson } from "@/lib/extra";
 
 /** Всё расписание SAT ученика: по неделям, по дням, с фильтром по виду (Math, Verbal, практисы, моки…). */
 export default function StudentSchedulePage() {
@@ -21,8 +22,10 @@ export default function StudentSchedulePage() {
   const [acked, setAcked] = useState<Set<string>>(new Set());
   const [hidden, setHidden] = useState<Set<SatEventType>>(new Set());
   const [teachers, setTeachers] = useState<SatTeacher[]>([]);
+  const [extras, setExtras] = useState<MyExtraLesson[]>([]);
   useEffect(() => {
     void loadMySatTeachers().then(setTeachers);
+    void loadMyExtraLessons().then(setExtras);
   }, []);
   const weekEnd = addDays(weekStart, 6);
 
@@ -41,8 +44,8 @@ export default function StudentSchedulePage() {
   useLive(["lessons", "test_assignments"], () => void load());
 
   const items = useMemo(
-    () => (lessons ? buildScheduleItems(lessons, tests, weekStart < today ? today : weekStart, weekEnd).filter((x) => x.date >= weekStart) : []),
-    [lessons, tests, weekStart, weekEnd, today],
+    () => (lessons ? buildScheduleItems(lessons, tests, weekStart < today ? today : weekStart, weekEnd, extras).filter((x) => x.date >= weekStart) : []),
+    [lessons, tests, weekStart, weekEnd, today, extras],
   );
   const types = Array.from(new Set(items.map((x) => x.type)));
   const shown = items.filter((x) => !hidden.has(x.type));
