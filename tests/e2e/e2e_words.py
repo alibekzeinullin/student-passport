@@ -32,6 +32,8 @@ def login(page: Page, login: str, password: str):
 
 G = sql("select id from groups where name='SAT-3B'")
 LV = sql(f"insert into lessons (group_id, lesson_date, starts_at, duration_min, title) values ('{G}', current_date, '06:00', 60, 'Verbal') returning id")
+# раньше Verbal — Math «без ДЗ»: на Verbal это не должно давать «ДЗ не задавали» (смотрим прошлый Verbal)
+L0 = sql(f"insert into lessons (group_id, lesson_date, starts_at, duration_min, title, no_homework) values ('{G}', current_date, '05:50', 5, 'Math', true) returning id")
 LM = sql(f"insert into lessons (group_id, lesson_date, starts_at, duration_min, title) values ('{G}', current_date, '06:30', 60, 'Math') returning id")
 
 with sync_playwright() as p:
@@ -46,13 +48,15 @@ with sync_playwright() as p:
     page.goto(BASE + "/admin/lessons")
     page.get_by_role("button", name=re.compile(r"06:00.*SAT-3B")).first.click()
     expect(page.get_by_role("columnheader", name="Слова")).to_be_visible()
+    ok(page.get_by_text("ДЗ не задавали").count() == 0 and page.get_by_role("group", name=re.compile("^ДЗ: ")).count() > 0, "«без ДЗ» на Math не мешает отметить ДЗ на Verbal")
+    page.get_by_role("group", name="Слова: Нурланов Дамир").get_by_role("button", name="♡ 0").click()
     page.get_by_role("group", name="Слова: Ахметов Тимур").get_by_role("button", name="♥♥ 2").click()
     page.get_by_role("group", name="Слова: Сатова Дария").get_by_role("button", name="♥♥♥ 3").click()
     page.get_by_role("button", name="Всем без отметки — «был»").click()
     page.get_by_role("button", name="Сохранить отметки").click()
     expect(page.get_by_text("Отметки сохранены", exact=False)).to_be_visible()
     got = sql(f"select string_agg(s.first_name || '=' || m.words, ',' order by s.first_name) from lesson_marks m join students s on s.id=m.student_id where m.lesson_id='{LV}' and m.words is not null")
-    ok(got == "Дария=3,Тимур=2", f"оценки за слова сохранены ({got})")
+    ok(got == "Дамир=0,Дария=3,Тимур=2", f"оценки за слова сохранены, в том числе 0 — сердца сгорели ({got})")
     page.screenshot(path=E2E_DIR + "/shots/words-lesson.png", full_page=True)
     page.get_by_role("button", name="Закрыть").click()
 

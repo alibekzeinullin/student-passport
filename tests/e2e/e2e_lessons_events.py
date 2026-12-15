@@ -59,6 +59,8 @@ T = "Mock E2E " + str(__import__("time").time_ns() % 100000)
 A = sql("select id from groups where name='SAT-3A'")
 B = sql("select id from groups where name='SAT-3B'")
 sql("delete from lessons where title like 'Mock E2E%'")
+# пароль Даны мог поменять e2e_curator_marks — ставим известный
+sql("update auth.users set encrypted_password = crypt('Dana-1234', gen_salt('bf')) where email like 'dana.erlanova%'")
 
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--ignore-certificate-errors", "--no-proxy-server"])
@@ -104,7 +106,7 @@ with sync_playwright() as p:
 
     # Учитель Verbal (Дана) в SAT-3B не видит в «Требует внимания» пропуск темы Math
     page.get_by_role("button", name="Выйти").click()
-    login(page, "dana.erlanova", "Dana-New-2026")
+    login(page, "dana.erlanova", "Dana-1234")
     page.wait_for_url(re.compile(r"/admin"))
     page.goto(BASE + "/admin/lessons")
     page.wait_for_timeout(3000)

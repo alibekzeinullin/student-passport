@@ -651,9 +651,9 @@ function LessonPanel({
                           <Chips
                             name={`Слова: ${r.full_name}`}
                             options={WORDS}
-                            value={r.words ? (String(r.words) as "1" | "2" | "3") : null}
+                            value={r.words != null ? (String(r.words) as "0" | "1" | "2" | "3") : null}
                             disabled={!canMark}
-                            onChange={(v) => set(r.student_id, { words: v ? (Number(v) as 1 | 2 | 3) : null })}
+                            onChange={(v) => set(r.student_id, { words: v ? (Number(v) as 0 | 1 | 2 | 3) : null })}
                           />
                         </td>
                       ) : null}

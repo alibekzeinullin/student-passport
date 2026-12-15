@@ -23,9 +23,10 @@ export const ACTIVITY: { value: Activity; label: string }[] = [
   { value: "low", label: "низкая" },
 ];
 
-/** Слова (Verbal): «жизни» 1–3, 3 — выучил всё. */
-export type Words = 1 | 2 | 3;
-export const WORDS: { value: "1" | "2" | "3"; label: string }[] = [
+/** Слова (Verbal): «жизни» 0–3, 3 — выучил всё, 0 — все сердца сгорели. */
+export type Words = 0 | 1 | 2 | 3;
+export const WORDS: { value: "0" | "1" | "2" | "3"; label: string }[] = [
+  { value: "0", label: "♡ 0" },
   { value: "1", label: "♥ 1" },
   { value: "2", label: "♥♥ 2" },
   { value: "3", label: "♥♥♥ 3" },
@@ -272,11 +273,14 @@ export async function addExtraLesson(input: {
   fail(error);
 }
 
-/** Предыдущее занятие группы (не отменённое): задавали ли на нём ДЗ. null — не нашли. */
-export async function loadPrevLesson(lesson: Pick<LessonRow, "id" | "group_id" | "lesson_date" | "starts_at">): Promise<{ date: string; noHomework: boolean } | null> {
+/**
+ * Предыдущее занятие группы (не отменённое) того же предмета: задавали ли на нём ДЗ. null — не нашли.
+ * Verbal смотрит на прошлый Verbal, Math — на прошлый Math (ДЗ по Math в субботу не мешает Verbal в понедельник).
+ */
+export async function loadPrevLesson(lesson: Pick<LessonRow, "id" | "group_id" | "lesson_date" | "starts_at" | "title">): Promise<{ date: string; noHomework: boolean } | null> {
   const { data, error } = await createClient()
     .from("lessons")
-    .select("id, lesson_date, starts_at, no_homework")
+    .select("id, lesson_date, starts_at, no_homework, title")
     .eq("group_id", lesson.group_id)
     .eq("kind", "lesson")
     .eq("status", "planned")
@@ -284,10 +288,13 @@ export async function loadPrevLesson(lesson: Pick<LessonRow, "id" | "group_id" |
     .neq("id", lesson.id)
     .order("lesson_date", { ascending: false })
     .order("starts_at", { ascending: false })
-    .limit(5);
+    .limit(20);
   if (error) return null;
-  type R = { id: string; lesson_date: string; starts_at: string; no_homework?: boolean };
-  const prev = ((data as R[]) ?? []).find((r) => r.lesson_date < lesson.lesson_date || r.starts_at < lesson.starts_at);
+  type R = { id: string; lesson_date: string; starts_at: string; no_homework?: boolean; title: string | null };
+  const subject = lessonSubject(lesson.title ?? "");
+  const prev = ((data as R[]) ?? []).find(
+    (r) => (r.lesson_date < lesson.lesson_date || r.starts_at < lesson.starts_at) && (!subject || lessonSubject(r.title ?? "") === subject),
+  );
   return prev ? { date: prev.lesson_date, noHomework: Boolean(prev.no_homework) } : null;
 }
 
