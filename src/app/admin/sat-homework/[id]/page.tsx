@@ -72,7 +72,7 @@ export default function HomeworkDetailPage({ params }: { params: Promise<{ id: s
 
   return (
     <RequireAuth role={["admin", "staff"]} allow={canOpenGroups}>
-      <div className="sp-rise mx-auto min-w-0 max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+      <div className="sp-rise mx-auto w-full min-w-0 max-w-[1920px] space-y-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
         <Link href="/admin/sat-homework" className="text-sm text-muted hover:text-navy">
           ← Все домашки
         </Link>

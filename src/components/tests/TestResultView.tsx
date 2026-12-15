@@ -42,7 +42,7 @@ export function TestResultView({ attemptId }: { attemptId: string }) {
   const shown = r.questions.filter((q) => !onlyWrong || !q.is_correct);
 
   return (
-    <div className="sp-rise mx-auto max-w-4xl space-y-4 px-4 py-6 sm:px-6 sm:py-8">
+    <div className="sp-rise mx-auto w-full max-w-[1920px] space-y-4 px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
       <Link href="/dashboard" className="text-sm text-muted hover:text-navy">
         ← В кабинет
       </Link>

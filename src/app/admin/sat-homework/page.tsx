@@ -59,13 +59,13 @@ export default function SatHomeworkPage() {
 
   return (
     <RequireAuth role={["admin", "staff"]} allow={canOpenGroups}>
-      <div className="sp-rise mx-auto min-w-0 max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+      <div className="sp-rise mx-auto w-full min-w-0 max-w-[1920px] space-y-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="text-xs font-medium uppercase tracking-[0.16em] text-gold">SAT</p>
             <h2 className="mt-1 text-3xl font-light tracking-tight text-navy sm:text-4xl">Домашки</h2>
             <p className="mt-2 max-w-2xl text-sm text-muted">
-              Ученики решают дома, без таймера. Перерешивать можно до срока, в зачёт — лучшая попытка. Правильные ответы ученик увидит после срока. Отметка ДЗ на
+              Ученики решают дома, без таймера, попытка одна. Время решения видно в результатах. Правильные ответы ученик увидит после срока. Отметка ДЗ на
               следующем занятии подставится сама — по вашему порогу «сдал».
             </p>
           </div>

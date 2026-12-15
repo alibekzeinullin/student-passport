@@ -10,7 +10,7 @@ export default function StudentEssaysPage() {
   const { user } = useAuth();
   return (
     <RequireAuth role="student" allow={canOpenMentoring}>
-      <div className="sp-rise mx-auto min-w-0 max-w-6xl space-y-5 px-4 py-6 sm:px-6 sm:py-8">
+      <div className="sp-rise mx-auto w-full min-w-0 max-w-[1920px] space-y-5 px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
         <Link href="/dashboard" className="text-sm text-muted underline-offset-2 hover:text-navy hover:underline">
           ← В кабинет
         </Link>

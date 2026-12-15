@@ -96,7 +96,7 @@ export default function GroupSummaryPage() {
 
   return (
     <RequireAuth role="admin">
-      <div className="sp-rise mx-auto min-w-0 max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8 print:max-w-none print:space-y-4 print:py-0">
+      <div className="sp-rise mx-auto w-full min-w-0 max-w-[1920px] space-y-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-10 print:max-w-none print:space-y-4 print:py-0">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-xs font-medium uppercase tracking-[0.16em] text-gold">Отчёт по группе · TODAY Scholars</p>
