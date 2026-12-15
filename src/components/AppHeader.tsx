@@ -44,8 +44,8 @@ export function AppHeader() {
   const isParentGuest = pathname.startsWith("/parent/");
   // разделы SAT (и все страницы сотрудника SAT) — в светлой теме
   const sat = inSatSection(pathname);
-  // все рабочие страницы — во всю ширину экрана; узкими остаются только вход, решение теста и страница родителя
-  const wide = /^\/(admin|dashboard|links|opportunities)(\/|$)/.test(pathname);
+  // все рабочие страницы (и результаты теста) — во всю ширину экрана; узкими остаются только вход и страница родителя
+  const wide = pathname !== "/" && !isParentGuest;
   setThemeUser(Boolean(user));
   // запоминаем раздел, чтобы общие страницы («Аккаунты», «Команда»…) открывались в нём же
   useEffect(() => rememberSection(pathname), [pathname]);

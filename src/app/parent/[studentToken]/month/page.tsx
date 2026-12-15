@@ -79,7 +79,7 @@ export default function ParentMonthPage({ params }: { params: Promise<{ studentT
   const growth = (review?.growthAreas.trim() || draft.growthAreas || "").split("\n").filter(Boolean);
 
   return (
-    <div className="sp-rise mx-auto min-w-0 max-w-3xl space-y-6 px-4 py-6 sm:px-6 sm:py-8 print:max-w-none print:py-0">
+    <div className="sp-rise mx-auto min-w-0 max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8 print:max-w-none print:py-0">
       <div className="flex items-center justify-between gap-3 print:hidden">
         <Link href={`/parent/${studentToken}`} className="text-sm text-muted underline-offset-2 hover:text-navy hover:underline">
           ← Ко всему паспорту
