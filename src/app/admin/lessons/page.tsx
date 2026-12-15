@@ -46,6 +46,7 @@ import { SatAttention } from "@/components/SatAttention";
 import { useLive } from "@/lib/live";
 import { lessonEventType, SAT_COLORS, SAT_EVENT_LABELS } from "@/lib/sat-colors";
 import { StudentDigestPanel } from "@/components/StudentDigestPanel";
+import { endTime } from "@/components/sat/StudentSchedule";
 import { lastOhFeedback, loadStudentDigest, ohDraft, type Digest } from "@/lib/student-digest";
 
 type Run = (fn: () => Promise<void>, done?: string) => Promise<boolean>;
@@ -299,7 +300,9 @@ export default function LessonsPage() {
                                 : "border-white/10 bg-white/[0.03] hover:border-white/30"
                           } ${cancelled ? "opacity-50" : ""}`}
                         >
-                          <span className={`block font-semibold text-navy ${cancelled ? "line-through" : ""}`}>{hhmm(l.starts_at)}</span>
+                          <span className={`block font-semibold tabular-nums text-navy ${cancelled ? "line-through" : ""}`}>
+                            {hhmm(l.starts_at)}–{endTime(l.starts_at, l.duration_min ?? 90)}
+                          </span>
                           <span className="block truncate text-navy">{l.groups?.name}</span>
                           <span className="block truncate text-muted">
                             {l.kind === "office_hours"
@@ -313,8 +316,11 @@ export default function LessonsPage() {
                               <span className="text-muted">отменено</span>
                             ) : marked ? (
                               <span className="text-emerald-300">✓ отмечено</span>
-                            ) : l.lesson_date <= today ? (
-                              <span className="text-gold">не отмечено</span>
+                            ) : l.lesson_date < today || (l.lesson_date === today && endTime(l.starts_at, l.duration_min ?? 90) <= new Date().toTimeString().slice(0, 5)) ? (
+                              // занятие прошло, а отметок нет — ярко, чтобы не забыть
+                              <span className="inline-block rounded-md px-2 py-0.5 text-xs font-bold" style={{ background: "#c0392b", color: "#fff" }}>
+                                не отмечено
+                              </span>
                             ) : null}
                             {l.teacher_id ? <span className="block text-sky-200">замена</span> : null}
                             {l.moved_from ? <span className="block text-sky-200">перенесено</span> : null}
