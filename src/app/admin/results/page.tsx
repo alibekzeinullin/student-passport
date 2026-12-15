@@ -1,6 +1,8 @@
 "use client";
 
+import type { PracticeRow } from "@/lib/results";
 import { FeedbackEditor } from "@/components/sat/FeedbackEditor";
+import { PracticeEditDialog } from "@/components/sat/PracticeEditDialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RequireAuth } from "@/components/RequireAuth";
 import { Button } from "@/components/ui/Button";
@@ -322,6 +324,8 @@ function Overview({
     return pcts.length ? Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length) : null;
   };
   const topicName = (id: string | null, title: string) => (id ? (results.topics.find((t) => t.id === id)?.name ?? title) : title || "Практис");
+  const practiceName = (p: PracticeRow) => (p.title_locked ? p.title : topicName(p.topic_id, p.title));
+  const [editPractice, setEditPractice] = useState<PracticeRow | null>(null);
   const topicSection = (id: string | null) => (id ? (results.topics.find((t) => t.id === id)?.section ?? null) : null);
   const open = roster.find((r) => r.student_id === openStudent) ?? null;
   // ДЗ и посещаемость: ниже 90% — ярко красной плашкой (проседает), 100% — зелёным
@@ -407,11 +411,29 @@ function Overview({
               {groupPractices.map((p) => {
                 const sec = topicSection(p.topic_id) ?? p.section ?? null;
                 return (
-                  <th key={p.id} className="max-w-[9rem] px-2 pb-2 text-center align-bottom font-normal" title={`${topicName(p.topic_id, p.title)} · ${fmtDay(p.practice_date)} · задач: ${p.max_score}`}>
-                    <span className="line-clamp-2" style={{ color: sec ? SAT_COLORS[sec] : undefined }}>
-                      {topicName(p.topic_id, p.title)}
-                    </span>
-                    <span className="block text-[10px]">{fmtDay(p.practice_date)}</span>
+                  <th key={p.id} className="max-w-[9rem] px-2 pb-2 text-center align-bottom font-normal" title={`${practiceName(p)} · ${fmtDay(p.practice_date)} · задач: ${p.max_score}`}>
+                    {canEdit ? (
+                      <button
+                        type="button"
+                        onClick={() => setEditPractice(p)}
+                        aria-label={`Изменить практис ${practiceName(p)}`}
+                        className="group w-full rounded-lg px-1 py-0.5 hover:bg-gold/10"
+                      >
+                        <span className="line-clamp-2" style={{ color: sec ? SAT_COLORS[sec] : undefined }}>
+                          {practiceName(p)}
+                        </span>
+                        <span className="block text-[10px]">
+                          {fmtDay(p.practice_date)} <span className="opacity-0 transition group-hover:opacity-100" aria-hidden="true">✎</span>
+                        </span>
+                      </button>
+                    ) : (
+                      <>
+                        <span className="line-clamp-2" style={{ color: sec ? SAT_COLORS[sec] : undefined }}>
+                          {practiceName(p)}
+                        </span>
+                        <span className="block text-[10px]">{fmtDay(p.practice_date)}</span>
+                      </>
+                    )}
                   </th>
                 );
               })}
@@ -536,6 +558,15 @@ function Overview({
           canEdit={canEdit}
           today={today}
           onClose={() => setOpenStudent(null)}
+        />
+      ) : null}
+      {editPractice ? (
+        <PracticeEditDialog
+          practice={editPractice}
+          shownName={practiceName(editPractice)}
+          topics={results.topics}
+          onClose={() => setEditPractice(null)}
+          onSaved={() => void run(async () => {}, "Практис сохранён")}
         />
       ) : null}
     </>

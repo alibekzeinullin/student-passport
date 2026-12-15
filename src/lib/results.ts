@@ -45,6 +45,8 @@ export interface PracticeRow {
   max_score: number;
   /** раздел практиса без темы (Verbal / Math) */
   section?: "math" | "verbal" | null;
+  /** название и тему поправили вручную — показываем название, синхронизация с тестом его не трогает */
+  title_locked?: boolean;
 }
 
 export interface PracticeResultRow {
@@ -91,7 +93,7 @@ export async function loadResults(): Promise<ResultsData> {
     supabase.from("sat_topics").select("id, section, name, sort, practice_url").eq("active", true).order("section").order("sort"),
     supabase.from("mocks").select("id, stream_id, title, mock_date, note, created_at").order("created_at"),
     supabase.from("mock_results").select("mock_id, student_id, verbal, math, total"),
-    supabase.from("practices").select("id, group_id, practice_date, topic_id, title, max_score, section").order("practice_date"),
+    supabase.from("practices").select("id, group_id, practice_date, topic_id, title, max_score, section, title_locked").order("practice_date"),
     supabase.from("practice_results").select("practice_id, student_id, attempt, correct"),
   ]);
   fail(topics.error);

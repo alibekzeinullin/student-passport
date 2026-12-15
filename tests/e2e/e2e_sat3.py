@@ -111,7 +111,7 @@ with sync_playwright() as p:
     timur.get_by_role("button", name="Ахметов Тимур").click()
     expect(page.get_by_text("Слабые темы — что подтянуть")).to_be_visible()
     ok(page.get_by_text("Percentages (73%)").count() == 1, "слабое место в полной информации — лучшая попытка 11/15 = 73%")
-    page.get_by_role("button", name="изменить").click()
+    page.get_by_role("button", name="изменить", exact=True).click()
     page.locator("#bi-school").fill("НИШ ФМН")
     page.locator("#bi-birth").fill("2010-05-14")
     page.locator("#bi-note").fill("По средам олимпиадный кружок")

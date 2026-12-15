@@ -54,6 +54,7 @@ const ORDER = [
   "migration-class-label.sql",
   "migration-homework-time.sql",
   "migration-sat-feedback.sql",
+  "migration-practice-edit.sql",
 ];
 
 const header = `-- TODAY Scholars — ВСЯ база одним файлом
