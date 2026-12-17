@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { MathText } from "@/components/tests/MathText";
 import { SCALE, scaleColor } from "@/lib/score-scale";
@@ -9,15 +9,11 @@ import { Select } from "@/components/ui/Field";
 import type { GroupsData } from "@/lib/groups";
 import type { TopicRow } from "@/lib/results";
 import {
-  approveSection,
-  canApproveSection,
   deleteAttempt,
-  loadApprovals,
   rescoreTest,
   scaled,
   transferToMock,
   type AnswerRow,
-  type ApprovalRow,
   type AttemptRow,
   type TestFull,
 } from "@/lib/tests";
@@ -865,6 +861,7 @@ function QuestionDetail({
 }
 
 /** Одобрение результатов учителями Verbal и Math (по группам) и перенос в моки — только после обоих. */
+/** Full и Partial mock с сайта сами попадают в «Результаты»: здесь видно, куда ушли баллы, и можно пересобрать их. */
 function Approvals({
   full,
   groups,
@@ -878,104 +875,41 @@ function Approvals({
   canEditGroup: (groupId: string) => boolean;
   run: Run;
 }) {
-  const [list, setList] = useState<ApprovalRow[]>([]);
-  const [can, setCan] = useState<Record<string, boolean>>({});
-  const [tick, setTick] = useState(0);
-  const sections = (["verbal", "math"] as const).filter((k) => full.sections.some((s) => s.section === k));
   const partial = full.test.kind === "partial_mock";
-  const target = partial ? "Partial Mock Tests" : "Моки";
-  const ids = full.assignments.map((a) => a.id).join(",");
-
-  useEffect(() => {
-    let cancelled = false;
-    const asg = ids ? ids.split(",") : [];
-    void (async () => {
-      const rows = await loadApprovals(asg);
-      const checks = await Promise.all(asg.flatMap((id) => sections.map(async (k) => [`${id}:${k}`, await canApproveSection(id, k)] as const)));
-      if (cancelled) return;
-      setList(rows);
-      setCan(Object.fromEntries(checks));
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // sections меняется только вместе с тестом
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ids, tick, full.assignments]);
-
-  const name = (uid: string) => groups.staff.find((s) => s.user_id === uid)?.full_name ?? "учитель";
+  const target = partial ? "Partial Mock Tests" : "Mock Tests";
   const groupName = (gid: string) => groups.groups.find((g) => g.id === gid)?.name ?? "группа";
-  const act = async (fn: () => Promise<unknown>, done: string) => {
-    if (await run(fn, done)) setTick((t) => t + 1);
-  };
 
   return (
-    <section className="sp-glass rounded-3xl border px-5 py-4" aria-label="Одобрение и перенос в моки">
-      <h3 className="text-base text-navy">Перенос в {partial ? "Partial Mock Tests" : "моки"}</h3>
+    <section className="sp-glass rounded-3xl border px-5 py-4" aria-label="Результаты в таблице">
+      <h3 className="text-base text-navy">В «Результаты → {target}»</h3>
       <p className="mt-0.5 text-xs text-muted">
-        {sections.length > 1
-          ? `Учитель Verbal и учитель Math проверяют свои разделы и одобряют. Когда одобрены оба — баллы можно перенести в «${target}».`
-          : `Учитель ${sections[0] === "math" ? "Math" : "Verbal"} проверяет раздел и одобряет — после этого баллы можно перенести в «Результаты → ${target}».`}
+        Баллы попадают в таблицу сами, как только ученик сдаёт тест (первая попытка). Шкала 200–800 примерная — по доле баллов раздела. Исправили ключ — нажмите
+        «Пересчитать результаты», таблица обновится.
       </p>
       <ul className="mt-3 space-y-2">
         {full.assignments.map((asg) => {
           const done = attempts.filter((a) => a.assignment_id === asg.id && a.finished_at).length;
-          const approved = (k: string) => list.find((x) => x.assignment_id === asg.id && x.section === k);
-          const all = sections.every((k) => approved(k));
           return (
             <li key={asg.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-white/10 px-3 py-2 text-sm">
               <span className="min-w-[8rem] font-semibold text-navy">
                 {groupName(asg.group_id)} <span className="text-xs font-normal text-muted">· сдали {done}</span>
               </span>
-              {sections.map((k) => {
-                const ap = approved(k);
-                const mine = can[`${asg.id}:${k}`];
-                return (
-                  <span key={k} className="inline-flex items-center gap-1.5">
-                    <span className="text-xs font-semibold" style={{ color: k === "math" ? "#2a9d8f" : "#4f6bd8" }}>
-                      {k === "math" ? "Math" : "Verbal"}:
-                    </span>
-                    {ap ? (
-                      <span className="text-xs text-emerald-600">
-                        ✓ {name(ap.approved_by)}
-                        {mine && !asg.mock_id ? (
-                          <button type="button" className="ml-1 text-muted hover:underline" onClick={() => void act(() => approveSection(asg.id, k, false), "Одобрение снято")}>
-                            снять
-                          </button>
-                        ) : null}
-                      </span>
-                    ) : mine && !asg.mock_id ? (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        aria-label={`Одобрить ${k === "math" ? "Math" : "Verbal"}`}
-                        className="!px-3 !py-1 text-xs"
-                        onClick={() => void act(() => approveSection(asg.id, k, true), `${k === "math" ? "Math" : "Verbal"} одобрен`)}
-                      >
-                        Одобрить
-                      </Button>
-                    ) : (
-                      <span className="text-xs text-muted">ждём учителя</span>
-                    )}
-                  </span>
-                );
-              })}
-              <span className="ml-auto">
+              <span className="ml-auto flex items-center gap-3">
                 {asg.mock_id ? (
-                  <span className="text-xs text-emerald-600">✓ перенесено в {partial ? "Partial Mock Tests" : "моки"}</span>
+                  <span className="text-xs text-emerald-600">✓ в таблице результатов</span>
                 ) : (
+                  <span className="text-xs text-muted">{done ? "появится в таблице" : "появится, когда сдадут"}</span>
+                )}
+                {done && canEditGroup(asg.group_id) ? (
                   <Button
                     type="button"
-                    disabled={!all || !done || !canEditGroup(asg.group_id)}
-                    title={!all ? (sections.length > 1 ? "Нужны одобрения обоих учителей" : "Нужно одобрение учителя") : undefined}
-                    onClick={() => {
-                      if (!window.confirm(`Перенести баллы ${done} учеников группы ${groupName(asg.group_id)} в «${target}»? Шкала 200–800 примерная — по доле баллов.`)) return;
-                      void act(() => transferToMock(asg.id), `Баллы перенесены в «Результаты → ${target}»`);
-                    }}
+                    variant="secondary"
+                    className="!px-3 !py-1 text-xs"
+                    onClick={() => void run(() => transferToMock(asg.id), `Баллы группы ${groupName(asg.group_id)} обновлены в «${target}»`)}
                   >
-                    {partial ? "Перенести в Partial Mock Tests" : "Перенести в моки"}
+                    Обновить в таблице
                   </Button>
-                )}
+                ) : null}
               </span>
             </li>
           );

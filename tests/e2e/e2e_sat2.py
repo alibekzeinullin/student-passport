@@ -174,10 +174,11 @@ with sync_playwright() as p:
     page.screenshot(path=f"{SHOTS}/15-student-sat.png", full_page=True)
     # перенесённое занятие (через 4 дня) — на главной только ближайшие 2 дня, полностью — в «Всё расписание»
     page.goto(BASE + "/dashboard/schedule")
+    page.get_by_role("tab", name="Неделя").click()
     try:
         expect(page.get_by_text("перенесено с", exact=False).first).to_be_visible(timeout=4000)
     except AssertionError:
-        page.get_by_role("button", name="Следующая неделя").click()
+        page.get_by_role("button", name="Вперёд").click()
     expect(page.get_by_text("перенесено с", exact=False).first).to_be_visible()
     ok(True, "перенесённое занятие видно в расписании")
     logout(page)

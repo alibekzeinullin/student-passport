@@ -208,7 +208,10 @@ export function SatCourseTab({
       official: true,
     })),
   ].sort((a, b) => a.sort.localeCompare(b.sort));
-  const last = points.at(-1) ?? null;
+  // «Мои результаты» — только моки; официальный SAT — своим окошком слева
+  const mockPoints = points.filter((p) => !p.official);
+  const last = mockPoints.at(-1) ?? null;
+  const lastOfficial = official.length ? [...official].sort((a, b) => a.exam_date.localeCompare(b.exam_date)).at(-1) ?? null : null;
   const path = pathToTarget(
     points[0]?.total ?? null,
     points.length ? Math.max(...points.map((x) => x.total)) : null,
@@ -228,9 +231,9 @@ export function SatCourseTab({
     }
   };
 
-  const first = points[0] ?? null;
+  const first = mockPoints[0] ?? null;
   // Главный балл — лучший за всё время; последний мок — рядом, мельче
-  const best = points.length ? points.reduce((a, b) => (b.total > a.total ? b : a)) : null;
+  const best = mockPoints.length ? mockPoints.reduce((a, b) => (b.total > a.total ? b : a)) : null;
   const openSiteHw = siteHw.filter((h) => hwStudentStatus(h).open);
   const HW_LIMIT = 3;
   const earnedCount = achievements.filter((a) => a.earned).length;
@@ -262,12 +265,46 @@ export function SatCourseTab({
               </>
             ) : null}
           </p>
-          <p className="mt-4 flex flex-wrap items-baseline gap-x-2">
-            <span className="text-5xl font-light leading-none tracking-tight text-gold">{upcomingSat ? left : "—"}</span>
-            <span className="text-sm text-muted">
-              {upcomingSat ? `дней до SAT · ${fmt(course.sat_date)}` : course.sat_date ? `SAT был ${fmt(course.sat_date)}` : "дата SAT не назначена"}
-            </span>
-          </p>
+          {/* окошки: официальный SAT (последний сданный) и следующий SAT с днями до него */}
+          <div className="mt-4 grid gap-2">
+            <div className="rounded-2xl border border-navy/10 bg-white/70 px-4 py-3" aria-label="Официальный SAT">
+              <p className="text-[11px] uppercase tracking-[0.12em] text-muted">Официальный SAT</p>
+              {lastOfficial ? (
+                <>
+                  <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
+                    <span className="text-3xl font-light leading-none tabular-nums text-navy">{lastOfficial.total}</span>
+                    <span className="text-sm text-muted">из 1600 · {fmt(lastOfficial.exam_date)}</span>
+                  </p>
+                  <p className="mt-1.5 text-xs">
+                    <span className="font-semibold" style={{ color: VERBAL }}>
+                      Verbal
+                    </span>{" "}
+                    <span className="tabular-nums text-navy">{lastOfficial.verbal}</span>
+                    <span className="text-muted"> · </span>
+                    <span className="font-semibold" style={{ color: MATH }}>
+                      Math
+                    </span>{" "}
+                    <span className="tabular-nums text-navy">{lastOfficial.math}</span>
+                  </p>
+                </>
+              ) : (
+                <p className="mt-1 text-sm text-muted">Ещё не сдавали</p>
+              )}
+            </div>
+            <div className="rounded-2xl border border-gold/30 bg-gold/[0.06] px-4 py-3" aria-label="Следующий SAT">
+              <p className="text-[11px] uppercase tracking-[0.12em] text-muted">Следующий SAT</p>
+              {upcomingSat ? (
+                <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
+                  <span className="text-lg text-navy">{fmt(course.sat_date)}</span>
+                  <span className="rounded-full bg-gold/15 px-2 py-0.5 text-xs font-semibold text-gold">
+                    {left === 0 ? "сегодня" : `через ${left} ${ruDays(left as number)}`}
+                  </span>
+                </p>
+              ) : (
+                <p className="mt-1 text-sm text-muted">Дата не назначена</p>
+              )}
+            </div>
+          </div>
           {week ? (
             <div className="mt-4">
               <p className="text-xs text-muted">{week.week === 0 ? "Курс ещё не начался" : `Неделя ${week.week} из ${week.total}`}</p>
@@ -297,19 +334,19 @@ export function SatCourseTab({
                 <ResultHalf
                   title="Лучший"
                   point={best}
-                  note={first && points.length > 1 && best.total - first.total > 0 ? `+${best.total - first.total} с начала` : null}
+                  note={first && mockPoints.length > 1 && best.total - first.total > 0 ? `+${best.total - first.total} с начала` : null}
                   good
                 />
                 <ResultHalf
-                  title={last.official ? "Последний SAT" : "Последний"}
+                  title="Последний"
                   point={last}
                   note={(() => {
-                    const prev = points.length > 1 ? points[points.length - 2] : null;
+                    const prev = mockPoints.length > 1 ? mockPoints[mockPoints.length - 2] : null;
                     if (!prev) return null;
                     const d = last.total - prev.total;
                     return d ? `${d > 0 ? "+" : ""}${d} к прошлому` : "как в прошлый раз";
                   })()}
-                  good={points.length < 2 || last.total >= points[points.length - 2].total}
+                  good={mockPoints.length < 2 || last.total >= mockPoints[mockPoints.length - 2].total}
                 />
               </div>
               {path !== null && target ? (
@@ -342,7 +379,7 @@ export function SatCourseTab({
           {[
             <Ring key="att" label="Посещаемость" pct={info?.attendance_pct ?? null} />,
             <Ring key="hw" label="Домашки" pct={info?.homework_pct ?? null} />,
-            <Ring key="pr" label="Практисы, первая попытка" pct={practiceAvg} />,
+            <Ring key="pr" label="Practice Tests" pct={practiceAvg} />,
             <Ring
               key="ach"
               label="Achievements"
@@ -476,6 +513,14 @@ function FeedbackCard({ feedback, commentsCount }: { feedback: SatFeedback[]; co
 
 /** Раздел в цели: сейчас, полоска до 800, рост с начала и лучший результат. */
 /** Половина карточки результатов: балл из 1600, какой мок, Verbal и Math этого мока. */
+function ruDays(n: number): string {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return "день";
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return "дня";
+  return "дней";
+}
+
 function ResultHalf({ title, point, note, good }: { title: string; point: Point; note: string | null; good: boolean }) {
   return (
     <div className="rounded-2xl border border-navy/10 bg-white/70 px-4 py-3" aria-label={`${title} результат`}>

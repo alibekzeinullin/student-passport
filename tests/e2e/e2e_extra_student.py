@@ -67,11 +67,12 @@ with sync_playwright() as p:
     login(page, "timur", "Stud-1234")
     page.wait_for_url(BASE + "/dashboard")
     page.goto(BASE + "/dashboard/schedule")
+    page.get_by_role("tab", name="Неделя").click()
     try:
         expect(page.get_by_text(re.compile("^Доп. занятие")).first).to_be_visible(timeout=5000)
     except AssertionError:
-        page.get_by_role("button", name="Следующая неделя").click()
-    row = page.locator("li", has_text="Доп. занятие").first
+        page.get_by_role("button", name="Вперёд").click()
+    row = page.locator("[data-event=extra]", has_text="Доп. занятие").first
     expect(row).to_be_visible()
     expect(row).to_contain_text("15:00–16:00")
     expect(row).to_contain_text("лично для вас")
