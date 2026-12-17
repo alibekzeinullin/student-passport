@@ -84,7 +84,13 @@ al = json.loads(call("/auth/v1/token?grant_type=password", {"email": "alibek@stu
 ok(DARIA in get("/rest/v1/rpc/current_user_student_id", al, DARIA), "руководитель в предпросмотре видит ученика")
 ok(DARIA not in get("/rest/v1/rpc/current_user_student_id", er, DARIA), "учителю предпросмотр не доступен — только руководителю")
 ok(TIMUR in get("/rest/v1/rpc/current_user_student_id", st, DARIA), "ученик чужой кабинет через предпросмотр не откроет")
-ok("read-only" in get(f"/rest/v1/rpc/sat_feedback_save?p_student={TIMUR}&p_subject=math&p_strengths=%7Bx%7D&p_growth=%7B%7D", al, TIMUR), "в предпросмотре база только читает")
+_r = get(f"/rest/v1/rpc/sat_feedback_save?p_student={TIMUR}&p_subject=math&p_strengths=%7Bx%7D&p_growth=%7B%7D", al, TIMUR)
+ok(("read-only" in _r or "42501" in _r or "доступ" in _r or "прав" in _r) and sql(f"select count(*) from sat_feedback where student_id='{TIMUR}' and 'x' = any(strengths)") == "0", f"в предпросмотре база ничего не записывает ({_r[:150]})")
+
+# занятие ЧУЖОЙ группы (SAT-D1, где Тимур не учился) сегодня: в предпросмотре его быть не должно
+sql("delete from lessons where title = 'E2E чужая группа'")
+sql("insert into lessons (group_id, lesson_date, starts_at, duration_min, title) select id, current_date, '09:00', 60, 'E2E чужая группа' from groups where name = 'SAT-D1'")
+ok("E2E чужая группа" not in get("/rest/v1/lessons?select=title&lesson_date=gte.2000-01-01", al, TIMUR), "в предпросмотре база отдаёт только занятия ученика, не всех групп")
 
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--ignore-certificate-errors", "--no-proxy-server"])
@@ -124,6 +130,8 @@ with sync_playwright() as p:
             page.wait_for_timeout(1500)
     page.goto(BASE + "/dashboard/schedule")
     expect(banner).to_be_visible()
+    page.wait_for_timeout(2000)
+    ok(page.get_by_text("E2E чужая группа").count() == 0, "в расписании предпросмотра нет занятий чужих групп")
     ok(counts() == before, f"за ученика ничего не записалось ({before} → {counts()})")
     page.goto(BASE + "/admin/results")
     page.wait_for_url(re.compile(r"/dashboard"))
@@ -132,6 +140,7 @@ with sync_playwright() as p:
     page.wait_for_url(BASE + "/admin/results")
     expect(page.locator("#res-group")).to_be_visible()
     ok(page.get_by_role("status", name="Предпросмотр кабинета ученика").count() == 0, "вышли из предпросмотра — снова кабинет учителя")
+    sql("delete from lessons where title = 'E2E чужая группа'")
     ok(not errors, "без ошибок на страницах" + (f": {errors[:2]}" if errors else ""))
     browser.close()
 

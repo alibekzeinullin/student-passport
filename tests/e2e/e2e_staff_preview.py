@@ -78,6 +78,10 @@ ok("read-only" in get(f"/rest/v1/rpc/sat_feedback_save?p_student={TIMUR}&p_subje
 
 marks = lambda: sql("select count(*) || '/' || coalesce(max(updated_at)::text, '-') from lesson_marks")
 before = marks()
+# занятие учителя на этой неделе (группа SAT-3B, Math — Ерлан)
+sql("delete from lessons where title = 'E2E preview Math'")
+sql("insert into lessons (group_id, lesson_date, starts_at, duration_min, title) select id, current_date, '10:00', 60, 'E2E preview Math' from groups where name = 'SAT-3B'")
+
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--ignore-certificate-errors", "--no-proxy-server"])
     page = browser.new_context(viewport={"width": 1500, "height": 1100}, locale="ru-RU").new_page()
@@ -94,8 +98,17 @@ with sync_playwright() as p:
     ok(page.get_by_role("link", name="Команда").count() == 0, "меню как у учителя — без разделов руководителя")
     page.goto(BASE + "/admin/lessons")
     expect(page.get_by_role("button", name="Мои")).to_be_visible()
+    page.wait_for_timeout(2500)
+    ok(page.get_by_text("Предпросмотр: только просмотр").count() == 0, "расписание в предпросмотре грузится без ошибки «только просмотр»")
+    expect(page.get_by_role("button", name=re.compile("E2E preview Math")).first).to_be_visible()
+    ok(True, "в предпросмотре сотрудника видно его занятия на неделе")
     page.screenshot(path=E2E_DIR + "/shots/staff-preview.png")
-    btn = page.get_by_role("button", name=re.compile(r"^\d\d:\d\d–")).first
+    for path in ["/admin/results", "/admin/tests", "/admin/homework", "/admin/groups"]:
+        page.goto(BASE + path)
+        page.wait_for_timeout(2500)
+        ok(page.get_by_text("Предпросмотр: только просмотр").count() == 0, f"{path} в предпросмотре открывается без ошибки")
+    page.goto(BASE + "/admin/lessons")
+    btn = page.get_by_role("button", name=re.compile("E2E preview Math")).first
     if btn.count():
         btn.click()
         chip = page.get_by_role("radio", name=re.compile("Был|Пришёл|присутств", re.I)).first
@@ -106,6 +119,7 @@ with sync_playwright() as p:
     banner.get_by_role("button", name="Выйти из предпросмотра").click()
     page.wait_for_url(BASE + "/admin/team")
     ok(page.get_by_role("status", name="Предпросмотр сотрудника").count() == 0, "вышли — снова свой кабинет")
+    sql("delete from lessons where title = 'E2E preview Math'")
     ok(not errors, "без ошибок на страницах" + (f": {errors[:2]}" if errors else ""))
     browser.close()
 

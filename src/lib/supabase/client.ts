@@ -52,7 +52,10 @@ export function createClient() {
     marked.__previewRpc = true;
     const rpc = client.rpc.bind(client);
     (client as { rpc: unknown }).rpc = ((fn: string, args?: Record<string, unknown>, options?: Record<string, unknown>) =>
-      getPreview()
+      getPreview() && PREVIEW_SKIP_RPC.has(fn)
+        ? // служебные записи при открытии страницы (создать занятия недели, отметить визит) в предпросмотре пропускаем
+          Promise.resolve({ data: null, error: null, count: null, status: 200, statusText: "OK" })
+        : getPreview()
         ? rpc(fn, args, { ...(options ?? {}), get: true }).then((r) => {
             // запись в предпросмотре база отклоняет — говорим об этом понятно
             if (r.error && /read-only transaction/i.test(r.error.message)) r.error.message = PREVIEW_READONLY;
@@ -62,6 +65,9 @@ export function createClient() {
   }
   return client;
 }
+
+/** Функции, которые страницы вызывают при открытии ради служебной записи — в предпросмотре не нужны */
+const PREVIEW_SKIP_RPC = new Set(["ensure_lessons", "log_parent_visit"]);
 
 /** Предпросмотр кабинета ученика: заголовок с учеником и запрет любых записей ещё до отправки */
 const previewFetch: typeof fetch = (input, init) => {
