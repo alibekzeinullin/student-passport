@@ -42,7 +42,8 @@ export const EXAMPLE_SLOTS = [
   { weekday: 5, starts_at: "17:00", duration_min: 90, title: "Практис" },
 ];
 
-export const MARK_WINDOW_DAYS = 3;
+/** «Не отмечено» показываем за последние 14 дней; исправлять отметки можно в любой день после занятия */
+export const MARK_WINDOW_DAYS = 14;
 
 export interface SlotRow {
   id: string;

@@ -62,6 +62,8 @@ const ORDER = [
   "migration-partial-transfer.sql",
   "migration-words-zero.sql",
   "migration-student-preview-sub.sql",
+  "migration-no-mark-window.sql",
+  "migration-sat-staff-mark.sql",
   "migration-mock-auto.sql",
 ];
 

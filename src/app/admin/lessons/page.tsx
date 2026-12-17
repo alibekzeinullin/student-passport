@@ -155,7 +155,7 @@ export default function LessonsPage() {
       l.status === "planned" &&
       (l.kind ?? "lesson") === "lesson" &&
       l.lesson_date <= today &&
-      l.lesson_date >= addDays(today, manager ? -14 : -MARK_WINDOW_DAYS) &&
+      l.lesson_date >= addDays(today, -MARK_WINDOW_DAYS) &&
       !data?.marked.get(l.id) &&
       (manager || mine(l)),
   );
@@ -175,7 +175,7 @@ export default function LessonsPage() {
             <p className="text-xs font-medium uppercase tracking-[0.16em] text-gold">SAT</p>
             <h2 className="mt-1 text-3xl font-light tracking-tight text-navy sm:text-4xl">Расписание</h2>
             <p className="mt-2 max-w-2xl text-sm text-muted">
-              Занятия создаются из расписания групп. Отметки: присутствие, ДЗ и активность — пара нажатий на ученика. Исправить можно {MARK_WINDOW_DAYS} дня после занятия.
+              Занятия создаются из расписания групп. Отметки: присутствие, ДЗ и активность — пара нажатий на ученика. Исправить отметки можно в любой день после занятия.
             </p>
           </div>
           {editableGroups.length ? (
@@ -399,7 +399,6 @@ export default function LessonsPage() {
             lesson={open}
             data={data}
             today={today}
-            manager={manager}
             teacherName={staffName(lessonTeacher(open, data.staffLinks))}
             run={run}
             onClose={() => setOpenId(null)}
@@ -450,7 +449,6 @@ function LessonPanel({
   lesson,
   data,
   today,
-  manager,
   teacherName,
   run,
   onClose,
@@ -458,7 +456,6 @@ function LessonPanel({
   lesson: LessonRow;
   data: WeekData;
   today: string;
-  manager: boolean;
   teacherName: string;
   run: Run;
   onClose: () => void;
@@ -512,9 +509,8 @@ function LessonPanel({
   const future = lesson.lesson_date > today;
   // слова (1–3 «жизни») — только на Verbal
   const verbal = lessonSubject(`${lesson.title ?? ""} ${topic}`) === "verbal";
-  const locked = !manager && lesson.lesson_date < addDays(today, -MARK_WINDOW_DAYS);
   const cancelled = lesson.status === "cancelled";
-  const canMark = !future && !locked && !cancelled;
+  const canMark = !future && !cancelled;
   const set = (id: string, patch: Partial<RosterMark>) =>
     setRoster((prev) => (prev ? prev.map((r) => (r.student_id === id ? { ...r, ...patch } : r)) : prev));
   const candidates = data.staff.filter((s) => s.active && s.roles.some((r) => r.startsWith("sat_") || r === "head"));
@@ -542,9 +538,6 @@ function LessonPanel({
       </div>
 
       {future ? <p className="mt-4 text-sm text-muted">Отметки можно поставить в день занятия.</p> : null}
-      {locked ? (
-        <p className="mt-4 text-sm text-muted">Прошло больше {MARK_WINDOW_DAYS} дней — исправить отметки может старший учитель или руководитель.</p>
-      ) : null}
       {loadError ? <p className="mt-4 text-sm text-burgundy">{loadError}</p> : null}
 
       {officeHours ? (
@@ -565,13 +558,13 @@ function LessonPanel({
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
           <div>
             <Label htmlFor="topic">Тема занятия</Label>
-            <Input id="topic" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Проценты" disabled={locked} />
+            <Input id="topic" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Проценты" />
           </div>
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Label htmlFor="homework">Домашнее задание к следующему занятию</Label>
               <label className="mb-1.5 flex items-center gap-2 text-sm text-navy">
-                <input type="checkbox" checked={noHomework} disabled={locked} onChange={(e) => setNoHomework(e.target.checked)} />
+                <input type="checkbox" checked={noHomework} onChange={(e) => setNoHomework(e.target.checked)} />
                 Сегодня без ДЗ
               </label>
             </div>
@@ -587,7 +580,6 @@ function LessonPanel({
                   onChange={(e) => setHomework(e.target.value)}
                   placeholder={"Практис по процентам, задачи 1–15\nСсылки можно вставлять — у ученика они станут кликабельными"}
                   className="min-h-20"
-                  disabled={locked}
                 />
                 <p className="mt-1 text-xs text-muted">Ученик увидит это в кабинете как «что сделать к следующему занятию».</p>
               </>
@@ -682,7 +674,7 @@ function LessonPanel({
         <p className="mt-4 text-sm text-muted">Загрузка учеников…</p>
       ) : null}
 
-      {!locked ? (
+      {/* замена, перенос, отмена — для любого прошедшего или будущего занятия */}
         <div className="mt-5 border-t border-white/[0.07] pt-4">
           <div className="flex flex-wrap gap-2">
             {!cancelled ? (
@@ -778,7 +770,7 @@ function LessonPanel({
             </div>
           ) : null}
         </div>
-      ) : null}
+
     </section>
   );
 }
