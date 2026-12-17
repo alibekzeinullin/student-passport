@@ -82,8 +82,9 @@ with sync_playwright() as p:
     login(page, "timur", "Stud-1234")
     page.wait_for_url(BASE + "/dashboard")
     page.get_by_role("tab", name="SAT").click()
-    expect(page.get_by_label("Слова: ♥ 2.0")).to_be_visible()
-    ok(True, "у ученика — кольцо «Слова» ♥ 2.0")
+    expect(page.get_by_label(re.compile("^Посещаемость:"))).to_be_visible()
+    expect(page.get_by_label(re.compile("^Практисы, первая попытка:"))).to_be_visible()
+    ok(page.get_by_label(re.compile("^Слова:")).count() == 0, "у ученика кольца «Слова» нет — посещаемость, домашки, практисы, награды")
     ok(not errors, "без ошибок на страницах" + (f": {errors[:2]}" if errors else ""))
     browser.close()
 

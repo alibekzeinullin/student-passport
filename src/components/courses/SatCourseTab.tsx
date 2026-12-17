@@ -234,6 +234,15 @@ export function SatCourseTab({
   const openSiteHw = siteHw.filter((h) => hwStudentStatus(h).open);
   const HW_LIMIT = 3;
   const earnedCount = achievements.filter((a) => a.earned).length;
+  // средний % практисов с первой попытки
+  const practiceAvg = (() => {
+    if (!results) return null;
+    const max = new Map(results.practices.map((p) => [p.id, p.max_score]));
+    const pcts = results.practiceResults
+      .filter((r) => r.student_id === studentId && r.attempt === 1 && (max.get(r.practice_id) ?? 0) > 0)
+      .map((r) => (100 * r.correct) / (max.get(r.practice_id) as number));
+    return pcts.length ? Math.round(pcts.reduce((x, y) => x + y, 0) / pcts.length) : null;
+  })();
 
   return (
     <div className="space-y-4">
@@ -271,7 +280,7 @@ export function SatCourseTab({
 
         <div className="border-t border-navy/10 bg-gold/[0.05] px-5 py-5 lg:border-l lg:border-t-0">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[11px] uppercase tracking-[0.14em] text-muted">{last ? "Мой лучший результат" : "Цель"}</p>
+            <p className="text-[11px] uppercase tracking-[0.14em] text-muted">{last ? "Мои результаты" : "Цель"}</p>
             <button
               type="button"
               onClick={() => setStatsOpen((v) => !v)}
@@ -283,32 +292,25 @@ export function SatCourseTab({
           </div>
           {last && best ? (
             <>
-              <div className="mt-1 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
-                <div>
-                  <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <span className="text-5xl font-light leading-none tracking-tight text-navy">{best.total}</span>
-                    <span className="text-base text-muted">из 1600</span>
-                    {first && points.length > 1 && best.total - first.total > 0 ? (
-                      <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">+{best.total - first.total} с начала</span>
-                    ) : null}
-                  </p>
-                  <p className="mt-1 text-xs text-muted">
-                    {best.official ? "официальный SAT" : best.label}
-                    {target ? (
-                      <>
-                        {" "}
-                        · цель <span className="font-semibold text-gold">{target}</span>
-                      </>
-                    ) : null}
-                  </p>
-                </div>
-                <div className="rounded-2xl border border-navy/10 bg-white/70 px-3 py-2 text-right" aria-label="Последний результат">
-                  <p className="text-[11px] uppercase tracking-[0.12em] text-muted">{last.official ? "Последний SAT" : "Последний мок"}</p>
-                  <p className="mt-0.5 text-2xl font-medium leading-none tabular-nums text-navy">{last.total}</p>
-                  <p className="mt-1 max-w-[9rem] truncate text-[11px] text-muted" title={last.label}>
-                    {last.official ? fmt(last.date) : last.label}
-                  </p>
-                </div>
+              {/* две равные половины: лучший и последний результат, у каждой свои Verbal и Math */}
+              <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                <ResultHalf
+                  title="Лучший"
+                  point={best}
+                  note={first && points.length > 1 && best.total - first.total > 0 ? `+${best.total - first.total} с начала` : null}
+                  good
+                />
+                <ResultHalf
+                  title={last.official ? "Последний SAT" : "Последний"}
+                  point={last}
+                  note={(() => {
+                    const prev = points.length > 1 ? points[points.length - 2] : null;
+                    if (!prev) return null;
+                    const d = last.total - prev.total;
+                    return d ? `${d > 0 ? "+" : ""}${d} к прошлому` : "как в прошлый раз";
+                  })()}
+                  good={points.length < 2 || last.total >= points[points.length - 2].total}
+                />
               </div>
               {path !== null && target ? (
                 <div className="mt-3">
@@ -318,16 +320,12 @@ export function SatCourseTab({
                   <p className="mt-1 flex justify-between text-[11px] text-muted">
                     <span>старт {first?.total ?? "—"}</span>
                     <span className={best.total >= target ? "font-semibold text-emerald-700" : ""}>
-                      {best.total >= target ? "цель достигнута" : `осталось ${target - best.total}`}
+                      {best.total >= target ? "цель достигнута" : `до цели ${target} осталось ${target - best.total}`}
                     </span>
-                    <span>{target}</span>
+                    <span>цель {target}</span>
                   </p>
                 </div>
               ) : null}
-              <div className="mt-3 grid grid-cols-2 gap-3">
-                <SectionScore label="Verbal" color={VERBAL} now={last.verbal} start={first?.verbal ?? null} best={Math.max(...points.map((x) => x.verbal))} />
-                <SectionScore label="Math" color={MATH} now={last.math} start={first?.math ?? null} best={Math.max(...points.map((x) => x.math))} />
-              </div>
             </>
           ) : (
             <>
@@ -339,18 +337,27 @@ export function SatCourseTab({
           )}
         </div>
 
-        <div className="flex items-center justify-around gap-2 border-t border-navy/10 px-4 py-5 lg:border-l lg:border-t-0">
-          <Ring label="Посещаемость" pct={info?.attendance_pct ?? null} />
-          <Ring label="Домашки" pct={info?.homework_pct ?? null} />
-          {info?.words_marked ? (
-            <Ring label="Слова" pct={info.words_avg != null ? Math.round((Number(info.words_avg) / 3) * 100) : null} text={`♥ ${Number(info.words_avg ?? 0).toFixed(1)}`} />
-          ) : null}
-          <Ring
-            label="Achievements"
-            pct={achievements.length ? Math.round((100 * earnedCount) / achievements.length) : null}
-            text={achievements.length ? `${earnedCount}/${achievements.length}` : "—"}
-            good
-          />
+        {/* 2×2: посещаемость, домашки, практисы, награды */}
+        <div className="grid grid-cols-2 border-t border-navy/10 lg:border-l lg:border-t-0">
+          {[
+            <Ring key="att" label="Посещаемость" pct={info?.attendance_pct ?? null} />,
+            <Ring key="hw" label="Домашки" pct={info?.homework_pct ?? null} />,
+            <Ring key="pr" label="Практисы, первая попытка" pct={practiceAvg} />,
+            <Ring
+              key="ach"
+              label="Achievements"
+              pct={achievements.length ? Math.round((100 * earnedCount) / achievements.length) : null}
+              text={achievements.length ? `${earnedCount}/${achievements.length}` : "—"}
+              good
+            />,
+          ].map((ring, i) => (
+            <div
+              key={i}
+              className={`flex items-center justify-center px-3 py-4 ${i % 2 === 0 ? "border-r border-navy/10" : ""} ${i < 2 ? "border-b border-navy/10" : ""}`}
+            >
+              {ring}
+            </div>
+          ))}
         </div>
       </section>
 
@@ -468,29 +475,46 @@ function FeedbackCard({ feedback, commentsCount }: { feedback: SatFeedback[]; co
 }
 
 /** Раздел в цели: сейчас, полоска до 800, рост с начала и лучший результат. */
-function SectionScore({ label, color, now, start, best }: { label: string; color: string; now: number; start: number | null; best: number }) {
-  const diff = start !== null ? now - start : 0;
+/** Половина карточки результатов: балл из 1600, какой мок, Verbal и Math этого мока. */
+function ResultHalf({ title, point, note, good }: { title: string; point: Point; note: string | null; good: boolean }) {
   return (
-    <div>
-      <p className="flex items-baseline justify-between text-xs">
-        <span className="font-semibold" style={{ color }}>
-          {label}
-        </span>
-        <span className="text-muted">из 800</span>
+    <div className="rounded-2xl border border-navy/10 bg-white/70 px-4 py-3" aria-label={`${title} результат`}>
+      <p className="text-[11px] uppercase tracking-[0.12em] text-muted">{title}</p>
+      <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
+        <span className="text-4xl font-light leading-none tracking-tight tabular-nums text-navy">{point.total}</span>
+        <span className="text-sm text-muted">из 1600</span>
       </p>
-      <p className="mt-0.5 flex items-baseline gap-2">
-        <span className="text-2xl font-light text-navy">{now || "—"}</span>
-        {diff ? (
-          <span className={`text-xs font-semibold ${diff > 0 ? "text-emerald-700" : "text-burgundy"}`}>
-            {diff > 0 ? "+" : ""}
-            {diff}
-          </span>
+      <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+        <span className="truncate" title={point.label}>
+          {point.official ? `официальный SAT · ${point.date ? new Date(`${point.date}T12:00:00`).toLocaleDateString("ru-RU", { day: "numeric", month: "short" }) : ""}` : point.label}
+        </span>
+        {note ? (
+          <span className={`rounded-full px-2 py-0.5 font-semibold ${good ? "bg-emerald-500/10 text-emerald-700" : "bg-burgundy/10 text-burgundy"}`}>{note}</span>
         ) : null}
       </p>
-      <div className="mt-1 h-1.5 rounded-full bg-navy/10">
-        <div className="h-1.5 rounded-full" style={{ width: `${Math.min(100, Math.round((100 * now) / 800))}%`, background: color }} />
+      <div className="mt-3 space-y-2">
+        {(
+          [
+            ["Verbal", point.verbal, VERBAL],
+            ["Math", point.math, MATH],
+          ] as const
+        ).map(([label, v, color]) => (
+          <div key={label}>
+            <p className="flex items-baseline justify-between text-xs">
+              <span className="font-semibold" style={{ color }}>
+                {label}
+              </span>
+              <span>
+                <span className="text-base text-navy tabular-nums">{v || "—"}</span>
+                <span className="text-muted"> / 800</span>
+              </span>
+            </p>
+            <div className="mt-1 h-1.5 rounded-full bg-navy/10">
+              <div className="h-1.5 rounded-full" style={{ width: `${Math.min(100, Math.round((100 * (v || 0)) / 800))}%`, background: color }} />
+            </div>
+          </div>
+        ))}
       </div>
-      {best > now ? <p className="mt-1 text-[11px] text-muted">лучший {best}</p> : null}
     </div>
   );
 }
@@ -521,7 +545,7 @@ function Ring({ label, pct, text, good = false }: { label: string; pct: number |
           {text ?? (pct === null ? "—" : `${pct}%`)}
         </text>
       </svg>
-      {label}
+      <span className="block max-w-[9rem] leading-tight">{label}</span>
     </div>
   );
 }

@@ -299,13 +299,15 @@ function Overview({
   const [openStudent, setOpenStudent] = useState<string | null>(null);
   const [allPractices, setAllPractices] = useState(false);
   // таблица по видам: полные моки / практисы / частичные моки
-  const [view, setView] = useState<"mock" | "practice" | "partial">("mock");
+  const [viewChoice, setView] = useState<"mock" | "practice" | "partial">("mock");
   const [contacts, setContacts] = useState(false);
   const group = groupsData.groups.find((g) => g.id === groupId);
   const roster = groupsData.roster.filter((r) => r.group_id === groupId);
   const allStreamMocks = results.mocks.filter((m) => m.stream_id === group?.stream_id);
   const fullMocks = allStreamMocks.filter((m) => (m.kind ?? "full") === "full");
   const partialMocks = allStreamMocks.filter((m) => m.kind === "partial");
+  // у группы без частичных моков вкладки Partial нет — показываем Mock Tests
+  const view = viewChoice === "partial" && !partialMocks.length ? "mock" : viewChoice;
   const streamMocks = view === "mock" ? fullMocks : [];
   const shownPartials = view === "partial" ? partialMocks : [];
   // Практисы группы — сами приходят из тестов на сайте; по теме, от старых к новым
@@ -390,7 +392,10 @@ function Overview({
             ["practice", "Practice Tests", everyPractice.length, SAT_COLORS.practice],
             ["partial", "Partial Mock Tests", partialMocks.length, SAT_COLORS.partial],
           ] as const
-        ).map(([id, label, n, color]) => {
+        )
+          // Partial Mock Tests — только у потока, где они уже есть (у остальных откроются позже)
+          .filter(([id]) => id !== "partial" || partialMocks.length > 0)
+          .map(([id, label, n, color]) => {
           const active = view === id;
           return (
             <button
@@ -426,8 +431,15 @@ function Overview({
         <table className="w-full min-w-[720px] text-sm">
           <thead>
             <tr className="text-left text-xs uppercase tracking-[0.1em] text-muted">
-              <th rowSpan={2} className="sticky left-0 z-10 bg-[var(--card)] px-4 py-2 align-bottom font-normal">
+              {/* ширины ученика, ДЗ и посещений одинаковые на всех вкладках — колонки не прыгают */}
+              <th rowSpan={2} className="sticky left-0 z-10 w-60 min-w-[15rem] bg-[var(--card)] px-4 py-2 align-bottom font-normal">
                 Ученик
+              </th>
+              <th rowSpan={2} className="w-20 min-w-[5rem] px-3 py-2 text-center align-bottom font-normal">
+                ДЗ
+              </th>
+              <th rowSpan={2} className="w-20 min-w-[5rem] px-3 py-2 text-center align-bottom font-normal">
+                Посещ.
               </th>
               {streamMocks.length ? (
                 <th colSpan={streamMocks.length} className="border-b border-white/[0.07] px-3 pt-2 pb-1 text-center font-semibold" style={{ color: SAT_COLORS.mock }}>
@@ -439,9 +451,11 @@ function Overview({
                   Partial Mock Tests
                 </th>
               ) : null}
-              <th rowSpan={2} className="px-3 py-2 text-center align-bottom font-normal">
-                Цель
-              </th>
+              {view === "mock" ? (
+                <th rowSpan={2} className="px-3 py-2 text-center align-bottom font-normal">
+                  Цель
+                </th>
+              ) : null}
               {groupPractices.length ? (
                 <th colSpan={groupPractices.length} className="border-b border-white/[0.07] px-3 pt-2 pb-1 text-center font-semibold" style={{ color: SAT_COLORS.practice }}>
                   {allPractices ? "Все практисы" : "Последние практисы"}
@@ -452,12 +466,6 @@ function Overview({
                   ) : null}
                 </th>
               ) : null}
-              <th rowSpan={2} className="px-3 py-2 text-center align-bottom font-normal">
-                ДЗ
-              </th>
-              <th rowSpan={2} className="px-3 py-2 text-center align-bottom font-normal">
-                Посещ.
-              </th>
             </tr>
             <tr className="border-b border-white/[0.07] text-left text-[11px] text-muted">
               {streamMocks.map((m) => {
@@ -538,6 +546,8 @@ function Overview({
                       {r.full_name}
                     </button>
                   </td>
+                  <td className="px-3 py-2.5 text-center">{pctBadge(st?.homework_pct)}</td>
+                  <td className="px-3 py-2.5 text-center">{pctBadge(st?.attendance_pct)}</td>
                   {streamMocks.map((m) => {
                     const i = mocks.findIndex((x) => x.mock.id === m.id);
                     if (i < 0) {
@@ -584,27 +594,27 @@ function Overview({
                       </td>
                     );
                   })}
-                  <td className="px-3 py-2.5 text-center">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setOpenStudent(r.student_id);
-                      }}
-                      title="Вся статистика ученика"
-                      className="inline-block h-6 min-w-[3rem] px-1 text-sm font-medium leading-6 tabular-nums hover:underline"
-                      style={{ color: r.target_score ? "#7a5c1e" : "#9ca3af" }}
-                    >
-                      {r.target_score ?? "—"}
-                    </button>
-                  </td>
+                  {view === "mock" ? (
+                    <td className="px-3 py-2.5 text-center">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setOpenStudent(r.student_id);
+                        }}
+                        title="Вся статистика ученика"
+                        className="inline-block h-6 min-w-[3rem] px-1 text-sm font-medium leading-6 tabular-nums hover:underline"
+                        style={{ color: r.target_score ? "#7a5c1e" : "#9ca3af" }}
+                      >
+                        {r.target_score ?? "—"}
+                      </button>
+                    </td>
+                  ) : null}
                   {groupPractices.map((p) => (
                     <td key={p.id} className="px-2 py-2.5 text-center">
                       {practiceCell(p.id, p.max_score, r.student_id)}
                     </td>
                   ))}
-                  <td className="px-3 py-2.5 text-center">{pctBadge(st?.homework_pct)}</td>
-                  <td className="px-3 py-2.5 text-center">{pctBadge(st?.attendance_pct)}</td>
                 </tr>
               );
             })}
@@ -614,6 +624,7 @@ function Overview({
               <th scope="row" className="sticky left-0 z-10 bg-[var(--card)] px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-[0.1em] text-muted">
                 Среднее по группе
               </th>
+              <td colSpan={2} />
               {streamMocks.map((m) => (
                 <td key={m.id} className="px-3 py-2.5 text-center font-semibold tabular-nums">
                   {mockGroupAvg(m.id) ?? <span className="font-normal text-muted">—</span>}
@@ -624,7 +635,7 @@ function Overview({
                   {partialGroupAvg(m.id) ?? <span className="font-normal text-muted">—</span>}
                 </td>
               ))}
-              <td />
+              {view === "mock" ? <td /> : null}
               {groupPractices.map((p) => {
                 const a = practiceGroupAvg(p.id, p.max_score);
                 return (
@@ -633,7 +644,6 @@ function Overview({
                   </td>
                 );
               })}
-              <td colSpan={2} />
             </tr>
           </tfoot>
         </table>

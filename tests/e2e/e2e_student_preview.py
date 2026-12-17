@@ -118,7 +118,7 @@ with sync_playwright() as p:
     banner = page.get_by_role("status", name="Предпросмотр кабинета ученика")
     expect(banner).to_contain_text("Ахметов Тимур")
     page.get_by_role("tab", name="SAT").click()
-    expect(page.get_by_text("Мой лучший результат", exact=True)).to_be_visible()
+    expect(page.get_by_text("Мои результаты", exact=True)).to_be_visible()
     expect(page.get_by_role("region", name="Домашнее задание")).to_be_visible()
     ok(True, "кабинет ученика открылся у учителя с полосой «Предпросмотр»")
     page.screenshot(path=E2E_DIR + "/shots/preview.png", full_page=True)
