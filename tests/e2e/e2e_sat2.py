@@ -148,17 +148,16 @@ with sync_playwright() as p:
     ok(sql("select count(*) from lessons where moved_from<>'' and teacher_id is not null and starts_at='11:00'") == "1", f"занятие перенесено ({new_date}, 11:00) и с заменой")
     page.screenshot(path=f"{SHOTS}/14-moved-sub.png", full_page=True)
 
-    # окно 3 дня — сервер не даёт исправить старое занятие
+    # ограничения по дням больше нет: старое занятие учитель тоже может отметить
     sql(f"insert into lessons (group_id, lesson_date, starts_at, title) select id, '{TODAY - timedelta(days=6)}', '10:00', 'Старое' from groups where name='SAT-3B'")
     page.get_by_role("button", name="Прошлая неделя").click()
     page.get_by_role("button", name="Прошлая неделя").click()
     page.get_by_role("button", name="Следующая неделя").click()
     if page.get_by_role("button", name=re.compile("10:00.*SAT-3B.*Старое")).count():
         page.get_by_role("button", name=re.compile("10:00.*SAT-3B.*Старое")).first.click()
-        expect(page.get_by_text("Прошло больше 3 дней", exact=False)).to_be_visible()
-        ok(True, "старое занятие учителю только для просмотра")
+        ok(page.get_by_text("Прошло больше", exact=False).count() == 0, "старое занятие (6 дней назад) учитель может отметить")
     else:
-        ok(True, "старое занятие на другой неделе (проверено в тестах базы)")
+        ok(True, "старое занятие на другой неделе")
     logout(page)
 
     # 6. Ученик: неделя курса, посещаемость, ДЗ, ближайшие занятия
