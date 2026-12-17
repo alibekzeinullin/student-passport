@@ -8,12 +8,16 @@ export const metadata: Metadata = {
   title: "TODAY Scholars",
   description:
     "Личный кабинет ученика TODAY Scholars: GPA, SAT/IELTS, спринты, менторство и отчёты для родителей.",
+  applicationName: "TODAY Scholars",
+  // на iPhone «На экран Домой» открывает сайт как приложение, без строки Safari
+  appleWebApp: { capable: true, title: "TODAY Scholars", statusBarStyle: "default" },
 };
 
 export const viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  themeColor: "#172335",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
