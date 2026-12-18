@@ -1,3 +1,5 @@
+import { richTextOf } from "@/lib/rich";
+
 /**
  * Разбор теста из Word по шаблону TODAY Scholars.
  *
@@ -219,7 +221,7 @@ export function htmlToBlocks(html: string): ImportBlock[] {
           const nested = Array.from(li.children).filter((c) => ["ol", "ul"].includes(c.tagName.toLowerCase()));
           const clone = li.cloneNode(true) as Element;
           clone.querySelectorAll("ol,ul").forEach((n) => n.remove());
-          out.push({ text: clone.textContent ?? "", listItem: true, heading: false, images: Array.from(clone.querySelectorAll("img")).map((i) => i.getAttribute("src") ?? "").filter(Boolean) });
+          out.push({ text: richTextOf(clone, ["u"]), listItem: true, heading: false, images: Array.from(clone.querySelectorAll("img")).map((i) => i.getAttribute("src") ?? "").filter(Boolean) });
           nested.forEach((n) => walk({ children: [n] } as unknown as Element));
         }
       } else if (tag === "table") {
@@ -229,7 +231,8 @@ export function htmlToBlocks(html: string): ImportBlock[] {
         }
       } else {
         out.push({
-          text: child.textContent ?? "",
+          // подчёркивание из Word сохраняем (<u>…</u>), остальное — простой текст
+          text: richTextOf(child, ["u"]).replace(/\n+$/, ""),
           listItem: false,
           heading: /^h[1-6]$/.test(tag),
           images: Array.from(child.querySelectorAll("img")).map((i) => i.getAttribute("src") ?? "").filter(Boolean),

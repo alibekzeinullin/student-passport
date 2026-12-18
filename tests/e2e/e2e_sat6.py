@@ -96,8 +96,20 @@ with sync_playwright() as p:
     # 2. Редактор: правка вопроса — вес
     page.get_by_role("button", name=re.compile(r"^2\..*Which choice best states")).click()
     page.get_by_label("Баллы").fill("2")
+    # подчёркивание: выделяем первое слово вопроса и жмём U
+    stem = page.get_by_label("Текст вопроса", exact=True)
+    word = stem.evaluate("el => { const w = el.value.split(/\\s+/)[0]; el.focus(); el.setSelectionRange(0, w.length); return w; }")
+    page.get_by_role("button", name="Подчеркнуть: Текст вопроса").click()
+    expect(stem).to_have_value(re.compile("^<u>" + re.escape(word) + "</u>"))
     page.get_by_role("button", name="Сохранить вопрос").click()
     expect(page.get_by_text("Вопрос 2 сохранён")).to_be_visible()
+    ok(sql(f"select count(*) from test_questions q join test_sections s on s.id=q.section_id where s.test_id='{test_id}' and q.stem like '<u>{word}</u>%'") == "1", "кнопка U подчёркивает выделенное слово")
+    page.wait_for_timeout(800)
+    if page.get_by_label("Текст вопроса", exact=True).count() == 0:
+        page.get_by_role("button", name=re.compile(r"^2\..*Which choice best states")).click()
+    expect(page.get_by_label("Текст вопроса", exact=True)).to_be_visible()
+    expect(page.locator("span.underline", has_text=word).first).to_be_visible()
+    ok(True, "подчёркнутое слово видно подчёркнутым (теги не показываются)")
 
     # 3. Публикация для SAT-3B
     page.get_by_role("tab", name=re.compile("Публикация")).click()

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Field";
 import type { GroupsData } from "@/lib/groups";
 import type { TopicRow } from "@/lib/results";
+import { stripRich } from "@/lib/rich";
 import {
   deleteAttempt,
   rescoreTest,
@@ -432,7 +433,7 @@ export function TestReport({
                   <tr key={q.id} className="border-b border-white/[0.04]">
                     <td className="px-4 py-2 text-navy">
                       {s.section === "math" ? "Math" : "Verbal"} · {s.position}.{q.position}
-                      <span className="block max-w-xs truncate text-xs text-muted">{(q.stem || q.passage).slice(0, 80)}</span>
+                      <span className="block max-w-xs truncate text-xs text-muted">{stripRich(q.stem || q.passage).slice(0, 80)}</span>
                     </td>
                     <td className="px-3 py-2 text-xs text-navy">{topicOf(q.id)}</td>
                     <td className="px-3 py-2">{total ? <Chip p={p}>{`${p}% (${right}/${total})`}</Chip> : "—"}</td>

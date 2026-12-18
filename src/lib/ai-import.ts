@@ -3,6 +3,7 @@
 import { createClient } from "@/lib/supabase/client";
 import type { ImportQuestion, ImportResult, ImportSection } from "@/lib/test-import";
 import type { TopicRow } from "@/lib/results";
+import { MAMMOTH_STYLE_MAP, richTextFromHtml } from "@/lib/rich";
 
 /**
  * Загрузка теста через ИИ: любой файл (PDF, Word, картинки) → черновик теста в формате импорта.
@@ -73,7 +74,9 @@ async function prepare(file: File): Promise<{ blob: Blob; type: FileRef["type"];
   if (name.endsWith(".pdf") || file.type === "application/pdf") return { blob: file, type: "pdf", ext: "pdf" };
   if (name.endsWith(".docx")) {
     const mammoth = (await import("mammoth")).default;
-    const { value } = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
+    // HTML, а не голый текст: так ИИ видит подчёркнутые/жирные слова (<u>, <b>, <i>)
+    const { value: html } = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() }, { styleMap: MAMMOTH_STYLE_MAP, ignoreEmptyParagraphs: true });
+    const value = richTextFromHtml(html);
     return { blob: new Blob([value], { type: "text/plain" }), type: "text", ext: "txt" };
   }
   if (name.endsWith(".txt")) return { blob: file, type: "text", ext: "txt" };

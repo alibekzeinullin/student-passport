@@ -3,6 +3,7 @@
 import katex from "katex";
 import "katex/dist/katex.min.css";
 import { useMemo, useRef } from "react";
+import { fmtClass, parseRich, type Fmt } from "@/lib/rich";
 
 export type Range = [number, number];
 
@@ -18,7 +19,7 @@ export function mergeRanges(list: Range[]): Range[] {
   return out;
 }
 
-type Part = { start: number; end: number; math?: string; display?: boolean };
+type Part = { start: number; end: number; math?: string; display?: boolean; tag?: boolean; fmt?: Fmt };
 
 /**
  * Текст с формулами и выделением маркером — как Highlights в Bluebook.
@@ -41,16 +42,14 @@ export function HighlightText({
   const box = useRef<HTMLSpanElement>(null);
   const justAdded = useRef(false);
   const parts = useMemo(() => {
-    const out: Part[] = [];
-    const re = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g;
-    let last = 0;
-    for (const m of text.matchAll(re)) {
-      if (m.index! > last) out.push({ start: last, end: m.index! });
-      out.push({ start: m.index!, end: m.index! + m[0].length, math: m[1] ?? m[2], display: Boolean(m[1]) });
-      last = m.index! + m[0].length;
-    }
-    if (last < text.length) out.push({ start: last, end: text.length });
-    return out;
+    // теги <u>/<b>/<i> не рисуются, но позиции остаются по исходному тексту
+    return parseRich(text).map((p): Part =>
+      p.kind === "tag"
+        ? { start: p.start, end: p.end, tag: true }
+        : p.kind === "math"
+          ? { start: p.start, end: p.end, math: p.tex, display: p.display, fmt: p.fmt }
+          : { start: p.start, end: p.end, fmt: p.fmt },
+    );
   }, [text]);
 
   // Режем куски по границам выделений
@@ -62,6 +61,7 @@ export function HighlightText({
     }
     const out: (Part & { on: boolean })[] = [];
     for (const p of parts) {
+      if (p.tag) continue;
       if (p.math !== undefined) {
         out.push({ ...p, on: ranges.some(([a, b]) => a < p.end && b > p.start) });
         continue;
@@ -69,7 +69,7 @@ export function HighlightText({
       const inner = [...cuts].filter((c) => c > p.start && c < p.end).sort((x, y) => x - y);
       let from = p.start;
       for (const c of [...inner, p.end]) {
-        out.push({ start: from, end: c, on: ranges.some(([a, b]) => a <= from && b >= c) });
+        out.push({ start: from, end: c, fmt: p.fmt, on: ranges.some(([a, b]) => a <= from && b >= c) });
         from = c;
       }
     }
@@ -115,7 +115,7 @@ export function HighlightText({
   return (
     <span ref={box} onMouseUp={onMouseUp} className={`whitespace-pre-wrap ${active ? "cursor-text" : ""} ${className}`}>
       {pieces.map((p) => {
-        const mark = p.on ? "rounded-sm bg-[#fde68a] text-inherit" : "";
+        const mark = [p.on ? "rounded-sm bg-[#fde68a] text-inherit" : "", p.fmt ? fmtClass(p.fmt) : ""].filter(Boolean).join(" ");
         const click = p.on && active ? () => !justAdded.current && removeAt(p.start) : undefined;
         return p.math !== undefined ? (
           <span

@@ -70,23 +70,33 @@ export function extraItems(extras: MyExtraLesson[]): ScheduleItem[] {
 }
 
 export function buildScheduleItems(lessons: LessonRow[], tests: MyTest[], today: string, until: string, extras: MyExtraLesson[] = []): ScheduleItem[] {
-  return [
-    ...extraItems(extras).filter((x) => x.date <= until),
-    ...lessons.filter((l) => l.lesson_date <= until).map((l) => ({ key: l.id, date: l.lesson_date, time: l.starts_at, type: lessonEventType(l), lesson: l })),
-    ...tests
-      .filter((t) => !t.finished_at && t.opens_at.slice(0, 10) <= until && (!t.closes_at || t.closes_at.slice(0, 10) >= today))
-      .map((t) => {
-        const opened = t.opens_at.slice(0, 10) < today;
-        return {
-          key: `test-${t.assignment_id}`,
-          date: opened ? today : t.opens_at.slice(0, 10),
-          time: null,
-          type: (t.kind === "practice" ? "practice" : t.kind === "partial_mock" ? "partial" : "mock") as SatEventType,
-          title: t.title,
-          sub: opened ? `тест открыт${t.closes_at ? ` до ${fmtDay(t.closes_at.slice(0, 10))}` : ""}` : "тест на сайте",
-        };
-      }),
-  ].sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? "99").localeCompare(b.time ?? "99"));
+  const lessonItems: ScheduleItem[] = lessons
+    .filter((l) => l.lesson_date <= until)
+    .map((l) => ({ key: l.id, date: l.lesson_date, time: l.starts_at, type: lessonEventType(l), lesson: l }));
+  const testItems: ScheduleItem[] = [];
+  for (const t of tests.filter((t) => !t.finished_at && t.opens_at.slice(0, 10) <= until && (!t.closes_at || t.closes_at.slice(0, 10) >= today))) {
+    const opened = t.opens_at.slice(0, 10) < today;
+    const date = opened ? today : t.opens_at.slice(0, 10);
+    const type = (t.kind === "practice" ? "practice" : t.kind === "partial_mock" ? "partial" : "mock") as SatEventType;
+    // в этот день уже стоит практис (мок) из расписания — не дублируем: пишем название теста в само занятие
+    const same = lessonItems.find((x) => x.date === date && x.type === type && x.lesson && x.lesson.status !== "cancelled");
+    if (same?.lesson) {
+      const base = same.lesson.title?.trim() || SAT_EVENT_LABELS[type];
+      same.lesson = { ...same.lesson, title: base.includes(t.title) ? base : `${base} · ${t.title}` };
+      continue;
+    }
+    testItems.push({
+      key: `test-${t.assignment_id}`,
+      date,
+      time: null,
+      type,
+      title: t.title,
+      sub: opened ? `тест открыт${t.closes_at ? ` до ${fmtDay(t.closes_at.slice(0, 10))}` : ""}` : "тест на сайте",
+    });
+  }
+  return [...extraItems(extras).filter((x) => x.date <= until), ...lessonItems, ...testItems].sort(
+    (a, b) => a.date.localeCompare(b.date) || (a.time ?? "99").localeCompare(b.time ?? "99"),
+  );
 }
 
 export function ScheduleLegend({ items }: { items: ScheduleItem[] }) {

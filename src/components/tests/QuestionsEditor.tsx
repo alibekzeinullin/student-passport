@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { Input, Label, Select, Textarea } from "@/components/ui/Field";
+import { Input, Label, Select } from "@/components/ui/Field";
+import { RichField } from "@/components/tests/RichField";
+import { stripRich } from "@/lib/rich";
 import { MathText } from "@/components/tests/MathText";
 import type { TopicRow } from "@/lib/results";
 import {
@@ -78,7 +80,7 @@ export function QuestionsEditor({ full, topics, canEdit, run, hasAttempts }: { f
                   <li key={q.id} className={`rounded-2xl border ${issues.length ? "border-burgundy/40" : "border-white/10"}`}>
                     <button type="button" aria-expanded={open} onClick={() => setOpenId(open ? null : q.id)} className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm">
                       <span className="w-7 shrink-0 text-muted">{q.position}.</span>
-                      <span className="min-w-0 flex-1 truncate text-navy">{(q.stem || q.passage).replace(/\s+/g, " ").slice(0, 140) || "—"}</span>
+                      <span className="min-w-0 flex-1 truncate text-navy">{stripRich(q.stem || q.passage).replace(/\s+/g, " ").slice(0, 140) || "—"}</span>
                       {q.image ? <span className="text-xs text-muted">🖼</span> : null}
                       <span className="w-24 shrink-0 truncate text-right text-xs text-muted">{topicName(q, topics) || "—"}</span>
                       <span className="w-16 shrink-0 text-right text-xs text-navy">{q.kind === "choice" ? `ответ ${q.answer || "?"}` : "ввод"}</span>
@@ -223,12 +225,12 @@ function QuestionForm({
           {section.section === "verbal" || d.passage ? (
             <div>
               <Label>Отрывок (текст для чтения)</Label>
-              <Textarea value={d.passage} onChange={(e) => setD({ ...d, passage: e.target.value })} disabled={dis} className="min-h-20" aria-label="Отрывок" />
+              <RichField value={d.passage} onChange={(v) => setD({ ...d, passage: v })} disabled={dis} className="min-h-20" aria-label="Отрывок" />
             </div>
           ) : null}
           <div>
-            <Label>Вопрос · формулы между $…$</Label>
-            <Textarea value={d.stem} onChange={(e) => setD({ ...d, stem: e.target.value })} disabled={dis} className="min-h-16" aria-label="Текст вопроса" />
+            <Label>Вопрос · формулы между $…$ · выделите слова и нажмите U, чтобы подчеркнуть</Label>
+            <RichField value={d.stem} onChange={(v) => setD({ ...d, stem: v })} disabled={dis} className="min-h-16" aria-label="Текст вопроса" />
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <Select
@@ -283,7 +285,13 @@ function QuestionForm({
                   >
                     {LETTERS[i]}
                   </button>
-                  <Input value={o} disabled={dis} onChange={(e) => setD({ ...d, options: d.options.map((x, k) => (k === i ? e.target.value : x)) })} aria-label={`Вариант ${LETTERS[i]}`} />
+                  <RichField
+                    multiline={false}
+                    value={o}
+                    disabled={dis}
+                    onChange={(v) => setD({ ...d, options: d.options.map((x, k) => (k === i ? v : x)) })}
+                    aria-label={`Вариант ${LETTERS[i]}`}
+                  />
                   {d.options.length > 2 && !dis ? (
                     <button type="button" className="text-xs text-muted hover:text-burgundy" onClick={() => setD({ ...d, options: d.options.filter((_, k) => k !== i), answer: "" })} aria-label={`Убрать вариант ${LETTERS[i]}`}>
                       ✕

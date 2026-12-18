@@ -36,7 +36,8 @@ const KIND_HINT: Record<string, string> = {
 const COMMON = `You convert SAT test materials (PDF scans, Word text, screenshots from Bluebook) into structured data for a school's online testing site.
 Copy the wording exactly as in the source: do not paraphrase, translate, shorten or "improve" anything. Only repair broken line breaks and hyphenation from PDF extraction.
 Math: write every formula, fraction, exponent, root and symbol as LaTeX inside $...$ (for example $\\frac{3}{4}$, $x^{2}+1$, $\\sqrt{5}$, $\\pi$). Plain numbers do not need $.
-Ignore directions, reference sheets, headers, footers, page numbers and anything that is not a question.`;
+Formatting: wrap underlined text in <u>...</u>, bold in <b>...</b>, italic in <i>...</i> exactly where the source has it. Underline matters on the SAT (questions refer to "the underlined sentence/portion"), so never drop it. Use no other tags.
+Ignore directions, reference sheets, headers, footers, page numbers and anything that is not a question.`
 
 const OUTLINE_TOOL: ClaudeTool = {
   name: "test_outline",
@@ -83,9 +84,9 @@ const QUESTIONS_TOOL: ClaudeTool = {
           properties: {
             number: { type: "integer", description: "Question number as printed" },
             kind: { type: "string", enum: ["choice", "input"], description: "choice = multiple choice A–D; input = student-produced response (grid-in)" },
-            passage: { type: "string", description: "Reading and Writing: the passage / text / notes / poem for this question (exactly as printed). Empty for Math unless there is a shared text." },
-            stem: { type: "string", description: "The question itself, e.g. 'Which choice completes the text with the most logical and precise word or phrase?'. For Math — the full problem." },
-            options: { type: "array", items: { type: "string" }, description: "For choice: exactly the option texts in order A, B, C, D, WITHOUT the 'A)' prefixes. Empty for input." },
+            passage: { type: "string", description: "Reading and Writing: the passage / text / notes / poem for this question (exactly as printed). Empty for Math unless there is a shared text. Keep text formatting: wrap underlined words in <u>…</u>, bold in <b>…</b>, italic in <i>…</i> (SAT often underlines a word or sentence the question refers to — never drop that underline)." },
+            stem: { type: "string", description: "The question itself, e.g. 'Which choice completes the text with the most logical and precise word or phrase?'. For Math — the full problem. Keep text formatting: wrap underlined words in <u>…</u>, bold in <b>…</b>, italic in <i>…</i> (SAT often underlines a word or sentence the question refers to — never drop that underline)." },
+            options: { type: "array", items: { type: "string" }, description: "For choice: exactly the option texts in order A, B, C, D, WITHOUT the 'A)' prefixes. Empty for input. Keep <u>/<b>/<i> formatting as in the file." },
             answer: { type: "string", description: "choice: one letter A–D. input: every accepted form separated by '; ' (e.g. '3/4; 0.75; .75')." },
             answer_from_key: { type: "boolean", description: "true if the answer was taken from an answer key / marking in the files; false if you solved it yourself" },
             topic: { type: "string", description: "SAT topic: pick from the provided list when it fits, otherwise a short English name" },

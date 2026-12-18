@@ -11,6 +11,7 @@ import { MathText } from "@/components/tests/MathText";
 import { loadResults, type TopicRow } from "@/lib/results";
 import { htmlToBlocks, parseTestBlocks, textToBlocks, type ImportResult } from "@/lib/test-import";
 import { aiImport } from "@/lib/ai-import";
+import { MAMMOTH_STYLE_MAP } from "@/lib/rich";
 import {
   compressImage,
   createEmptyTest,
@@ -67,6 +68,7 @@ export default function TestsPage() {
       const { value: html } = await mammoth.convertToHtml(
         { arrayBuffer: buf },
         {
+          styleMap: MAMMOTH_STYLE_MAP,
           convertImage: mammoth.images.imgElement(async (image) => {
             const b64 = await image.read("base64");
             return { src: await compressImage(`data:${image.contentType};base64,${b64}`) };
