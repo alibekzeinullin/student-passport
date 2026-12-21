@@ -65,6 +65,7 @@ const ORDER = [
   "migration-no-mark-window.sql",
   "migration-sat-staff-mark.sql",
   "migration-mock-auto.sql",
+  "migration-staff-tasks.sql",
 ];
 
 const header = `-- TODAY Scholars — ВСЯ база одним файлом

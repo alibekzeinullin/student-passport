@@ -10,7 +10,7 @@ export const SAT_MAIN: { href: string; label: string }[] = [
   { href: "/admin/sat-links", label: "Ссылки" },
 ];
 
-const SHARED_PATHS = ["/admin/team", "/admin/accounts", "/admin/system"];
+const SHARED_PATHS = ["/admin/team", "/admin/accounts", "/admin/system", "/admin/tasks"];
 export const SECTION_KEY = "sp-admin-section";
 
 export function isSatPath(pathname: string): boolean {

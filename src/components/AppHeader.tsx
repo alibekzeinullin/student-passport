@@ -22,6 +22,7 @@ const ADMIN_EXTRA_MAIN: { href: string; label: string }[] = [
 /** Реже нужные разделы — под «Ещё». */
 const ADMIN_MORE: { href: string; label: string; show?: (u: AuthUser) => boolean; mentoringOnly?: boolean }[] = [
   { href: "/admin/team", label: "Команда", show: isHead },
+  { href: "/admin/tasks", label: "Задачи команды" },
   { href: "/admin/accounts", label: "Аккаунты" },
   { href: "/admin/plan", label: "План года", mentoringOnly: true },
   { href: "/admin/links", label: "Полезные ссылки", mentoringOnly: true },
@@ -132,6 +133,9 @@ export function AppHeader() {
                       {item.label}
                     </NavLink>
                   ))}
+                  <NavLink href="/admin/tasks" active={pathname.startsWith("/admin/tasks")}>
+                    Задачи
+                  </NavLink>
                   {/* куратор и руководитель сами сбрасывают пароли ученикам SAT */}
                   {user.role === "staff" && canManageRoster(user) ? (
                     <NavLink href="/admin/accounts" active={pathname.startsWith("/admin/accounts")}>
