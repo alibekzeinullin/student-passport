@@ -31,7 +31,7 @@ t2 = sql("insert into essay_topics (number, title, prompt) values (902, 'Мой 
 sql(
     "insert into essay_submissions (student_id, topic_id, version, body, word_count, status, submitted_at, reviewed_at, score_structure, score_content, score_language, score_topic, mentor_comment) values "
     f"('{aylin}', '{t1}', 1, 'Первая версия про мечту', 4, 'revision', now() - interval '20 days', now() - interval '19 days', 5, 5, 6, 5, 'Добавь пример из жизни'),"
-    f"('{aylin}', '{t1}', 2, 'Я мечтаю стать врачом, потому что', 6, 'accepted', now() - interval '10 days', '2026-11-05 10:00+05', 8, 9, 7, 8, 'Отличный пример с бабушкой'),"
+    f"('{aylin}', '{t1}', 2, 'Я мечтаю стать врачом, потому что', 6, 'accepted', now() - interval '10 days', now() - interval '9 days', 8, 9, 7, 8, 'Отличный пример с бабушкой'),"
     f"('{timur}', '{t2}', 1, 'Мой герой — дедушка', 4, 'accepted', now() - interval '3 days', now() - interval '2 days', 9, 9, 9, 9, 'Сильный текст')"
 )
 

@@ -70,7 +70,11 @@ timur_token = sql("select parent_access_token from students where first_name='Т
 
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--ignore-certificate-errors", "--no-proxy-server"])
-    page = browser.new_context(viewport={"width": 1280, "height": 900}, locale="ru-RU").new_page()
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900}, locale="ru-RU")
+    # Сценарий написан для ноября 2026 («сейчас» — ноябрь, «дальше» — декабрь): часы браузера стоят на 15 ноября,
+    # чтобы тест не зависел от текущего месяца (месяц на сайте считается в браузере).
+    ctx.clock.set_fixed_time("2026-11-15T12:00:00+05:00")
+    page = ctx.new_page()
     page.on("dialog", lambda d: d.accept())
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))

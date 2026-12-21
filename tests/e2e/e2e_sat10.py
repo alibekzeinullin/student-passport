@@ -187,7 +187,8 @@ with sync_playwright() as p:
     login(page, "timur", "Stud-1234")
     page.wait_for_url(BASE + "/dashboard")
     page.get_by_role("tab", name="SAT").click()
-    expect(page.get_by_text("Инфосессия · Как устроен SAT")).to_be_visible()
+    # Инфосессия завтра может стоять в нескольких блоках кабинета (расписание на главной и т. п.) — хватает одного
+    expect(page.get_by_text("Инфосессия · Как устроен SAT").first).to_be_visible()
     ok(page.get_by_label("Цвета").get_by_text("Инфосессия").count() == 1, "в расписании ученика инфосессия своим цветом")
 
     ok(not errors, f"нет ошибок JS: {errors[:3]}")
