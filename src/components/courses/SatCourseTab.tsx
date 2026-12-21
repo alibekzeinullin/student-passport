@@ -12,9 +12,12 @@ import {
   loadAcks,
   loadStudentSatInfo,
   loadStudentUpcoming,
+  loadNextMock,
+  hhmm,
   type LessonRow,
   type StudentSatInfo,
 } from "@/lib/lessons";
+import { SAT_COLORS } from "@/lib/sat-colors";
 import {
   loadComments,
   loadResults,
@@ -99,6 +102,7 @@ export function SatCourseTab({
   const [feedback, setFeedback] = useState<SatFeedback[]>([]);
   const [teachers, setTeachers] = useState<SatTeacher[]>([]);
   const [extras, setExtras] = useState<MyExtraLesson[]>([]);
+  const [nextMock, setNextMock] = useState<Awaited<ReturnType<typeof loadNextMock>>>(null);
   // учитель добавил урок, домашку или результаты — вкладка обновится сама
   useLive(
     [
@@ -128,7 +132,8 @@ export function SatCourseTab({
       loadSatFeedback(studentId),
       loadMySatTeachers(),
       loadMyExtraLessons(),
-    ]).then(([i, u, r, c, o, mk, hw, ts, sh, fb, th, ex]) => {
+      loadNextMock(today),
+    ]).then(([i, u, r, c, o, mk, hw, ts, sh, fb, th, ex, nm]) => {
       if (cancelled) return;
       setInfo(i);
       const sat = u.filter((l) => l.groups?.course_id === "sat");
@@ -148,6 +153,7 @@ export function SatCourseTab({
       setFeedback(fb);
       setTeachers(th);
       setExtras(ex);
+      setNextMock(nm);
     });
     return () => {
       cancelled = true;
@@ -267,6 +273,30 @@ export function SatCourseTab({
           </p>
           {/* окошки: официальный SAT (последний сданный) и следующий SAT с днями до него */}
           <div className="mt-4 grid gap-2">
+            {/* ближайший мок — выделен, чтобы ученик точно видел дату */}
+            <div className="rounded-2xl border px-4 py-3" style={{ borderColor: `${SAT_COLORS.mock}55`, background: `${SAT_COLORS.mock}0f` }} aria-label="Следующий мок">
+              <p className="text-[11px] uppercase tracking-[0.12em]" style={{ color: SAT_COLORS.mock }}>
+                Следующий мок
+              </p>
+              {nextMock ? (
+                <>
+                  <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
+                    <span className="text-lg text-navy">
+                      {fmt(nextMock.lesson_date)}, {hhmm(nextMock.starts_at)}
+                    </span>
+                    <span className="rounded-full px-2 py-0.5 text-xs font-semibold text-white" style={{ background: SAT_COLORS.mock }}>
+                      {(() => {
+                        const d = Math.round((Date.parse(`${nextMock.lesson_date}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86400000);
+                        return d === 0 ? "сегодня" : d === 1 ? "завтра" : `через ${d} ${ruDays(d)}`;
+                      })()}
+                    </span>
+                  </p>
+                  {nextMock.title ? <p className="mt-0.5 text-xs text-muted">{nextMock.title}</p> : null}
+                </>
+              ) : (
+                <p className="mt-1 text-sm text-muted">Дата пока не назначена</p>
+              )}
+            </div>
             <div className="rounded-2xl border border-navy/10 bg-white/70 px-4 py-3" aria-label="Официальный SAT">
               <p className="text-[11px] uppercase tracking-[0.12em] text-muted">Официальный SAT</p>
               {lastOfficial ? (

@@ -204,7 +204,6 @@ function TopicList({ list, all }: { list: TopicScore[]; all: TopicScore[] }) {
           <li key={key} className="text-sm">
             <button type="button" onClick={() => setOpen(open === key ? null : key)} className="flex w-full items-center gap-2 text-left" aria-expanded={open === key}>
               <span className="min-w-0 flex-1 truncate text-navy">{t.name}</span>
-              {t.attempts > 1 ? <span className="text-[11px] text-muted">перерешал</span> : null}
               <ScoreChip p={t.pct}>{t.pct}%</ScoreChip>
             </button>
             {open === key ? (

@@ -569,3 +569,20 @@ export async function scopeAttention(
     return myLinks.some((l) => l.group_id === r.group_id);
   });
 }
+
+/** Ближайший мок ученика (по расписанию его группы; права ученика ограничивают выборку его группами). */
+export async function loadNextMock(today: string): Promise<Pick<LessonRow, "id" | "lesson_date" | "starts_at" | "title" | "duration_min"> | null> {
+  const { data, error } = await createClient()
+    .from("lessons")
+    .select("id, lesson_date, starts_at, title, duration_min, groups!inner(course_id)")
+    .eq("kind", "mock")
+    .neq("status", "cancelled")
+    .eq("groups.course_id", "sat")
+    .gte("lesson_date", today)
+    .order("lesson_date")
+    .order("starts_at")
+    .limit(1);
+  if (error || !data?.length) return null;
+  const r = data[0] as unknown as LessonRow;
+  return { id: r.id, lesson_date: r.lesson_date, starts_at: r.starts_at, title: r.title, duration_min: r.duration_min };
+}

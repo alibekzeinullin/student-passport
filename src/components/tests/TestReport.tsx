@@ -70,10 +70,8 @@ export function TestReport({
   const [openTopic, setOpenTopic] = useState<string | null>(null);
   const [view, setView] = useState<"students" | "topics" | "questions" | "matrix">("matrix");
   const [openWeak, setOpenWeak] = useState<Set<string>>(new Set());
-  // Отчёт — по первой попытке; перерешивание практиса показываем отдельно
+  // Отчёт — по первой попытке
   const attempts = useMemo(() => allAttempts.filter((a) => (a.try_no ?? 1) === 1), [allAttempts]);
-  const retakeOf = useMemo(() => new Map(allAttempts.filter((a) => a.try_no === 2).map((a) => [a.student_id, a])), [allAttempts]);
-  const isPractice = full.test.kind === "practice";
 
   const assignmentGroup = useMemo(() => new Map(full.assignments.map((a) => [a.id, a.group_id])), [full.assignments]);
   const groupName = (id: string) => groups.groups.find((g) => g.id === id)?.name ?? "группа";
@@ -282,11 +280,6 @@ export function TestReport({
                     ≈ SAT
                   </th>
                 ) : null}
-                {isPractice ? (
-                  <th rowSpan={2} className="px-3 py-2.5 align-bottom font-normal">
-                    Перерешал
-                  </th>
-                ) : null}
                 <th rowSpan={2} className="px-3 py-2.5 align-bottom font-normal">
                   Слабые темы
                 </th>
@@ -317,7 +310,6 @@ export function TestReport({
                   const gid = a ? assignmentGroup.get(a.assignment_id) : groups.roster.find((r) => r.student_id === sid)?.group_id;
                   const done = Boolean(a?.finished_at);
                   const weak = done ? weakOf(sid) : [];
-                  const retake = retakeOf.get(sid);
                   return (
                     <tr key={sid} className="border-b border-white/[0.04] align-top">
                       <td className="px-4 py-2.5 text-navy">
@@ -356,19 +348,6 @@ export function TestReport({
                       })}
                       {hasBoth ? (
                         <td className="px-3 py-2.5 text-navy">{done && a ? `${scaled(sectionPct(a.id, "verbal") ?? 0) + scaled(sectionPct(a.id, "math") ?? 0)}` : "—"}</td>
-                      ) : null}
-                      {isPractice ? (
-                        <td className="px-3 py-2.5 text-navy">
-                          {retake?.finished_at ? (
-                            <Chip p={pct(retake.score ?? 0, retake.max_score ?? 0)}>
-                              {retake.score}/{retake.max_score}
-                            </Chip>
-                          ) : retake ? (
-                            <span className="text-xs text-gold">решает</span>
-                          ) : (
-                            <span className="text-xs text-muted">—</span>
-                          )}
-                        </td>
                       ) : null}
                       <td className="px-3 py-2.5 text-xs text-navy">
                         {weak.length ? (

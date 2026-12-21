@@ -54,22 +54,8 @@ export function MyTests({ limit }: { limit?: number } = {}) {
     }
   };
 
-  const retake = async (t: MyTest) => {
-    setBusy(t.assignment_id);
-    setError("");
-    try {
-      const id = t.retake_id ?? (await startTest(t.assignment_id, undefined, true));
-      router.push(`/test/${id}`);
-    } catch (err) {
-      setError((err as Error).message);
-      setBusy(null);
-      void reload();
-    }
-  };
-
-  // перерешивание практиса, которое ещё не закончено, — тоже «активный» тест
-  const active = tests.filter((t) => !t.finished_at || (t.retake_id && !t.retake_finished_at));
-  const done = tests.filter((t) => t.finished_at && !(t.retake_id && !t.retake_finished_at));
+  const active = tests.filter((t) => !t.finished_at);
+  const done = tests.filter((t) => t.finished_at);
   const all = [...active, ...done];
   const shown = limit ? all.slice(0, limit) : all;
 
@@ -113,25 +99,6 @@ export function MyTests({ limit }: { limit?: number } = {}) {
                   <button type="button" className="text-sm text-gold hover:underline" onClick={() => router.push(`/test/${t.attempt_id}`)}>
                     Результат
                   </button>
-                  {t.kind === "practice" ? (
-                    t.retake_finished_at ? (
-                      <button type="button" className="text-sm text-emerald-700 hover:underline" onClick={() => router.push(`/test/${t.retake_id}`)}>
-                        Перерешал: {Number(t.retake_score)} / {Number(t.max_score)}
-                      </button>
-                    ) : (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        disabled={busy !== null}
-                        onClick={() => {
-                          if (!t.retake_id && !window.confirm(`Перерешать «${t.title}»? Перерешать можно один раз, таймер запустится сразу.`)) return;
-                          void retake(t);
-                        }}
-                      >
-                        {busy === t.assignment_id ? "Открываю…" : t.retake_id ? "Продолжить перерешивание" : "Перерешать"}
-                      </Button>
-                    )
-                  ) : null}
                 </>
               ) : notYet ? (
                 <span className="text-xs text-muted">скоро</span>

@@ -1,4 +1,4 @@
-"""E2E: SAT этап 9 — типы тестов, авто-практисы и перерешивание, одобрение учителей Math/Verbal, пропуски с темой, инфосессии.
+"""E2E: SAT этап 9 — типы тестов, авто-практисы (без перерешивания), одобрение учителей Math/Verbal, пропуски с темой, инфосессии.
 После e2e_sat1–9."""
 import json
 import os
@@ -117,7 +117,7 @@ with sync_playwright() as p:
     code, body = rest("POST", "/rest/v1/rpc/my_tests", tt, {})
     ok(code == 200 and "Khan" not in body and '"kind":"practice"' in body.replace(" ", ""), "ученик видит тип теста, но не заметку учителя")
 
-    # 2. Ученик решает практис — результат сам попадает в «Практисы»; потом перерешивает
+    # 2. Ученик решает практис — результат сам попадает в «Практисы»; перерешивать нельзя
     login(page, "timur", "Stud-1234")
     page.wait_for_url(BASE + "/dashboard")
     page.get_by_role("tab", name="SAT").click()
@@ -138,24 +138,8 @@ with sync_playwright() as p:
     ok(sql(f"select p.max_score||'/'||r.correct||'/'||r.attempt from practices p join practice_results r on r.practice_id=p.id where p.assignment_id='{PA}' and r.student_id='{TIMUR}'") == "3/1/1", "практис сам попал в «Практисы»: 1 из 3, попытка 1")
     page.goto(BASE + "/dashboard")
     page.get_by_role("tab", name="SAT").click()
-    page.locator("li", has_text="Practice: Percentages").get_by_role("button", name="Перерешать").click()
-    page.wait_for_url(re.compile(r"/test/"))
-    page.get_by_role("radio", name=re.compile("^A")).click()
-    page.get_by_role("button", name="Next", exact=True).click()
-    page.get_by_role("radio", name=re.compile("^B")).click()
-    page.get_by_role("button", name="Next", exact=True).click()
-    page.locator("input[id^=ans-]").fill("5")
-    page.wait_for_timeout(900)
-    page.get_by_role("button", name="Next", exact=True).click()
-    page.get_by_role("button", name="Submit").click()
-    expect(page.get_by_text("Knowledge and Skills")).to_be_visible()
-    ok(sql(f"select r.correct from practices p join practice_results r on r.practice_id=p.id where p.assignment_id='{PA}' and r.student_id='{TIMUR}' and r.attempt=2") == "3", "перерешивание: 3 из 3, попытка 2")
-    code, body = rest("POST", "/rest/v1/rpc/start_test", tt, {"p_assignment": PA, "p_code": None, "p_retake": True})
-    ok(code == 200, "повторный вызов перерешивания возвращает ту же попытку")
-    ok(sql(f"select count(*) from test_attempts where assignment_id='{PA}' and student_id='{TIMUR}'") == "2", "перерешать можно только один раз")
-    page.goto(BASE + "/dashboard")
-    page.get_by_role("tab", name="SAT").click()
-    expect(page.locator("li", has_text="Practice: Percentages").get_by_text("Перерешал: 3 / 3")).to_be_visible()
+    expect(page.locator("li", has_text="Practice: Percentages").get_by_role("button", name="Результат")).to_be_visible()
+    ok(page.get_by_role("button", name="Перерешать", exact=True).count() == 0, "перерешивания тестов больше нет — только результат")
     logout(page)
 
     # 3. Full mock: одобряют учитель Math и учитель Verbal, потом перенос в моки

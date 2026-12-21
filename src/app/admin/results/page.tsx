@@ -357,17 +357,11 @@ function Overview({
     const rs = results.practiceResults.filter((r) => r.practice_id === practiceId && r.student_id === sid).sort((a, b) => a.attempt - b.attempt);
     if (!rs.length) return <span className="text-muted">—</span>;
     const firstPct = pctOf(rs[0].correct, max);
-    const last = rs.at(-1)!;
     return (
       <span className="inline-flex h-6 items-center gap-1 whitespace-nowrap">
         <Chip tone={practiceTone(firstPct)} title={`${rs[0].correct} из ${max}`}>
           {firstPct}%
         </Chip>
-        {rs.length > 1 ? (
-          <span className="text-[11px] text-muted" title={`Перерешал: ${last.correct} из ${max}`}>
-            → {pctOf(last.correct, max)}%
-          </span>
-        ) : null}
       </span>
     );
   };
@@ -649,7 +643,7 @@ function Overview({
         </table>
       </div>
       <p className="text-xs text-muted">
-        Практисы попадают в таблицу сами, когда ученики решают практис на сайте (первая попытка → перерешивание). Видны последние 10{hiddenPractices > 0 ? `, ещё ${hiddenPractices} — по кнопке «показать все»` : ""};
+        Практисы попадают в таблицу сами, когда ученики решают практис на сайте. Видны последние 10{hiddenPractices > 0 ? `, ещё ${hiddenPractices} — по кнопке «показать все»` : ""};
         в последней строке — средний результат группы по каждому моку и практису (практис — по первой попытке). Моки: зелёный — выше прошлого мока ученика больше чем на 20, красный — ниже больше чем на 20, синий — примерно так же (±20), серый — первый мок;
         под плашкой — разница, с обводкой — лучший мок ученика. Практисы: 75%+ — зелёный, 50–74% — жёлтый, ниже 50% — красный.
         Красная точка у имени — зона риска (посещаемость ниже 75%, ДЗ ниже 60% или балл упал). ДЗ и посещаемость ниже 90% — красной плашкой. Нажмите на ученика — вся информация.

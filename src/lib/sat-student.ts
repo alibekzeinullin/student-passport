@@ -255,11 +255,6 @@ export function computeAchievements(input: AchievementInput): Achievement[] {
   out.push(...tiered("pr-90", "practice", "💎", p90, [3, 8, 15], (n) => `${n} практисов на 90%+`, (n) => `${n} практисов с первой попытки на 90% и выше`));
   const stable = streaks(done, (d) => d.first >= 0.7);
   out.push(...tiered("pr-stable", "practice", "🧱", stable.best, [5, 10], (n) => `${n} подряд на 70%+`, (n) => `${n} практисов подряд с первой попытки на 70% и выше`));
-  let redoGain = 0;
-  done.forEach((d) => {
-    if (d.all.length > 1) redoGain = Math.max(redoGain, Math.round((100 * (Math.max(...d.all.slice(1)) - d.all[0])) / d.max));
-  });
-  out.push(...tiered("pr-redo", "practice", "🔁", redoGain, [20, 40], (n) => `Перерешал +${n}%`, (n) => `Перерешать практис и поднять результат на ${n}% и больше`));
 
   // 4) Месяцы: всё посещено / все ДЗ сделаны (в месяце не меньше 8 отмеченных занятий)
   const months = new Map<string, MyMark[]>();
