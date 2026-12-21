@@ -335,26 +335,35 @@ export function SatCourseTab({
           </div>
           {last && best ? (
             <>
-              {/* две равные половины: лучший и последний результат, у каждой свои Verbal и Math */}
-              <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                <ResultHalf
-                  title="Лучший"
-                  point={best}
-                  note={first && mockPoints.length > 1 && best.total - first.total > 0 ? `+${best.total - first.total} с начала` : null}
-                  good
-                />
-                <ResultHalf
-                  title="Последний"
-                  point={last}
-                  note={(() => {
-                    const prev = mockPoints.length > 1 ? mockPoints[mockPoints.length - 2] : null;
-                    if (!prev) return null;
-                    const d = last.total - prev.total;
-                    return d ? `${d > 0 ? "+" : ""}${d} к прошлому` : "как в прошлый раз";
-                  })()}
-                  good={mockPoints.length < 2 || last.total >= mockPoints[mockPoints.length - 2].total}
-                />
-              </div>
+              {/* лучший и последний — разные результаты: две половины; один и тот же — одна широкая карточка с обеими подписями */}
+              {(() => {
+                const prev = mockPoints.length > 1 ? mockPoints[mockPoints.length - 2] : null;
+                const fromStart = first && mockPoints.length > 1 && best.total - first.total > 0 ? `+${best.total - first.total} с начала` : null;
+                const delta = prev ? last.total - prev.total : null;
+                const toPrev = delta === null ? null : delta ? `${delta > 0 ? "+" : ""}${delta} к прошлому` : "как в прошлый раз";
+                const lastGood = !prev || last.total >= prev.total;
+                if (best === last || (best.label === last.label && best.total === last.total)) {
+                  return (
+                    <div className="mt-2">
+                      <ResultHalf
+                        title="Лучший и последний"
+                        point={last}
+                        notes={[
+                          { text: fromStart, good: true },
+                          { text: toPrev, good: lastGood },
+                        ]}
+                        wide
+                      />
+                    </div>
+                  );
+                }
+                return (
+                  <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                    <ResultHalf title="Лучший" point={best} note={fromStart} good />
+                    <ResultHalf title="Последний" point={last} note={toPrev} good={lastGood} />
+                  </div>
+                );
+              })()}
               {path !== null && target ? (
                 <div className="mt-3">
                   <div className="h-2.5 rounded-full bg-navy/10">
@@ -553,23 +562,45 @@ function ruDays(n: number): string {
   return "дней";
 }
 
-function ResultHalf({ title, point, note, good }: { title: string; point: Point; note: string | null; good: boolean }) {
+function ResultHalf({
+  title,
+  point,
+  note = null,
+  good = true,
+  notes,
+  wide = false,
+}: {
+  title: string;
+  point: Point;
+  note?: string | null;
+  good?: boolean;
+  notes?: { text: string | null; good: boolean }[];
+  wide?: boolean;
+}) {
+  const pills = (notes ?? [{ text: note, good }]).filter((n): n is { text: string; good: boolean } => !!n.text);
   return (
-    <div className="rounded-2xl border border-navy/10 bg-white/70 px-4 py-3" aria-label={`${title} результат`}>
-      <p className="text-[11px] uppercase tracking-[0.12em] text-muted">{title}</p>
-      <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
-        <span className="text-4xl font-light leading-none tracking-tight tabular-nums text-navy">{point.total}</span>
-        <span className="text-sm text-muted">из 1600</span>
-      </p>
-      <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-        <span className="truncate" title={point.label}>
-          {point.official ? `официальный SAT · ${point.date ? new Date(`${point.date}T12:00:00`).toLocaleDateString("ru-RU", { day: "numeric", month: "short" }) : ""}` : point.label}
-        </span>
-        {note ? (
-          <span className={`rounded-full px-2 py-0.5 font-semibold ${good ? "bg-emerald-500/10 text-emerald-700" : "bg-burgundy/10 text-burgundy"}`}>{note}</span>
-        ) : null}
-      </p>
-      <div className="mt-3 space-y-2">
+    <div
+      className={`rounded-2xl border border-navy/10 bg-white/70 px-4 py-3 ${wide ? "grid items-center gap-x-8 gap-y-4 py-6 sm:grid-cols-2" : ""}`}
+      aria-label={`${title} результат`}
+    >
+      <div>
+        <p className="text-[11px] uppercase tracking-[0.12em] text-muted">{title}</p>
+        <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
+          <span className={`${wide ? "text-6xl" : "text-4xl"} font-light leading-none tracking-tight tabular-nums text-navy`}>{point.total}</span>
+          <span className="text-sm text-muted">из 1600</span>
+        </p>
+        <p className={`${wide ? "mt-2" : "mt-1"} flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted`}>
+          <span className="truncate" title={point.label}>
+            {point.official ? `официальный SAT · ${point.date ? new Date(`${point.date}T12:00:00`).toLocaleDateString("ru-RU", { day: "numeric", month: "short" }) : ""}` : point.label}
+          </span>
+          {pills.map((n) => (
+            <span key={n.text} className={`rounded-full px-2 py-0.5 font-semibold ${n.good ? "bg-emerald-500/10 text-emerald-700" : "bg-burgundy/10 text-burgundy"}`}>
+              {n.text}
+            </span>
+          ))}
+        </p>
+      </div>
+      <div className={wide ? "space-y-5" : "mt-3 space-y-2"}>
         {(
           [
             ["Verbal", point.verbal, VERBAL],
