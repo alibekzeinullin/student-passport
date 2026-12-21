@@ -271,7 +271,7 @@ export function SatCourseTab({
               </>
             ) : null}
           </p>
-          {/* окошки: официальный SAT (последний сданный) и следующий SAT с днями до него */}
+          {/* окошки: следующий мок и следующий SAT с днями до него */}
           <div className="mt-4 grid gap-2">
             {/* ближайший мок — выделен, чтобы ученик точно видел дату */}
             <div className="rounded-2xl border px-4 py-3" style={{ borderColor: `${SAT_COLORS.mock}55`, background: `${SAT_COLORS.mock}0f` }} aria-label="Следующий мок">
@@ -295,30 +295,6 @@ export function SatCourseTab({
                 </>
               ) : (
                 <p className="mt-1 text-sm text-muted">Дата пока не назначена</p>
-              )}
-            </div>
-            <div className="rounded-2xl border border-navy/10 bg-white/70 px-4 py-3" aria-label="Официальный SAT">
-              <p className="text-[11px] uppercase tracking-[0.12em] text-muted">Официальный SAT</p>
-              {lastOfficial ? (
-                <>
-                  <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
-                    <span className="text-3xl font-light leading-none tabular-nums text-navy">{lastOfficial.total}</span>
-                    <span className="text-sm text-muted">из 1600 · {fmt(lastOfficial.exam_date)}</span>
-                  </p>
-                  <p className="mt-1.5 text-xs">
-                    <span className="font-semibold" style={{ color: VERBAL }}>
-                      Verbal
-                    </span>{" "}
-                    <span className="tabular-nums text-navy">{lastOfficial.verbal}</span>
-                    <span className="text-muted"> · </span>
-                    <span className="font-semibold" style={{ color: MATH }}>
-                      Math
-                    </span>{" "}
-                    <span className="tabular-nums text-navy">{lastOfficial.math}</span>
-                  </p>
-                </>
-              ) : (
-                <p className="mt-1 text-sm text-muted">Ещё не сдавали</p>
               )}
             </div>
             <div className="rounded-2xl border border-gold/30 bg-gold/[0.06] px-4 py-3" aria-label="Следующий SAT">
@@ -404,8 +380,33 @@ export function SatCourseTab({
           )}
         </div>
 
-        {/* 2×2: посещаемость, домашки, практисы, награды */}
-        <div className="grid grid-cols-2 border-t border-navy/10 lg:border-l lg:border-t-0">
+        {/* официальный SAT сверху, под ним 2×2: посещаемость, домашки, практисы, награды */}
+        <div className="flex flex-col border-t border-navy/10 lg:border-l lg:border-t-0">
+          <div className="flex flex-1 flex-col justify-center border-b border-navy/10 px-5 py-4" aria-label="Официальный SAT">
+            <p className="text-[11px] uppercase tracking-[0.12em] text-muted">Официальный SAT</p>
+            {lastOfficial ? (
+              <>
+                <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
+                  <span className="text-3xl font-light leading-none tabular-nums text-navy">{lastOfficial.total}</span>
+                  <span className="text-sm text-muted">из 1600 · {fmt(lastOfficial.exam_date)}</span>
+                </p>
+                <p className="mt-1.5 text-xs">
+                  <span className="font-semibold" style={{ color: VERBAL }}>
+                    Verbal
+                  </span>{" "}
+                  <span className="tabular-nums text-navy">{lastOfficial.verbal}</span>
+                  <span className="text-muted"> · </span>
+                  <span className="font-semibold" style={{ color: MATH }}>
+                    Math
+                  </span>{" "}
+                  <span className="tabular-nums text-navy">{lastOfficial.math}</span>
+                </p>
+              </>
+            ) : (
+              <p className="mt-1 text-sm text-muted">Ещё не сдавали</p>
+            )}
+          </div>
+          <div className="grid grid-cols-2">
           {[
             <Ring key="att" label="Посещаемость" pct={info?.attendance_pct ?? null} />,
             <Ring key="hw" label="Домашки" pct={info?.homework_pct ?? null} />,
@@ -420,11 +421,12 @@ export function SatCourseTab({
           ].map((ring, i) => (
             <div
               key={i}
-              className={`flex items-center justify-center px-3 py-4 ${i % 2 === 0 ? "border-r border-navy/10" : ""} ${i < 2 ? "border-b border-navy/10" : ""}`}
+              className={`flex items-center justify-center px-2 py-3 ${i % 2 === 0 ? "border-r border-navy/10" : ""} ${i < 2 ? "border-b border-navy/10" : ""}`}
             >
               {ring}
             </div>
           ))}
+          </div>
         </div>
       </section>
 

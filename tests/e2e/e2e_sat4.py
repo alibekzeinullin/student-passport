@@ -191,7 +191,7 @@ with sync_playwright() as p:
     tt = token("timur@students.todayscholars.local", "Stud-1234")
     code, _ = rest("POST", "/rest/v1/sat_official_results", tt, {"student_id": aylin, "exam_date": str(TODAY), "verbal": 700, "math": 700})
     ok(code in (401, 403), "ученик не вносит результат за другого")
-    code, _ = rest("POST", "/rest/v1/sat_official_results", tt, {"student_id": timur, "exam_date": str(TODAY), "verbal": 800, "math": 800})
+    code, _ = rest("POST", "/rest/v1/sat_official_results", tt, {"student_id": timur, "exam_date": str(TODAY.replace(day=1)), "verbal": 800, "math": 800})
     ok(code in (401, 403), "ученик не вносит и свой официальный SAT")
     oid = sql(f"select id from sat_official_results where student_id='{timur}'")
     rest("DELETE", f"/rest/v1/sat_official_results?id=eq.{oid}", tt)
