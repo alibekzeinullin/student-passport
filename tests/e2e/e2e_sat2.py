@@ -102,7 +102,7 @@ with sync_playwright() as p:
 
     # 4. Внеплановое занятие вчера → «Не отмечено»
     # обычное доп. занятие на сайте теперь не добавить (только заявка куратору) — внеплановое занятие кладём в базу
-    expect(page.get_by_role("button", name="+ Office hours, инфосессия, мок")).to_be_visible()
+    expect(page.get_by_role("button", name="+ Добавить занятие: office hours, инфосессия, мок")).to_be_visible()
     sql(f"insert into lessons (group_id, lesson_date, starts_at, duration_min, title) select id, '{(TODAY - timedelta(days=1)).isoformat()}', '19:00', 90, 'Доп. Math' from groups where name = 'SAT-3B'")
     page.reload()
     unmarked = page.get_by_role("heading", name=re.compile(r"Не отмечено · \d+")).locator("..")

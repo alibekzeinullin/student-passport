@@ -348,6 +348,20 @@ function Overview({
   const topicSection = (id: string | null) => (id ? (results.topics.find((t) => t.id === id)?.section ?? null) : null);
   const open = roster.find((r) => r.student_id === openStudent) ?? null;
   // ДЗ и посещаемость: ниже 90% — ярко красной плашкой (проседает), 100% — зелёным
+  // официальный SAT: лучший результат ученика
+  const officialOf = (sid: string) => results.official.filter((o) => o.student_id === sid);
+  const bestOfficial = (sid: string): number | null => {
+    const xs = officialOf(sid).map((o) => o.total);
+    return xs.length ? Math.max(...xs) : null;
+  };
+  const avgOf = (xs: (number | null | undefined)[]): number | null => {
+    const ok = xs.filter((x): x is number => typeof x === "number");
+    return ok.length ? Math.round(ok.reduce((a, b) => a + b, 0) / ok.length) : null;
+  };
+  const avgHw = avgOf(roster.map((r) => stats.get(r.student_id)?.homework_pct));
+  const avgAtt = avgOf(roster.map((r) => stats.get(r.student_id)?.attendance_pct));
+  const avgSat = avgOf(roster.map((r) => bestOfficial(r.student_id)));
+  const avgAim = avgOf(roster.map((r) => r.target_score));
   const pctBadge = (v: number | null | undefined) =>
     v == null ? <span className="text-muted">—</span> : v < 90 ? <Chip tone="down">{v}%</Chip> : <span className="text-sm tabular-nums text-navy">{v}%</span>;
 
@@ -429,11 +443,11 @@ function Overview({
               <th rowSpan={2} className="sticky left-0 z-10 w-60 min-w-[15rem] bg-[var(--card)] px-4 py-2 align-bottom font-normal">
                 Ученик
               </th>
-              <th rowSpan={2} className="w-20 min-w-[5rem] px-3 py-2 text-center align-bottom font-normal">
-                ДЗ
+              <th rowSpan={2} className="w-20 min-w-[5rem] px-3 py-2 text-center align-bottom font-bold text-navy" title="Домашние задания: процент сделанных">
+                HW
               </th>
-              <th rowSpan={2} className="w-20 min-w-[5rem] px-3 py-2 text-center align-bottom font-normal">
-                Посещ.
+              <th rowSpan={2} className="w-28 min-w-[7rem] px-3 py-2 text-center align-bottom font-bold text-navy" title="Посещаемость">
+                Attendance
               </th>
               {streamMocks.length ? (
                 <th colSpan={streamMocks.length} className="border-b border-white/[0.07] px-3 pt-2 pb-1 text-center font-semibold" style={{ color: SAT_COLORS.mock }}>
@@ -446,9 +460,14 @@ function Overview({
                 </th>
               ) : null}
               {view === "mock" ? (
-                <th rowSpan={2} className="px-3 py-2 text-center align-bottom font-normal">
-                  Цель
-                </th>
+                <>
+                  <th rowSpan={2} className="px-3 py-2 text-center align-bottom font-bold text-navy" title="Официальный SAT: лучший результат">
+                    SAT
+                  </th>
+                  <th rowSpan={2} className="px-3 py-2 text-center align-bottom font-bold" style={{ color: "#7a5c1e" }} title="Цель ученика">
+                    AIM
+                  </th>
+                </>
               ) : null}
               {groupPractices.length ? (
                 <th colSpan={groupPractices.length} className="border-b border-white/[0.07] px-3 pt-2 pb-1 text-center font-semibold" style={{ color: SAT_COLORS.practice }}>
@@ -589,6 +608,25 @@ function Overview({
                     );
                   })}
                   {view === "mock" ? (
+                    <>
+                    <td className="px-3 py-2.5 text-center">
+                      {(() => {
+                        const offs = officialOf(r.student_id);
+                        const b = bestOfficial(r.student_id);
+                        if (b === null) return <span className="text-muted">—</span>;
+                        const top = offs.find((o) => o.total === b)!;
+                        return (
+                          <span
+                            className="inline-block rounded-md border border-navy/25 px-1.5 text-sm font-semibold leading-6 tabular-nums text-navy"
+                            title={offs.map((o) => `${fmtDay(o.exam_date)}: ${o.total} (Verbal ${o.verbal}, Math ${o.math})`).join("\n")}
+                          >
+                            {b}
+                            {offs.length > 1 ? <span className="ml-1 text-[10px] font-normal text-muted">×{offs.length}</span> : null}
+                            <span className="sr-only"> от {fmtDay(top.exam_date)}</span>
+                          </span>
+                        );
+                      })()}
+                    </td>
                     <td className="px-3 py-2.5 text-center">
                       <button
                         type="button"
@@ -597,12 +635,13 @@ function Overview({
                           setOpenStudent(r.student_id);
                         }}
                         title="Вся статистика ученика"
-                        className="inline-block h-6 min-w-[3rem] px-1 text-sm font-medium leading-6 tabular-nums hover:underline"
-                        style={{ color: r.target_score ? "#7a5c1e" : "#9ca3af" }}
+                        className={`inline-block h-6 min-w-[3.5rem] rounded-md px-1.5 text-sm font-bold leading-6 tabular-nums hover:underline ${r.target_score ? "bg-[#cbb073]/30 ring-1 ring-[#b8954a]/60" : ""}`}
+                        style={{ color: r.target_score ? "#6b4e14" : "#9ca3af" }}
                       >
                         {r.target_score ?? "—"}
                       </button>
                     </td>
+                    </>
                   ) : null}
                   {groupPractices.map((p) => (
                     <td key={p.id} className="px-2 py-2.5 text-center">
@@ -618,7 +657,8 @@ function Overview({
               <th scope="row" className="sticky left-0 z-10 bg-[var(--card)] px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-[0.1em] text-muted">
                 Среднее по группе
               </th>
-              <td colSpan={2} />
+              <td className="px-3 py-2.5 text-center font-semibold tabular-nums">{avgHw === null ? <span className="font-normal text-muted">—</span> : `${avgHw}%`}</td>
+              <td className="px-3 py-2.5 text-center font-semibold tabular-nums">{avgAtt === null ? <span className="font-normal text-muted">—</span> : `${avgAtt}%`}</td>
               {streamMocks.map((m) => (
                 <td key={m.id} className="px-3 py-2.5 text-center font-semibold tabular-nums">
                   {mockGroupAvg(m.id) ?? <span className="font-normal text-muted">—</span>}
@@ -629,7 +669,14 @@ function Overview({
                   {partialGroupAvg(m.id) ?? <span className="font-normal text-muted">—</span>}
                 </td>
               ))}
-              {view === "mock" ? <td /> : null}
+              {view === "mock" ? (
+                <>
+                  <td className="px-3 py-2.5 text-center font-semibold tabular-nums">{avgSat ?? <span className="font-normal text-muted">—</span>}</td>
+                  <td className="px-3 py-2.5 text-center font-bold tabular-nums" style={{ color: "#6b4e14" }}>
+                    {avgAim ?? <span className="font-normal text-muted">—</span>}
+                  </td>
+                </>
+              ) : null}
               {groupPractices.map((p) => {
                 const a = practiceGroupAvg(p.id, p.max_score);
                 return (
@@ -644,9 +691,9 @@ function Overview({
       </div>
       <p className="text-xs text-muted">
         Практисы попадают в таблицу сами, когда ученики решают практис на сайте. Видны последние 10{hiddenPractices > 0 ? `, ещё ${hiddenPractices} — по кнопке «показать все»` : ""};
-        в последней строке — средний результат группы по каждому моку и практису (практис — по первой попытке). Моки: зелёный — выше прошлого мока ученика больше чем на 20, красный — ниже больше чем на 20, синий — примерно так же (±20), серый — первый мок;
+        в последней строке — средний результат группы: HW, Attendance, каждый мок и практис (практис — по первой попытке), лучший официальный SAT и цель (AIM). Моки: зелёный — выше прошлого мока ученика больше чем на 20, красный — ниже больше чем на 20, синий — примерно так же (±20), серый — первый мок;
         под плашкой — разница, с обводкой — лучший мок ученика. Практисы: 75%+ — зелёный, 50–74% — жёлтый, ниже 50% — красный.
-        Красная точка у имени — зона риска (посещаемость ниже 75%, ДЗ ниже 60% или балл упал). ДЗ и посещаемость ниже 90% — красной плашкой. Нажмите на ученика — вся информация.
+        Красная точка у имени — зона риска (посещаемость ниже 75%, ДЗ ниже 60% или балл упал). HW и Attendance ниже 90% — красной плашкой. SAT — лучший официальный результат (наведите — все даты). Нажмите на ученика — вся информация.
       </p>
       {open ? (
         <StudentPanel

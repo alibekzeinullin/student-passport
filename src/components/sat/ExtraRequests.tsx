@@ -195,7 +195,7 @@ function RequestRow({ r, canRun, mine, today, run }: { r: ExtraRequest; canRun: 
               ✓ Проведено
             </SmallBtn>
           ) : (
-            <SmallBtn onClick={() => void run(() => setExtraDone(r.id, false, r.scheduled_at), "Отметка «проведено» снята")}>Снять отметку</SmallBtn>
+            <SmallBtn onClick={() => void run(() => setExtraDone(r.id, false, r.scheduled_at), "Отметка «проведено» снята")}>Отменить «проведено»</SmallBtn>
           )}
           <SmallBtn
             danger
@@ -288,7 +288,7 @@ function RequestForm({
             onClick={() => setPicked(allPicked ? new Set() : new Set(all.map((m) => m.student_id)))}
             className="mb-1 rounded-full border border-white/15 px-3 py-1.5 text-xs text-navy hover:border-gold/60"
           >
-            {allPicked ? "Снять всех" : "Вся группа"}
+            {allPicked ? "Убрать всех" : "Выбрать всю группу"}
           </button>
         ) : null}
       </div>

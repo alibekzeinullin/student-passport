@@ -17,6 +17,7 @@ import {
   createEmptyTest,
   createTestFromImport,
   loadTests,
+  loadTestsOverview,
   matchTopic,
   TEST_KIND_COLORS,
   TEST_KIND_LABELS,
@@ -25,12 +26,22 @@ import {
   type SectionRow,
   type TestKind,
   type TestRow,
+  type TestsOverview,
 } from "@/lib/tests";
+
+type ListFilter = "all" | "verbal" | "math" | "waiting" | "draft";
+
+function fmtShort(iso: string): string {
+  return new Date(iso).toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
+}
 
 export default function TestsPage() {
   const router = useRouter();
   const [data, setData] = useState<{ tests: TestRow[]; sections: SectionRow[]; counts: Map<string, number>; assignments: AssignmentRow[] } | null>(null);
   const [topics, setTopics] = useState<TopicRow[]>([]);
+  const [overview, setOverview] = useState<TestsOverview | null>(null);
+  const [filter, setFilter] = useState<ListFilter>("all");
+  const [loadedAt, setLoadedAt] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [parsed, setParsed] = useState<ImportResult | null>(null);
@@ -46,8 +57,10 @@ export default function TestsPage() {
 
   const load = useCallback(async () => {
     try {
-      const [d, r] = await Promise.all([loadTests(), loadResults().catch(() => null)]);
+      const [d, r, o] = await Promise.all([loadTests(), loadResults().catch(() => null), loadTestsOverview().catch(() => null)]);
       setData(d);
+      setOverview(o);
+      setLoadedAt(Date.now());
       setTopics(r?.topics ?? []);
       setError("");
     } catch (err) {
@@ -312,31 +325,111 @@ export default function TestsPage() {
 
         {data ? (
           data.tests.length ? (
-            <ul className="space-y-2">
-              {data.tests.map((t) => {
+            (() => {
+              const now = loadedAt;
+              const info = data.tests.map((t) => {
                 const secs = data.sections.filter((s) => s.test_id === t.id);
-                const pubs = data.assignments.filter((a) => a.test_id === t.id);
-                return (
-                  <li key={t.id}>
-                    <Link href={`/admin/tests/${t.id}`} className="sp-glass flex flex-wrap items-center gap-4 rounded-3xl border px-5 py-4 hover:border-gold/50">
-                      <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold text-white" style={{ background: TEST_KIND_COLORS[t.kind] ?? "#64748b" }}>
-                        {TEST_KIND_LABELS[t.kind] ?? t.kind}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-lg text-navy">{t.title}</span>
-                        {t.teacher_note ? <span className="block truncate text-xs italic text-muted">для учителей: {t.teacher_note}</span> : null}
-                        <span className="block text-xs text-muted">
-                          {secs.map((s) => `${s.section === "math" ? "Math" : "Verbal"} ${s.minutes} мин`).join(" · ") || "нет модулей"} · вопросов: {data.counts.get(t.id) ?? 0}
-                        </span>
-                      </span>
-                      <span className={`rounded-full px-3 py-1 text-xs ${pubs.length ? "bg-emerald-500/15 text-emerald-300" : "border border-white/15 text-muted"}`}>
-                        {pubs.length ? `опубликован · групп: ${pubs.length}` : "черновик"}
-                      </span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
+                const subjects = [...new Set(secs.map((s) => s.section))];
+                const pubs = data.assignments
+                  .filter((a) => a.test_id === t.id)
+                  .map((a) => {
+                    const total = overview?.roster.get(a.group_id)?.size ?? 0;
+                    const doneSet = overview?.done.get(a.id);
+                    // сдавшие из нынешнего состава группы (ушедшие не считаются)
+                    const done = doneSet ? [...doneSet].filter((id) => !total || overview?.roster.get(a.group_id)?.has(id)).length : 0;
+                    return { a, name: overview?.groupName.get(a.group_id) ?? "группа", total, done, future: new Date(a.opens_at).getTime() > now };
+                  })
+                  .sort((x, y) => x.name.localeCompare(y.name));
+                const waiting = pubs.some((p) => !p.future && p.total > 0 && p.done < p.total);
+                return { t, secs, subjects, pubs, waiting };
+              });
+              const shown = info.filter(
+                (x) =>
+                  filter === "all" ||
+                  (filter === "draft" && !x.pubs.length) ||
+                  (filter === "waiting" && x.waiting) ||
+                  ((filter === "verbal" || filter === "math") && x.subjects.includes(filter)),
+              );
+              const chips: [ListFilter, string, number][] = [
+                ["all", "Все", info.length],
+                ["waiting", "Не все сдали", info.filter((x) => x.waiting).length],
+                ["verbal", "Verbal", info.filter((x) => x.subjects.includes("verbal")).length],
+                ["math", "Math", info.filter((x) => x.subjects.includes("math")).length],
+                ["draft", "Не опубликованы", info.filter((x) => !x.pubs.length).length],
+              ];
+              return (
+                <>
+                  <div className="flex flex-wrap gap-2" role="group" aria-label="Фильтр тестов">
+                    {chips.map(([k, label, n]) => (
+                      <button
+                        key={k}
+                        type="button"
+                        aria-pressed={filter === k}
+                        onClick={() => setFilter(k)}
+                        className={`rounded-full border px-3.5 py-1.5 text-sm ${filter === k ? "border-gold bg-gold text-gold-ink" : "border-navy/15 text-navy hover:border-gold/60"}`}
+                      >
+                        {label} <span className="opacity-70">{n}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <ul className="space-y-2">
+                    {shown.map(({ t, subjects, pubs }) => (
+                      <li key={t.id}>
+                        <Link href={`/admin/tests/${t.id}`} className="sp-glass flex flex-wrap items-center gap-x-4 gap-y-3 rounded-3xl border px-5 py-4 hover:border-gold/50">
+                          <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold text-white" style={{ background: TEST_KIND_COLORS[t.kind] ?? "#64748b" }}>
+                            {TEST_KIND_LABELS[t.kind] ?? t.kind}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-lg text-navy">{t.title}</span>
+                            <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted">
+                              {subjects.length ? (
+                                <span className="font-semibold">
+                                  {subjects.map((s) => (
+                                    <span key={s} style={{ color: s === "math" ? "#2a9d8f" : "#4f6bd8" }} className="mr-1">
+                                      {s === "math" ? "Math" : "Verbal"}
+                                    </span>
+                                  ))}
+                                </span>
+                              ) : null}
+                              <span>вопросов: {data.counts.get(t.id) ?? 0}</span>
+                              <span>· загрузил(а): {(t.created_by && overview?.staffName.get(t.created_by)) || "—"}, {fmtShort(t.created_at)}</span>
+                            </span>
+                            {t.teacher_note ? <span className="block truncate text-xs italic text-muted">для учителей: {t.teacher_note}</span> : null}
+                          </span>
+                          <span className="flex flex-wrap justify-end gap-1.5">
+                            {pubs.length ? (
+                              pubs.map((p) => {
+                                const all = p.total > 0 && p.done >= p.total;
+                                const cls = p.future
+                                  ? "border border-navy/15 text-muted"
+                                  : all
+                                    ? "bg-emerald-500/15 text-emerald-700"
+                                    : p.done
+                                      ? "bg-amber-400/20 text-amber-800"
+                                      : "bg-navy/[0.06] text-navy";
+                                return (
+                                  <span
+                                    key={p.a.id}
+                                    className={`rounded-full px-3 py-1 text-xs font-semibold tabular-nums ${cls}`}
+                                    title={p.future ? `Откроется ${fmtShort(p.a.opens_at)}` : `Сдали ${p.done} из ${p.total} учеников группы`}
+                                  >
+                                    {p.name} {p.future ? `· с ${fmtShort(p.a.opens_at)}` : `${p.done}/${p.total || "?"}`}
+                                    {all ? " ✓" : ""}
+                                  </span>
+                                );
+                              })
+                            ) : (
+                              <span className="rounded-full border border-navy/15 px-3 py-1 text-xs text-muted">не опубликован</span>
+                            )}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                    {!shown.length ? <p className="text-sm text-muted">Таких тестов нет.</p> : null}
+                  </ul>
+                </>
+              );
+            })()
           ) : (
             <p className="text-sm text-muted">Тестов пока нет. Скачайте шаблон, заполните его и загрузите.</p>
           )

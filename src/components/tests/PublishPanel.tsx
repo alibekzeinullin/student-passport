@@ -178,17 +178,17 @@ export function PublishPanel({
                     </label>
                     {state !== "закрыт" ? (
                       <button type="button" className="text-xs text-navy hover:underline" onClick={() => void run(() => updateAssignment(a.id, { closes_at: new Date(Math.max(Date.now(), new Date(a.opens_at).getTime() + 60000)).toISOString() }), "Тест закрыт для группы")}>
-                        закрыть сейчас
+                        Закрыть тест сейчас
                       </button>
                     ) : null}
                     <button
                       type="button"
                       className="text-xs text-burgundy hover:underline"
                       onClick={() => {
-                        if (window.confirm(att.length ? `Снять публикацию? Результаты ${att.length} учеников этой группы удалятся.` : "Снять публикацию?")) void run(() => deleteAssignment(a.id), "Публикация снята");
+                        if (window.confirm(att.length ? `Отменить публикацию для группы? Тест пропадёт у учеников, результаты ${att.length} учеников этой группы удалятся.` : "Отменить публикацию для группы? Тест пропадёт у учеников.")) void run(() => deleteAssignment(a.id), "Публикация отменена");
                       }}
                     >
-                      снять
+                      Отменить публикацию
                     </button>
                   </>
                 ) : null}

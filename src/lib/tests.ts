@@ -548,3 +548,35 @@ export async function approveSection(assignmentId: string, section: "verbal" | "
   const { error } = await createClient().rpc("approve_test_section", { p_assignment: assignmentId, p_section: section, p_on: on });
   fail(error);
 }
+
+/** Для списка тестов: имена групп и авторов, кто в группе сейчас и кто уже сдал каждую публикацию. */
+export interface TestsOverview {
+  groupName: Map<string, string>;
+  staffName: Map<string, string>;
+  roster: Map<string, Set<string>>;
+  done: Map<string, Set<string>>;
+}
+
+export async function loadTestsOverview(): Promise<TestsOverview> {
+  const supabase = createClient();
+  const [g, st, r, at] = await Promise.all([
+    supabase.from("groups").select("id, name"),
+    supabase.from("staff_members").select("user_id, full_name"),
+    supabase.rpc("sat_roster"),
+    supabase.from("test_attempts").select("assignment_id, student_id").not("finished_at", "is", null),
+  ]);
+  const groupName = new Map(((g.data as { id: string; name: string }[]) ?? []).map((x) => [x.id, x.name]));
+  const staffName = new Map(((st.data as { user_id: string; full_name: string }[]) ?? []).map((x) => [x.user_id, x.full_name]));
+  const roster = new Map<string, Set<string>>();
+  ((r.data as { group_id: string | null; student_id: string }[]) ?? []).forEach((x) => {
+    if (!x.group_id) return;
+    if (!roster.has(x.group_id)) roster.set(x.group_id, new Set());
+    roster.get(x.group_id)!.add(x.student_id);
+  });
+  const done = new Map<string, Set<string>>();
+  ((at.data as { assignment_id: string; student_id: string }[]) ?? []).forEach((x) => {
+    if (!done.has(x.assignment_id)) done.set(x.assignment_id, new Set());
+    done.get(x.assignment_id)!.add(x.student_id);
+  });
+  return { groupName, staffName, roster, done };
+}

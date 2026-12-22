@@ -1,6 +1,6 @@
 # Памятка — общее (TODAY Scholars, todayscholars.app)
 
-Обновлено: 21 декабря 2026. Здесь нет имён учеников, паролей и ключей — их в репозиторий не кладём никогда.
+Обновлено: 22 декабря 2026. Здесь нет имён учеников, паролей и ключей — их в репозиторий не кладём никогда.
 
 Сайт программы TODAY Scholars (старое название «Digital Passport» убрано везде). Владелец — Алибек.
 Общение — на русском, коротко и по делу. Две части, у каждой своя памятка и лучше свой чат:
@@ -41,7 +41,7 @@
 - Сборка для e2e — только с `tests/e2e/next.env` (иначе в клиент попадёт адрес рабочего Supabase и вход «висит»).
 - Тестам нужен `NO_PROXY` из `env.sh` (иначе запросы уходят в системный прокси).
 - Порядок: `reset.sh` → `e2e_sat1..12` по очереди (каждый строит на данных предыдущего) → `e2e_homework`,
-  `e2e_opportunity_limit`, `e2e_mentoring2`, `e2e_left_students`, `e2e_ai_import`, `e2e_meeting_report`, `e2e_sat_homework`, `e2e_student_home`, `e2e_practice_edit`, `e2e_student_preview`, `e2e_staff_preview`, `e2e_curator_marks`, `e2e_extra_student`, `e2e_results_tabs`, `e2e_lessons_events`, `e2e_tasks`.
+  `e2e_opportunity_limit`, `e2e_mentoring2`, `e2e_left_students`, `e2e_ai_import`, `e2e_meeting_report`, `e2e_sat_homework`, `e2e_student_home`, `e2e_practice_edit`, `e2e_student_preview`, `e2e_staff_preview`, `e2e_curator_marks`, `e2e_extra_student`, `e2e_results_tabs`, `e2e_lessons_events`, `e2e_tasks`, `e2e_staff_ux`.
 - «Месячные» тесты починены 21 дек 2026: `e2e_plan` ставит часы браузера на 15.11.2026 (`ctx.clock.set_fixed_time`,
   месяц на сайте считается в браузере); в `e2e_essays_done` даты только относительные (`now() - interval`);
   `e2e_reports` уже считал месяцы от текущей даты. `e2e_sat10`: инфосессия проверяется через `.first`.

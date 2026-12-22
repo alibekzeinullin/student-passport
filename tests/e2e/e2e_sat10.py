@@ -110,7 +110,8 @@ with sync_playwright() as p:
     page.goto(BASE + "/admin/groups")
     page.get_by_role("button", name=re.compile("^SAT-3B")).first.click()
     expect(page.get_by_text("Ерлан Сапаров", exact=False).first).to_be_visible()
-    ok(page.locator("p", has_text="Math:").filter(has_text="Ерлан Сапаров").count() >= 1, "в группе видно учителя Math и учителя Verbal")
+    panel = page.get_by_text("Учителя и куратор", exact=True).locator("..")
+    ok(panel.locator("li", has_text="Учитель Math").filter(has_text="Ерлан Сапаров").count() >= 1, "в группе видно учителя Math и учителя Verbal")
     logout(page)
 
     tt = token("timur@students.todayscholars.local", "Stud-1234")

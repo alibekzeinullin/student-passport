@@ -180,7 +180,7 @@ export default function LessonsPage() {
           </div>
           {editableGroups.length ? (
             <Button type="button" variant={extraOpen ? "secondary" : "primary"} onClick={() => setExtraOpen((v) => !v)}>
-              {extraOpen ? "Отмена" : "+ Office hours, инфосессия, мок"}
+              {extraOpen ? "Отмена" : "+ Добавить занятие: office hours, инфосессия, мок"}
             </Button>
           ) : null}
         </div>

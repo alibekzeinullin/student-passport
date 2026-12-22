@@ -91,16 +91,19 @@ export interface ResultsData {
   mockResults: MockResultRow[];
   practices: PracticeRow[];
   practiceResults: PracticeResultRow[];
+  /** официальные SAT учеников (для колонки SAT в таблице группы); пусто, если читать нельзя */
+  official: { student_id: string; exam_date: string; verbal: number; math: number; total: number }[];
 }
 
 export async function loadResults(): Promise<ResultsData> {
   const supabase = createClient();
-  const [topics, mocks, mr, practices, pr] = await Promise.all([
+  const [topics, mocks, mr, practices, pr, off] = await Promise.all([
     supabase.from("sat_topics").select("id, section, name, sort, practice_url").eq("active", true).order("section").order("sort"),
     supabase.from("mocks").select("id, stream_id, title, mock_date, note, created_at, kind").order("created_at"),
     supabase.from("mock_results").select("mock_id, student_id, verbal, math, total"),
     supabase.from("practices").select("id, group_id, practice_date, topic_id, title, max_score, section, title_locked").order("practice_date"),
     supabase.from("practice_results").select("practice_id, student_id, attempt, correct"),
+    supabase.from("sat_official_results").select("student_id, exam_date, verbal, math, total").order("exam_date"),
   ]);
   fail(topics.error);
   fail(mocks.error);
@@ -113,6 +116,7 @@ export async function loadResults(): Promise<ResultsData> {
     mockResults: (mr.data as MockResultRow[]) ?? [],
     practices: (practices.data as PracticeRow[]) ?? [],
     practiceResults: (pr.data as PracticeResultRow[]) ?? [],
+    official: (off.data as ResultsData["official"]) ?? [],
   };
 }
 

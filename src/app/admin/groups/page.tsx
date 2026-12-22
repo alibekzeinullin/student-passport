@@ -10,6 +10,7 @@ import { suggestLogin } from "@/lib/accounts";
 import {
   activeLinks,
   addGroupStaff,
+  endGroupStaff,
   createGroup,
   createStream,
   endEnrollment,
@@ -480,69 +481,98 @@ function StaffPanel({
   const subject = slot === "math" || slot === "verbal" ? slot : null;
   const [userId, setUserId] = useState("");
   const [date, setDate] = useState(today);
-  const [mode, setMode] = useState<"replace" | "add">("replace");
   const [busy, setBusy] = useState(false);
   const candidates = data.staff.filter((s: StaffOption) => s.active && s.roles.some((r) => r.startsWith("sat_") || r === "head"));
   const history = data.staffLinks.filter((l) => l.group_id === group.id);
+  const current = history.filter((l) => l.starts_on <= today && (!l.ends_on || l.ends_on >= today));
+  const slotOf = (l: (typeof history)[number]) => (l.role === "curator" ? "curator" : l.subject ?? "both");
+  const SLOT_LABEL = { math: "Учитель Math", verbal: "Учитель Verbal", both: "Учитель (оба предмета)", curator: "Куратор" } as const;
+  const SLOT_COLOR = { math: "#2a9d8f", verbal: "#4f6bd8", both: undefined, curator: undefined } as const;
+  const inSlot = current.filter((l) => slotOf(l) === slot);
+  const order = ["math", "verbal", "both", "curator"] as const;
+  const who = userId ? staffName(userId) : "";
+
+  const assign = async (mode: "replace" | "add") => {
+    setBusy(true);
+    await run(
+      () => (mode === "replace" ? replaceGroupStaff(group.id, role, userId, date, subject) : addGroupStaff(group.id, role, userId, date, subject)),
+      `${SLOT_LABEL[slot]} группы «${group.name}» с ${fmtDate(date)}: ${who}`,
+    );
+    setBusy(false);
+  };
 
   return (
     <div className="rounded-2xl border border-white/10 px-4 py-4">
       <p className="text-xs uppercase tracking-[0.12em] text-muted">Учителя и куратор</p>
-      <p className="mt-1 text-sm text-navy">
-        {(() => {
-          const now = history.filter((l) => l.starts_on <= today && (!l.ends_on || l.ends_on >= today));
-          const who = (f: (l: (typeof now)[number]) => boolean) => now.filter(f).map((l) => staffName(l.user_id)).join(", ") || "—";
-          return (
-            <>
-              <span style={{ color: "#2a9d8f" }}>Math:</span> {who((l) => l.role === "teacher" && l.subject === "math")} ·{" "}
-              <span style={{ color: "#4f6bd8" }}>Verbal:</span> {who((l) => l.role === "teacher" && l.subject === "verbal")}
-              {now.some((l) => l.role === "teacher" && !l.subject) ? <> · оба предмета: {who((l) => l.role === "teacher" && !l.subject)}</> : null} · куратор:{" "}
-              {who((l) => l.role === "curator")}
-            </>
-          );
-        })()}
-      </p>
-      <div className="mt-3 grid gap-3 sm:grid-cols-5">
+      {current.length ? (
+        <ul className="mt-2 divide-y divide-white/[0.07] rounded-xl border border-white/10">
+          {[...current]
+            .sort((x, y) => order.indexOf(slotOf(x)) - order.indexOf(slotOf(y)))
+            .map((l) => (
+              <li key={l.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
+                <span className="w-44 shrink-0 text-xs font-semibold" style={{ color: SLOT_COLOR[slotOf(l)] }}>
+                  {SLOT_LABEL[slotOf(l)]}
+                </span>
+                <span className="min-w-0 flex-1 text-navy">
+                  {staffName(l.user_id)} <span className="text-xs text-muted">· с {fmtDate(l.starts_on)}</span>
+                </span>
+                <button
+                  type="button"
+                  className="text-xs text-burgundy hover:underline"
+                  onClick={() => {
+                    if (!window.confirm(`Убрать ${staffName(l.user_id)} из группы «${group.name}»? Сегодня — последний день, с завтра группа у него не видна. История сохранится.`)) return;
+                    void run(() => endGroupStaff(l.id, today), `${staffName(l.user_id)} убран(а) из группы «${group.name}»`);
+                  }}
+                >
+                  Убрать из группы
+                </button>
+              </li>
+            ))}
+        </ul>
+      ) : (
+        <p className="mt-2 text-sm text-muted">Пока никто не назначен.</p>
+      )}
+
+      <p className="mt-4 text-sm text-navy">Назначить в группу</p>
+      <div className="mt-2 grid gap-3 sm:grid-cols-4">
         <Select value={slot} onChange={(e) => setSlot(e.target.value as typeof slot)} aria-label="Роль в группе">
-          <option value="math">Учитель Math</option>
-          <option value="verbal">Учитель Verbal</option>
-          <option value="both">Учитель (оба предмета)</option>
-          <option value="curator">Куратор</option>
+          {order.map((k) => (
+            <option key={k} value={k}>
+              {SLOT_LABEL[k]}
+            </option>
+          ))}
         </Select>
         <Select value={userId} onChange={(e) => setUserId(e.target.value)} aria-label="Сотрудник" className="sm:col-span-2">
-          <option value="">{mode === "replace" ? "— никого (снять) —" : "— выберите —"}</option>
+          <option value="">— выберите сотрудника —</option>
           {candidates.map((s) => (
             <option key={s.user_id} value={s.user_id}>
               {s.full_name}
             </option>
           ))}
         </Select>
-        <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="С даты" />
-        <Button
-          type="button"
-          disabled={busy || !date || (mode === "add" && !userId)}
-          onClick={async () => {
-            setBusy(true);
-            const who = userId ? staffName(userId) : "никто";
-            await run(
-              () => (mode === "replace" ? replaceGroupStaff(group.id, role, userId || null, date, subject) : addGroupStaff(group.id, role, userId, date, subject)),
-              `${slot === "math" ? "Учитель Math" : slot === "verbal" ? "Учитель Verbal" : slot === "both" ? "Учитель" : "Куратор"} группы «${group.name}» с ${fmtDate(date)}: ${who}`,
-            );
-            setBusy(false);
-          }}
-        >
-          {busy ? "…" : mode === "replace" ? "Назначить" : "Добавить"}
-        </Button>
+        <label className="flex items-center gap-2 text-xs text-muted">
+          с
+          <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="С какой даты" />
+        </label>
       </div>
-      <div className="mt-2 flex flex-wrap gap-4 text-xs text-muted">
-        <label className="flex items-center gap-1.5">
-          <input type="radio" className="accent-[#cbb073]" checked={mode === "replace"} onChange={() => setMode("replace")} />
-          заменить текущего с даты
-        </label>
-        <label className="flex items-center gap-1.5">
-          <input type="radio" className="accent-[#cbb073]" checked={mode === "add"} onChange={() => setMode("add")} />
-          добавить ещё одного (второй учитель)
-        </label>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {inSlot.length ? (
+          <>
+            <Button type="button" disabled={busy || !userId || !date} onClick={() => void assign("replace")}>
+              {busy ? "…" : `Заменить ${inSlot.map((l) => staffName(l.user_id)).join(", ")}${who ? ` на ${who}` : ""}`}
+            </Button>
+            <Button type="button" variant="secondary" disabled={busy || !userId || !date} onClick={() => void assign("add")}>
+              Добавить вторым
+            </Button>
+          </>
+        ) : (
+          <Button type="button" disabled={busy || !userId || !date} onClick={() => void assign("add")}>
+            {busy ? "…" : "Назначить"}
+          </Button>
+        )}
+        <span className="text-xs text-muted">
+          {inSlot.length ? "«Заменить» — прежний перестанет вести группу с этой даты; «Добавить вторым» — будут оба." : "Роль сейчас свободна."}
+        </span>
       </div>
       {history.length ? (
         <details className="mt-3 text-xs text-muted">

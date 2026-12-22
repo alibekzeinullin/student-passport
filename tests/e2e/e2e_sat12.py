@@ -99,7 +99,7 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Закрыть").click()
 
     # 2. Убран обычный «доп. урок»: в форме только office hours, инфосессия и мок
-    page.get_by_role("button", name="+ Office hours, инфосессия, мок").click()
+    page.get_by_role("button", name="+ Добавить занятие: office hours, инфосессия, мок").click()
     opts = page.locator("#ex-kind option").all_inner_texts()
     ok("Занятие" not in opts and "Office hours" in opts, f"обычного доп. занятия в форме нет ({', '.join(opts)})")
     page.get_by_role("button", name="Отмена").click()

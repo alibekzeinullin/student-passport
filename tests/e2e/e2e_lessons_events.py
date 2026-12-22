@@ -70,7 +70,7 @@ with sync_playwright() as p:
     login(page, "alibek", "Admin-1234")
     page.wait_for_url(re.compile(r"/admin"))
     page.goto(BASE + "/admin/lessons")
-    page.get_by_role("button", name="+ Office hours, инфосессия, мок").click()
+    page.get_by_role("button", name="+ Добавить занятие: office hours, инфосессия, мок").click()
     page.locator("#ex-kind").select_option("mock")
     ok(page.get_by_text("Название", exact=True).count() == 1 and page.get_by_text("Что", exact=True).count() == 0, "поле называется «Название»")
     grp = page.get_by_role("group", name="Группы")
