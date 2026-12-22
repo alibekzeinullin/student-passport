@@ -20,6 +20,10 @@ export function TestResultView({ attemptId }: { attemptId: string }) {
   const [r, setR] = useState<AttemptResult | null>(null);
   const [error, setError] = useState("");
   const [onlyWrong, setOnlyWrong] = useState(true);
+  // «Скрыть ответы»: вопросы без отметок «верно/неверно», без ответа ученика и правильного — чтобы проверить себя заново;
+  // ответ открывается по кнопке у каждого вопроса
+  const [clean, setClean] = useState(false);
+  const [revealed, setRevealed] = useState<Set<number>>(new Set());
 
   useEffect(() => {
     let cancelled = false;
@@ -71,9 +75,22 @@ export function TestResultView({ attemptId }: { attemptId: string }) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-lg text-navy">Разбор</h3>
           {r.review_open ? (
-            <label className="flex items-center gap-2 text-sm text-navy">
-              <input type="checkbox" checked={onlyWrong} onChange={(e) => setOnlyWrong(e.target.checked)} /> только ошибки
-            </label>
+            <div className="flex flex-wrap items-center gap-4">
+              <label className="flex items-center gap-2 text-sm text-navy">
+                <input
+                  type="checkbox"
+                  checked={clean}
+                  onChange={(e) => {
+                    setClean(e.target.checked);
+                    setRevealed(new Set());
+                  }}
+                />{" "}
+                скрыть ответы
+              </label>
+              <label className="flex items-center gap-2 text-sm text-navy">
+                <input type="checkbox" checked={onlyWrong} onChange={(e) => setOnlyWrong(e.target.checked)} /> только ошибки
+              </label>
+            </div>
           ) : null}
         </div>
         {!r.review_open ? (
@@ -93,11 +110,20 @@ export function TestResultView({ attemptId }: { attemptId: string }) {
           </>
         ) : (
           <ul className="mt-3 space-y-3">
-            {shown.map((q, i) => (
-              <li key={i} className={`rounded-2xl border px-4 py-3 ${q.is_correct ? "border-emerald-500/30" : "border-burgundy/30"}`}>
+            {clean ? <p className="text-sm text-muted">Ответы скрыты — решите заново и проверьте себя кнопкой «Показать ответ».</p> : null}
+            {shown.map((q, i) => {
+              const key = r.questions.indexOf(q);
+              const open = !clean || revealed.has(key);
+              return (
+              <li key={i} className={`rounded-2xl border px-4 py-3 ${!open ? "border-navy/15" : q.is_correct ? "border-emerald-500/30" : "border-burgundy/30"}`}>
                 <p className="text-xs text-muted">
-                  {q.section_title} · вопрос {q.position} · {q.topic || "без темы"} ·{" "}
-                  <span className={q.is_correct ? "text-emerald-300" : "text-burgundy"}>{q.is_correct ? "верно" : q.answer ? "неверно" : "без ответа"}</span>
+                  {q.section_title} · вопрос {q.position} · {q.topic || "без темы"}
+                  {open ? (
+                    <>
+                      {" "}·{" "}
+                      <span className={q.is_correct ? "text-emerald-300" : "text-burgundy"}>{q.is_correct ? "верно" : q.answer ? "неверно" : "без ответа"}</span>
+                    </>
+                  ) : null}
                 </p>
                 {q.passage ? <MathText text={q.passage} className="mt-2 block text-sm text-muted" /> : null}
                 {q.image ? (
@@ -112,21 +138,38 @@ export function TestResultView({ attemptId }: { attemptId: string }) {
                       const right = L === q.correct_answer?.toUpperCase();
                       const mine = L === q.answer.toUpperCase();
                       return (
-                        <li key={k} className={`flex gap-2 rounded-lg px-2 py-1 ${right ? "bg-emerald-500/10" : mine ? "bg-burgundy/10" : ""}`}>
+                        <li key={k} className={`flex gap-2 rounded-lg px-2 py-1 ${!open ? "" : right ? "bg-emerald-500/10" : mine ? "bg-burgundy/10" : ""}`}>
                           <span className="font-semibold">{L})</span>
                           <MathText text={o} className="text-navy" />
-                          {right ? <span className="ml-auto text-xs text-emerald-300">верный</span> : mine ? <span className="ml-auto text-xs text-burgundy">ваш</span> : null}
+                          {!open ? null : right ? <span className="ml-auto text-xs text-emerald-300">верный</span> : mine ? <span className="ml-auto text-xs text-burgundy">ваш</span> : null}
                         </li>
                       );
                     })}
                   </ul>
-                ) : (
+                ) : open ? (
                   <p className="mt-2 text-sm text-navy">
                     Ваш ответ: <span className="font-mono">{q.answer || "—"}</span> · верный: <span className="font-mono">{q.correct_answer}</span>
                   </p>
-                )}
+                ) : null}
+                {clean ? (
+                  <button
+                    type="button"
+                    className="mt-2 text-sm text-muted underline underline-offset-2 hover:text-navy"
+                    onClick={() =>
+                      setRevealed((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(key)) next.delete(key);
+                        else next.add(key);
+                        return next;
+                      })
+                    }
+                  >
+                    {open ? "Скрыть ответ" : "Показать ответ"}
+                  </button>
+                ) : null}
               </li>
-            ))}
+              );
+            })}
             {!shown.length ? <p className="text-sm text-muted">Ошибок нет 🎉</p> : null}
           </ul>
         )}

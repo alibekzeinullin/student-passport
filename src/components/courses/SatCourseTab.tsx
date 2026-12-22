@@ -22,7 +22,6 @@ import {
   loadComments,
   loadResults,
   mockSortKey,
-  pathToTarget,
   studentMocks,
   studentPractices,
   type CommentRow,
@@ -43,6 +42,7 @@ import { hwStudentStatus, SiteHomeworkRows } from "@/components/sat/SiteHomework
 import { loadMyHomework, type MyHomework } from "@/lib/hw-site";
 import { MyTests } from "@/components/tests/MyTests";
 import { StudentSatStats } from "@/components/sat/StudentSatStats";
+import { ScorePath, ScoreScale } from "@/components/sat/ScoreProgress";
 import { Redo } from "@/components/sat/Redo";
 import {
   buildScheduleItems,
@@ -218,11 +218,7 @@ export function SatCourseTab({
   const mockPoints = points.filter((p) => !p.official);
   const last = mockPoints.at(-1) ?? null;
   const lastOfficial = official.length ? [...official].sort((a, b) => a.exam_date.localeCompare(b.exam_date)).at(-1) ?? null : null;
-  const path = pathToTarget(
-    points[0]?.total ?? null,
-    points.length ? Math.max(...points.map((x) => x.total)) : null,
-    target,
-  );
+  const bestOfficial = official.length ? Math.max(...official.map((o) => o.total)) : null;
 
   // На главной — сегодня и следующий день с занятиями; всё расписание — на отдельной странице
   const nowHm = new Date().toTimeString().slice(0, 5);
@@ -364,20 +360,7 @@ export function SatCourseTab({
                   </div>
                 );
               })()}
-              {path !== null && target ? (
-                <div className="mt-3">
-                  <div className="h-2.5 rounded-full bg-navy/10">
-                    <div className="h-2.5 rounded-full bg-gold" style={{ width: `${path}%` }} />
-                  </div>
-                  <p className="mt-1 flex justify-between text-[11px] text-muted">
-                    <span>старт {first?.total ?? "—"}</span>
-                    <span className={best.total >= target ? "font-semibold text-emerald-700" : ""}>
-                      {best.total >= target ? "цель достигнута" : `до цели ${target} осталось ${target - best.total}`}
-                    </span>
-                    <span>цель {target}</span>
-                  </p>
-                </div>
-              ) : null}
+              <ScoreScale bestMock={best.total} bestOfficial={bestOfficial} target={target} />
             </>
           ) : (
             <>
@@ -448,6 +431,7 @@ export function SatCourseTab({
               Закрыть
             </button>
           </div>
+          <ScorePath points={points} target={target} />
           <StudentSatStats studentId={studentId} results={results} target={target} forStudent />
         </section>
       ) : null}
