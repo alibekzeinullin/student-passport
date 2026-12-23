@@ -108,8 +108,8 @@ function DashboardTabs({ student, mode, parentToken }: { student: StudentProfile
           <ScoreCircles student={student} useTermGrades={mode !== "parent"} />
         </div>
         {mode === "admin" ? <MeetingBrief studentId={student.id} className={student.className} /> : null}
-        {mode === "parent" ? <ParentHomework token={token} /> : <HomeworkBlock studentId={student.id} mode={mode} />}
         <StudentOverview student={student} mode={mode} parentToken={mode === "parent" ? token : undefined} />
+        {mode === "parent" ? <ParentHomework token={token} /> : <HomeworkBlock studentId={student.id} mode={mode} />}
         <div id="sec-goals" className="scroll-mt-20">
           <GoalsBlock studentId={student.id} mode={mode} parentToken={mode === "parent" ? token : undefined} />
         </div>

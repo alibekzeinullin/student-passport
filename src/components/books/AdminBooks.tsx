@@ -9,9 +9,15 @@ import { ReportPanel, ReportPill } from "@/components/books/BookReportBits";
 type Tab = "review" | "rating";
 
 export function AdminBooks() {
-  const { students } = useStudents();
+  const { students, loading } = useStudents();
   const [tab, setTab] = useState<Tab>("review");
-  const [reports, setReports] = useState<BookReport[]>(() => peekBookReports() ?? []);
+  const [allReports, setReports] = useState<BookReport[]>(() => peekBookReports() ?? []);
+  // отзывы тех, кто ушёл из менторства, не показываем (в базе остаются)
+  const reports = useMemo(() => {
+    if (loading) return [];
+    const current = new Set(students.map((s) => s.id));
+    return allReports.filter((r) => current.has(r.studentId));
+  }, [allReports, students, loading]);
   const [error, setError] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
 

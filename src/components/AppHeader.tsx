@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, type ReactNode, useRef } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/Button";
 import { canManageRoster, canOpenGroups, homeForRole, isHead, STAFF_ROLE_LABELS, type StaffRole } from "@/lib/staff";
@@ -217,8 +217,26 @@ function NavLink({
 function MoreMenu({ pathname, user, sat }: { pathname: string; user: AuthUser; sat: boolean }) {
   const items = ADMIN_MORE.filter((i) => (!i.show || i.show(user)) && !(sat && i.mentoringOnly));
   const active = items.some((i) => pathname.startsWith(i.href));
+  const ref = useRef<HTMLDetailsElement>(null);
+  // закрывается нажатием в любом другом месте, клавишей Esc и при переходе на другую страницу
+  useEffect(() => {
+    const close = () => ref.current?.removeAttribute("open");
+    const onPointer = (e: PointerEvent) => {
+      if (e.target instanceof Node && !ref.current?.contains(e.target)) close();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    close();
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [pathname]);
   return (
-    <details className="group relative">
+    <details ref={ref} className="group relative">
       <summary
         className={`flex cursor-pointer list-none items-center gap-1 border-b-2 pb-2.5 pt-1 transition [&::-webkit-details-marker]:hidden ${
           active ? "border-gold text-navy" : "border-transparent text-muted hover:text-navy"

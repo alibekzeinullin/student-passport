@@ -18,7 +18,7 @@ export default function AdminHomeworkPage() {
               <span className="font-semibold text-gold">2. Ученик сдаёт.</span> У себя в кабинете жмёт «✓ Я сделал(а)», может приложить ответ, ссылку или файл.
             </li>
             <li className="rounded-2xl border border-white/10 px-4 py-3">
-              <span className="font-semibold text-gold">3. Вы проверяете на встрече.</span> В журнале встречи ставите ✓ / ½ / ✗ — это идёт в оценку, несделанное переносится.
+              <span className="font-semibold text-gold">3. Вы проверяете.</span> Нажмите на ученика и поставьте ✗ или 1–5 — здесь или в журнале встречи.
             </li>
           </ol>
         </div>

@@ -45,6 +45,11 @@ with sync_playwright() as p:
     page.get_by_placeholder("Введите пароль").fill("Admin-1234")
     page.get_by_role("button", name="Войти").click()
     page.wait_for_url(BASE + "/admin")
+    # ушедший из менторства ученик: его эссе в списках нет
+    gone = sql("insert into students (first_name, last_name, email) values ('Ушедший', 'Ученик', 'gone@students.todayscholars.local') returning id")
+    sql(f"insert into enrollments (student_id, course_id, starts_on, ends_on, end_reason) values ('{gone}', 'mentoring', current_date - 30, current_date - 1, 'transfer') on conflict do nothing")
+    sql(f"update enrollments set ends_on = current_date - 1, end_reason = 'transfer' where student_id='{gone}'")
+    sql(f"insert into essay_submissions (student_id, topic_id, version, body, word_count, status, submitted_at) values ('{gone}', '{t1}', 1, 'Эссе ушедшего', 2, 'submitted', now())")
     page.goto(BASE + "/admin/essays")
 
     # 1. Из пустой очереди — ссылка «все проверенные»
@@ -55,6 +60,8 @@ with sync_playwright() as p:
     expect(page.get_by_text("Сильный текст")).to_be_visible()
     expect(page.get_by_text("Мой герой — дедушка")).to_be_visible()
     ok(True, "вкладка «Проверенные»: текст и комментарий видны")
+
+    ok(sql("select count(*) from essay_submissions") == "4" and page.get_by_text("Эссе ушедшего").count() == 0, "эссе ушедшего ученика скрыто, в базе осталось")
 
     # 2. Фильтр по ученику и версии
     page.get_by_label("Ученик").select_option(label="Дуйсенова Айлин")
