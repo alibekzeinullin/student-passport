@@ -1,5 +1,6 @@
 import type { StudentProfile } from "./types";
 import { calculateAcademicSuccessScore } from "./academic-score";
+import { HONOR_LEVEL_LABELS, kindOf, PORTFOLIO_CATEGORIES } from "./portfolio";
 import type { ReportType } from "./report-types";
 import { REPORT_LABELS } from "./report-types";
 import {
@@ -623,6 +624,7 @@ function drawAcademicPdf(
   const testRows: Array<[string, string]> = [
     ["SAT", student.testScores.sat?.toString() ?? "—"],
     ["SAT (цель)", student.testScores.satTarget?.toString() ?? "—"],
+    ["Cambridge Test (из 25)", student.testScores.cambridgeTest?.toString() ?? "—"],
     ["IELTS", student.testScores.ielts?.toString() ?? "—"],
     ["IELTS (цель)", student.testScores.ieltsTarget?.toString() ?? "—"],
   ];
@@ -635,10 +637,13 @@ function drawAcademicPdf(
   doc.setFontSize(11);
   doc.setTextColor(...NAVY);
   y = ensureSpace(doc, y, 8);
-  doc.text("Академ активность", MARGIN, y);
+  doc.text("Activities и Honors", MARGIN, y);
   y += 7;
 
-  if (student.academicActivities.length === 0) {
+  const entries = (student.portfolio ?? [])
+    .filter((i) => i.status === "approved")
+    .sort((x, z) => kindOf(z).localeCompare(kindOf(x)) || x.sort - z.sort);
+  if (entries.length === 0) {
     doc.setFont(FONT, "normal");
     doc.setFontSize(10);
     doc.setTextColor(...MUTED);
@@ -646,37 +651,21 @@ function drawAcademicPdf(
     return y + 8;
   }
 
-  for (let i = 0; i < student.academicActivities.length; i += 1) {
-    const item = student.academicActivities[i];
+  for (let i = 0; i < entries.length; i += 1) {
+    const item = entries[i];
+    const honor = kindOf(item) === "honor";
     y = ensureSpace(doc, y, 20);
     doc.setFont(FONT, "bold");
     doc.setFontSize(10);
     doc.setTextColor(...TEXT);
-    y = drawWrappedText(
-      doc,
-      `${i + 1}. ${item.name || "Без названия"}`,
-      MARGIN,
-      y,
-      contentWidth,
-    );
+    const title = honor ? item.title : [item.role || item.title, item.organization].filter(Boolean).join(" · ");
+    y = drawWrappedText(doc, `${i + 1}. ${title}`, MARGIN, y, contentWidth);
     doc.setFont(FONT, "normal");
     doc.setFontSize(9);
     doc.setTextColor(...MUTED);
-    y = drawWrappedText(doc, `Тип: ${item.type}`, MARGIN + 4, y, contentWidth - 4);
-    y = drawWrappedText(
-      doc,
-      `Статус: ${item.status}`,
-      MARGIN + 4,
-      y,
-      contentWidth - 4,
-    );
-    y = drawWrappedText(
-      doc,
-      `Результат: ${item.result?.trim() ? item.result : "—"}`,
-      MARGIN + 4,
-      y,
-      contentWidth - 4,
-    );
+    const kind = honor ? ["Honors", item.recognition ? HONOR_LEVEL_LABELS[item.recognition] : ""] : ["Activities", PORTFOLIO_CATEGORIES[item.category]];
+    y = drawWrappedText(doc, kind.filter(Boolean).join(" · "), MARGIN + 4, y, contentWidth - 4);
+    if (item.description) y = drawWrappedText(doc, item.description, MARGIN + 4, y, contentWidth - 4);
     y += 3;
   }
   return y;

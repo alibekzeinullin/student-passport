@@ -178,7 +178,7 @@ export function AdminBooks() {
                 <li key={r.student.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-white/[0.05] px-3 py-2.5 first:border-t-0">
                   <span className={`w-6 text-sm tabular-nums ${place <= 3 && r.accepted.length > 0 ? "text-gold" : "text-muted"}`}>{place}</span>
                   <Link
-                    href={`/admin/students/${r.student.id}#sec-books`}
+                    href={`/admin/students/${r.student.id}?tab=study#sec-books`}
                     className="min-w-0 flex-1 truncate text-sm text-navy hover:text-gold sm:max-w-[14rem]"
                   >
                     {r.student.lastName} {r.student.firstName}

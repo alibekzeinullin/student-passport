@@ -21,21 +21,14 @@ export function TestScoresCard({
   onChange,
 }: TestScoresCardProps) {
   const groups: {
-    title: "SAT" | "IELTS" | "Cambridge Test";
-    currentKey: keyof TestScores;
-    targetKey: keyof TestScores;
+    title: "SAT" | "IELTS";
+    currentKey: "sat" | "ielts";
+    targetKey: "satTarget" | "ieltsTarget";
     step?: string;
     max?: number;
   }[] = [
     { title: "SAT", currentKey: "sat", targetKey: "satTarget", step: "10", max: 1600 },
     { title: "IELTS", currentKey: "ielts", targetKey: "ieltsTarget", step: "0.5", max: 9 },
-    {
-      title: "Cambridge Test",
-      currentKey: "cambridgeTest",
-      targetKey: "cambridgeTestTarget",
-      step: "1",
-      max: 25,
-    },
   ];
 
   return (
@@ -46,15 +39,13 @@ export function TestScoresCard({
             <TermLabel term="SAT">SAT</TermLabel>
             <span className="text-muted">/</span>
             <TermLabel term="IELTS">IELTS</TermLabel>
-            <span className="text-muted">/</span>
-            <TermLabel term="Cambridge Test">Cambridge Test</TermLabel>
           </span>
         }
         subtitle="Академическая динамика по стандартизированным тестам"
       />
       <CardBody>
         {editable && onChange ? (
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid gap-4 lg:grid-cols-2">
             {groups.map((group) => (
               <div key={group.title} className="rounded-xl border border-light-gray p-3">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted">
@@ -104,7 +95,7 @@ export function TestScoresCard({
             ))}
           </div>
         ) : (
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid gap-4 lg:grid-cols-2">
             {groups.map((group) => (
               <div key={group.title} className="rounded-xl border border-light-gray p-3">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted">

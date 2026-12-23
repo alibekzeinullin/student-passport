@@ -1,4 +1,5 @@
 import { createDefaultSkills, ensureDefaultSkills } from "./default-skills";
+import { emptyCareer, normalizeCareer } from "@/lib/career";
 import {
   createDefaultSprintTasks,
   ensureDefaultSprintTasks,
@@ -66,6 +67,7 @@ export function buildStudentFromRegistration(
     projects: [],
     books: [],
     skills: createDefaultSkills(id),
+    career: emptyCareer(),
     growthZones: [],
     monthlyFocuses: [],
     monthlyProgressReviews: [],
@@ -109,12 +111,14 @@ export function normalizeStudentProfile(
       ieltsTarget: input.testScores?.ieltsTarget ?? null,
       cambridgeTest: input.testScores?.cambridgeTest ?? null,
       cambridgeTestTarget: input.testScores?.cambridgeTestTarget ?? null,
+      cambridgeAttempts: input.testScores?.cambridgeAttempts ?? [],
     },
     sprintTasks: ensureDefaultSprintTasks(id, input.sprintTasks ?? []),
     academicActivities: input.academicActivities ?? [],
     projects: input.projects ?? [],
     books: input.books ?? [],
     skills: ensureDefaultSkills(id, input.skills ?? []),
+    career: normalizeCareer(input.career),
     growthZones: input.growthZones ?? [],
     monthlyFocuses: input.monthlyFocuses ?? [],
     monthlyProgressReviews: input.monthlyProgressReviews ?? [],

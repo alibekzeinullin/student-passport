@@ -1,3 +1,4 @@
+import { blockHref } from "@/lib/student-tabs";
 import { createClient } from "@/lib/supabase/client";
 
 /** Домашка менторства: задания (одно на группу/учеников) и их выполнение каждым учеником. */
@@ -12,7 +13,7 @@ export const HW_SECTION_LABELS: Record<HwSection, string> = {
   vision: "Vision Map (цели)",
   goals: "Цели на четверть",
   deadline: "Олимпиады и дедлайны",
-  activity: "Академическая активность",
+  activity: "Activities и Honors",
   project: "Проекты",
   book: "Книги",
 };
@@ -20,13 +21,13 @@ export const HW_SECTION_LABELS: Record<HwSection, string> = {
 /** Куда ведёт кнопка «Открыть» у ученика. */
 export const HW_SECTION_HREF: Record<HwSection, string | null> = {
   none: null,
-  essay: "/dashboard/essays",
-  vision: "/dashboard/vision",
-  goals: "#sec-goals",
+  essay: blockHref("essays"),
+  vision: blockHref("sec-vision"),
+  goals: blockHref("sec-goals"),
   deadline: "/opportunities",
-  activity: "#sec-academic",
-  project: "/dashboard/works",
-  book: "#sec-books",
+  activity: blockHref("sec-activities"),
+  project: blockHref("sec-works"),
+  book: blockHref("sec-books"),
 };
 
 export const HW_STATUS_LABELS: Record<HwStatus, string> = {

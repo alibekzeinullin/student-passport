@@ -48,7 +48,7 @@ export function ScoreCircles({ student, useTermGrades = false }: ScoreCirclesPro
   const progress = useCountUp(1800, 250, `rings-${student.id}`);
 
   return (
-    <section className="sp-glass rounded-3xl border px-4 py-6 sm:px-8 sm:py-8">
+    <section className="sp-glass rounded-3xl border px-3 py-4 sm:px-6 sm:py-5">
       <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
         <h3 className="text-[11px] font-medium uppercase tracking-[0.16em] text-muted">
           Индикаторы прогресса
@@ -57,7 +57,7 @@ export function ScoreCircles({ student, useTermGrades = false }: ScoreCirclesPro
           считаются автоматически · шкала 0–100
         </p>
       </div>
-      <div className="mt-6 grid grid-cols-1 gap-8 sm:grid-cols-3 sm:gap-6">
+      <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-6">
         <ScoreRing
           label="Посещаемость"
           detail="был 100% · опоздал 50% · не пришёл 0%"
@@ -112,7 +112,7 @@ function ScoreRing({
 
   return (
     <div className="flex w-full flex-col items-center text-center">
-      <div className="relative size-36 shrink-0 sm:size-40">
+      <div className="relative size-20 shrink-0 sm:size-28">
         <svg
           viewBox="0 0 120 120"
           className="size-full -rotate-90 overflow-visible"
@@ -142,19 +142,19 @@ function ScoreRing({
           />
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-4xl font-light leading-none tracking-tight text-navy sm:text-[44px]">
+          <span className="text-2xl font-light leading-none tracking-tight text-navy sm:text-4xl">
             {Math.round(shown)}
           </span>
-          <span className="mt-1 text-[11px] text-muted">из 100</span>
+          <span className="mt-0.5 hidden text-[11px] text-muted sm:block">из 100</span>
         </div>
       </div>
-      <div className="mt-4 flex max-w-full flex-col items-center gap-1 px-1">
-        <p className="flex flex-wrap items-center justify-center gap-1.5 text-base font-medium leading-snug text-navy">
+      <div className="mt-2 flex max-w-full flex-col items-center gap-1 px-1">
+        <p className="flex flex-wrap items-center justify-center gap-1.5 text-xs font-medium leading-snug sm:text-base text-navy">
           <span className="break-words">{label}</span>
           {hintTerm ? <TermHint term={hintTerm} /> : null}
         </p>
         {detail ? (
-          <p className="max-w-[16rem] text-xs leading-snug text-muted">
+          <p className="hidden max-w-[16rem] text-xs sm:block leading-snug text-muted">
             {detail}
           </p>
         ) : null}

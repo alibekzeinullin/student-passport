@@ -153,7 +153,7 @@ with sync_playwright() as p:
     hw = page.get_by_role("region", name="Домашка")
     task = hw.get_by_role("listitem", name="3 цели в Vision Map")
     expect(task).to_be_visible()
-    expect(task.get_by_role("link", name="Открыть раздел →")).to_have_attribute("href", "/dashboard/vision")
+    expect(task.get_by_role("link", name="Открыть раздел →")).to_have_attribute("href", re.compile(r"\?tab=future#sec-vision$"))
     todo = page.get_by_role("region", name="Что нужно сделать")
     expect(todo.get_by_text("3 цели в Vision Map").first).to_be_visible()
     task.get_by_role("button", name="Приложить ответ, ссылку или файл").click()
@@ -191,6 +191,7 @@ with sync_playwright() as p:
     task.get_by_role("button", name="Сохранить комментарий").click()
     expect(task.get_by_text("Цели на лето — да, добавь одну").first).to_be_visible()
 
+    page.get_by_role("navigation", name="Вкладки ученика").get_by_role("link", name="Встречи").click()
     page.get_by_role("button", name="+ Новая встреча").click()
     page.get_by_role("button", name="3 цели в Vision Map: сделал, качество 4").click()
     expect(page.get_by_label("Оценка домашки")).to_contain_text("Итог 4.5/5")
@@ -203,6 +204,7 @@ with sync_playwright() as p:
     ok(sql(f"select assignments_score from students where id='{AYLIN}'") == "90", "балл «Выполнение заданий» = 4.5/5 = 90")
     ok(sql(f"select count(*) from homework_items i join homework_assignments a on a.id=i.assignment_id where i.student_id='{AYLIN}' and a.title='Прочитать 2 главы книги'") == "1", "новое задание со встречи — у ученицы")
     ok(sql(f"select homework from meetings where student_id='{AYLIN}' order by created_at desc limit 1") == "Прочитать 2 главы книги", "задание записано и в журнал встречи")
+    page.get_by_role("navigation", name="Вкладки ученика").get_by_role("link", name="Обзор").click()
     expect(hw.get_by_role("listitem", name="Прочитать 2 главы книги")).to_be_visible()
     # принятое на встрече видно в «Домашке» с выбранной оценкой 4
     expect(hw.get_by_role("group", name="Оценка: 3 цели в Vision Map").get_by_role("button", name="4")).to_have_attribute("aria-pressed", "true")
@@ -227,7 +229,8 @@ with sync_playwright() as p:
     page.screenshot(path=f"{SHOTS}/hw-inline-grading.png", full_page=True)
 
     # 6. Тимур: на встрече ✗ → перенос, «перенесено» и долг у ментора
-    page.goto(f"{BASE}/admin/students/{TIMUR}")
+    page.goto(f"{BASE}/admin/students/{TIMUR}?tab=meetings")
+    page.get_by_role("navigation", name="Вкладки ученика").get_by_role("link", name="Встречи").click()
     page.get_by_role("button", name="+ Новая встреча").click()
     page.get_by_role("button", name="3 цели в Vision Map: не сделал").click()
     expect(page.get_by_label("Оценка домашки")).to_contain_text("Итог 0/5")
@@ -235,6 +238,7 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Сохранить встречу").click()
     expect(page.get_by_text("Новая встреча", exact=True)).to_have_count(0, timeout=15000)
     ok(sql(f"select carry_count || '|' || due_date || '|' || mentor_mark from homework_items where id='{item_t}'") == "1|2030-05-10|not_done", "несделанное перенесено с новым сроком")
+    page.get_by_role("navigation", name="Вкладки ученика").get_by_role("link", name="Обзор").click()
     hw = page.get_by_role("region", name="Домашка")
     expect(hw.get_by_text("перенесено", exact=True)).to_be_visible()
     # второй перенос — срочно в «Что не сделано»

@@ -98,7 +98,7 @@ def login(page: Page):
 
 
 def new_meeting(page: Page, student: str, summary: str, plan: str = ""):
-    page.goto(f"{BASE}/admin/students/{student}")
+    page.goto(f"{BASE}/admin/students/{student}?tab=meetings")
     page.get_by_role("button", name="+ Новая встреча").click()
     if plan:
         page.get_by_label("План встречи").fill(plan)

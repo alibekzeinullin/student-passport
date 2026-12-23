@@ -67,6 +67,8 @@ const ORDER = [
   "migration-mock-auto.sql",
   "migration-staff-tasks.sql",
   "migration-lessons-horizon.sql",
+  "migration-career.sql",
+  "migration-academic-to-honors.sql",
   "migration-late-min.sql",
   "migration-task-boards.sql",
 ];

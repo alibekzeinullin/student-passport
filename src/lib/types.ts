@@ -1,3 +1,5 @@
+import type { PortfolioItem } from "@/lib/portfolio";
+
 export type UserRole = "student" | "admin" | "staff" | "parent";
 
 export type AccessMode = "student" | "admin" | "parent";
@@ -47,6 +49,16 @@ export interface TestScores {
   ieltsTarget: number | null;
   cambridgeTest: number | null;
   cambridgeTestTarget: number | null;
+  /** Сдачи Cambridge по порядку; cambridgeTest = балл последней */
+  cambridgeAttempts?: CambridgeAttempt[];
+}
+
+export interface CambridgeAttempt {
+  id: string;
+  /** ISO-дата (YYYY-MM-DD); у первой сдачи — месяц, когда ученик пришёл */
+  date: string;
+  score: number;
+  note?: string;
 }
 
 export interface MentorSummary {
@@ -93,6 +105,18 @@ export interface Skill {
   name: string;
   status: SkillStatus;
   notes: string;
+  /** Группа навыка (см. default-skills); у своих навыков — «Другие» */
+  group?: string;
+  /** Навык программы TODAY Scholars (метка TS) */
+  program?: boolean;
+  /** Самооценка 1–5: первая и вторая оценка за год */
+  self1?: number | null;
+  self2?: number | null;
+  /** Оценка ментора 1–5 (ученик не меняет) */
+  mentor1?: number | null;
+  mentor2?: number | null;
+  /** Доказательство: эссе, проект, возможность */
+  proof?: string;
 }
 
 export interface MonthlyFocus {
@@ -226,6 +250,46 @@ export interface StudentProfile {
   monthlyFocuses: MonthlyFocus[];
   monthlyProgressReviews: MonthlyProgressReview[];
   visionMap: VisionMap;
+  /** Профессия: направления, история выбора, входные тесты */
+  career: Career;
+  /** Activities и Honors — подгружаются вместе с карточкой (родителю — только подтверждённые) */
+  portfolio?: PortfolioItem[];
+}
+
+export type CareerConfidence = "sure" | "think";
+
+export interface CareerDirection {
+  id: string;
+  /** id направления из каталога (career-catalog) или "" для своего */
+  cluster: string;
+  clusterName: string;
+  specialty: string;
+  confidence: CareerConfidence;
+  /** pending — ученик предложил, ментор ещё не подтвердил */
+  status: "pending" | "approved";
+  proposedAt: string;
+}
+
+export interface CareerHistoryEntry {
+  /** «II четв · 2026–27» */
+  term: string;
+  labels: string[];
+  at: string;
+}
+
+export interface CareerEntrance {
+  date: string;
+  mbti: string;
+  /** Баллы шкал Holland 0–100 */
+  holland: Partial<Record<"R" | "I" | "A" | "S" | "E" | "C", number>>;
+  values: string[];
+  comment: string;
+}
+
+export interface Career {
+  directions: CareerDirection[];
+  history: CareerHistoryEntry[];
+  entrance: CareerEntrance | null;
 }
 
 export interface AuthUser {

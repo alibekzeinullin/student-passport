@@ -14,13 +14,12 @@ import { inSatSection, rememberSection, SAT_MAIN } from "@/lib/admin-section";
 const ADMIN_EXTRA_MAIN: { href: string; label: string }[] = [
   { href: "/admin/homework", label: "Домашка" },
   { href: "/admin/essays", label: "Эссе" },
-  { href: "/admin/books", label: "Книги" },
-  { href: "/admin/summary", label: "Отчёт" },
-  { href: "/admin/reports", label: "Родителям" },
+  { href: "/admin/reports", label: "Отчёты" },
 ];
 
 /** Реже нужные разделы — под «Ещё». */
 const ADMIN_MORE: { href: string; label: string; show?: (u: AuthUser) => boolean; mentoringOnly?: boolean }[] = [
+  { href: "/admin/books", label: "Книги", mentoringOnly: true },
   { href: "/admin/team", label: "Команда", show: isHead },
   { href: "/admin/tasks", label: "Задачи команды" },
   { href: "/admin/accounts", label: "Аккаунты" },
@@ -152,7 +151,11 @@ export function AppHeader() {
                     Посещаемость
                   </NavLink>
                   {ADMIN_EXTRA_MAIN.map((item) => (
-                    <NavLink key={item.href} href={item.href} active={pathname.startsWith(item.href)}>
+                    <NavLink
+                      key={item.href}
+                      href={item.href}
+                      active={pathname.startsWith(item.href) || (item.href === "/admin/reports" && pathname.startsWith("/admin/summary"))}
+                    >
                       {item.label}
                     </NavLink>
                   ))}
@@ -167,12 +170,6 @@ export function AppHeader() {
                   </NavLink>
                   {user.hasMentoring !== false ? (
                     <>
-                      <NavLink href="/dashboard/essays" active={pathname.startsWith("/dashboard/essays")}>
-                        Эссе
-                      </NavLink>
-                      <NavLink href="/dashboard/works" active={pathname.startsWith("/dashboard/works")}>
-                        Проекты
-                      </NavLink>
                       <NavLink href="/opportunities" active={pathname.startsWith("/opportunities")}>
                         Возможности
                       </NavLink>

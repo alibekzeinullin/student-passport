@@ -1,5 +1,6 @@
 import type {
   AcademicActivity,
+  CambridgeAttempt,
   Book,
   EducationSystem,
   TermSystem,
@@ -20,6 +21,7 @@ import { ensureDefaultSkills } from "@/lib/default-skills";
 import { ensureDefaultSprintTasks } from "@/lib/default-sprints";
 import { normalizeVisionMap } from "@/lib/vision-map";
 import { OPPORTUNITY_LIMIT_DEFAULT } from "@/lib/deadlines";
+import { normalizeCareer } from "@/lib/career";
 
 function asArray<T>(value: unknown): T[] {
   return Array.isArray(value) ? (value as T[]) : [];
@@ -71,6 +73,9 @@ export function mapDbStudentToProfile(row: DbStudent): StudentProfile {
       ieltsTarget: row.test_scores?.ieltsTarget ?? null,
       cambridgeTest: row.test_scores?.cambridgeTest ?? null,
       cambridgeTestTarget: row.test_scores?.cambridgeTestTarget ?? null,
+      cambridgeAttempts: asArray<CambridgeAttempt>(
+        (row.test_scores as { cambridgeAttempts?: unknown } | null)?.cambridgeAttempts,
+      ),
     },
     sprintTasks,
     academicActivities: asArray<AcademicActivity>(row.academic_activities),
@@ -83,6 +88,7 @@ export function mapDbStudentToProfile(row: DbStudent): StudentProfile {
       row.monthly_progress_reviews,
     ),
     visionMap: normalizeVisionMap(row.vision_map),
+    career: normalizeCareer(row.career),
   };
 }
 
@@ -137,6 +143,7 @@ export function mapProfileToDbPatch(
   if (patch.monthlyProgressReviews !== undefined) {
     db.monthly_progress_reviews = patch.monthlyProgressReviews;
   }
+  if (patch.career !== undefined) db.career = patch.career;
   if (patch.visionMap !== undefined) {
     db.vision_map = normalizeVisionMap(patch.visionMap) as unknown as DbStudent["vision_map"];
   }
