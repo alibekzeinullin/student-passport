@@ -23,16 +23,11 @@ const SUBJ: Record<Subject, { label: string; color: string }> = {
 const GREEN = "#8fc25a";
 const AMBER = "#f2c46b";
 const RED = "#ec8a8a";
-const NONE = "#e6e9ee"; // занятия или ДЗ не было
-const TODO = "#7c6cf0"; // не отмечено — пульсирует, пока учитель не отметит
+const NONE = "#cdd3dc"; // занятия или ДЗ не было
+const TODO = "1.5px dashed #8a94a6"; // не отмечено — белая клетка с пунктиром
 const CELL = "relative inline-block h-[22px] w-[34px] overflow-hidden rounded-[5px] align-middle";
-// половины квадрата: диагональ из правого верхнего угла в левый нижний
-const LEFT_HALF = "polygon(0 0, 100% 0, 0 100%)";
-const RIGHT_HALF = "polygon(100% 0, 100% 100%, 0 100%)";
-const PULSE_CSS = `
-@keyframes ahw-pulse { 0%, 100% { opacity: .18 } 50% { opacity: .85 } }
-.ahw-todo { background: ${TODO}; animation: ahw-pulse 1.4s ease-in-out infinite }
-@media (prefers-reduced-motion: reduce) { .ahw-todo { animation: none; opacity: .55 } }`;
+// плашка процента теми же цветами, что и клетки
+const pctColor = (v: number) => (v >= 90 ? GREEN : v >= 70 ? AMBER : RED);
 const WEEKS = 4;
 
 function dm(iso: string): string {
@@ -148,13 +143,11 @@ export function AttendanceHwGrid({ groupId, roster, today }: { groupId: string; 
             className={CELL}
             style={{
               background: left === right ? left : `linear-gradient(to bottom right, ${left} 50%, ${right} 50%)`,
-              border: unmarked ? `1px dashed ${TODO}` : "none",
+              border: unmarked ? TODO : "none",
             }}
             title={tip}
             aria-label={tip}
           >
-            {d.v && !mv?.attendance ? <i className="ahw-todo absolute inset-0" style={{ clipPath: LEFT_HALF }} /> : null}
-            {d.m && !mm?.attendance ? <i className="ahw-todo absolute inset-0" style={{ clipPath: RIGHT_HALF }} /> : null}
             {mv?.attendance === "late" && mv.late_min ? (
               <span className="absolute left-[3px] top-[1px] text-[10px] font-bold leading-none text-[#6b4e14]">{mv.late_min}</span>
             ) : null}
@@ -191,9 +184,7 @@ export function AttendanceHwGrid({ groupId, roster, today }: { groupId: string; 
         }
         return (
           <td key={d.date} className="px-0.5 py-[3px] text-center">
-            <span className={CELL} style={todo ? { background: "#ffffff", border: `1px dashed ${TODO}` } : { background: bg }} title={tip} aria-label={tip}>
-              {todo ? <i className="ahw-todo absolute inset-0" /> : null}
-            </span>
+            <span className={CELL} style={todo ? { background: "#ffffff", border: TODO } : { background: bg }} title={tip} aria-label={tip} />
           </td>
         );
       });
@@ -213,7 +204,6 @@ export function AttendanceHwGrid({ groupId, roster, today }: { groupId: string; 
 
   return (
     <div className="space-y-3">
-      <style>{PULSE_CSS}</style>
       <div className="flex flex-wrap items-center justify-end gap-2 text-sm text-navy">
         <button type="button" className="rounded-full border border-navy/15 px-3 py-1 hover:border-navy/40" onClick={() => setOffset((o) => o + 1)}>
           ← раньше
@@ -267,7 +257,11 @@ export function AttendanceHwGrid({ groupId, roster, today }: { groupId: string; 
                       {(() => {
                         const v = pct(r.vals);
                         if (v === null) return <span className="font-normal text-muted">—</span>;
-                        return <span className={v < 80 ? "text-burgundy" : "text-navy"}>{v}%</span>;
+                        return (
+                          <span className="inline-block h-[22px] w-[48px] rounded-[5px] text-center leading-[22px] text-[#1f2937]" style={{ background: pctColor(v) }}>
+                            {v}%
+                          </span>
+                        );
                       })()}
                     </td>
                   </tr>
@@ -291,10 +285,7 @@ export function AttendanceHwGrid({ groupId, roster, today }: { groupId: string; 
               </span>
             ))}
             <span className="inline-flex items-center gap-1.5">
-              <i className="relative inline-block h-[14px] w-[18px] overflow-hidden rounded-[3px]" style={{ border: `1px dashed ${TODO}` }}>
-                <i className="ahw-todo absolute inset-0" />
-              </i>
-              учитель ещё не отметил (мигает)
+              <i className="inline-block h-[14px] w-[18px] rounded-[3px] bg-white" style={{ border: TODO }} /> учитель ещё не отметил
             </span>
           </div>
         </div>
