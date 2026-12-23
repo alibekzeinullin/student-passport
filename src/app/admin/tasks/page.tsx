@@ -28,7 +28,7 @@ import {
   type TeamMember,
 } from "@/lib/tasks";
 
-type Filter = "all" | "mine" | "set";
+type Filter = "all" | "set";
 
 function fmtShort(iso: string): string {
   return new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
@@ -50,7 +50,7 @@ export default function TasksPage() {
   const [tasks, setTasks] = useState<StaffTask[] | null>(null);
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [boards, setBoards] = useState<TaskBoard[]>([]);
-  const [boardId, setBoardId] = useState<string | null>(null); // null — все доски
+  const [boardId, setBoardId] = useState<string>("mine"); // "mine" — мои задачи, "all" — все, иначе id доски
   const [boardForm, setBoardForm] = useState<"new" | "rename" | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [adding, setAdding] = useState(false);
@@ -90,13 +90,16 @@ export default function TasksPage() {
   };
 
   const board = boards.find((b) => b.id === boardId) ?? null;
-  const onBoard = useMemo(() => (tasks ?? []).filter((t) => !board || t.board_id === board.id), [tasks, board]);
+  const onlyMine = boardId === "mine";
+  const onBoard = useMemo(
+    () => (tasks ?? []).filter((t) => (onlyMine ? t.assignee === user?.id : !board || t.board_id === board.id)),
+    [tasks, board, onlyMine, user?.id],
+  );
   const shown = useMemo(() => {
     const list = onBoard;
-    if (filter === "mine") return list.filter((t) => t.assignee === user?.id);
-    if (filter === "set") return list.filter((t) => t.created_by === user?.id);
+    if (filter === "set" && !onlyMine) return list.filter((t) => t.created_by === user?.id);
     return list;
-  }, [onBoard, filter, user?.id]);
+  }, [onBoard, filter, onlyMine, user?.id]);
   const column = (s: TaskStatus) => shown.filter((t) => t.status === s).sort(compareTasks(user?.id));
   const canEdit = (t: StaffTask) => t.created_by === user?.id || isHead(user);
   const canMove = (t: StaffTask) => canEdit(t) || t.assignee === user?.id;
@@ -117,12 +120,12 @@ export default function TasksPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Доски">
-          {[{ id: null, name: "Все доски" }, ...boards].map((b) => {
-            const on = (board?.id ?? null) === b.id;
-            const n = (tasks ?? []).filter((t) => t.status !== "done" && (b.id === null || t.board_id === b.id)).length;
+          {[{ id: "mine", name: "Мои задачи" }, { id: "all", name: "Все задачи" }, ...boards].map((b) => {
+            const on = (board?.id ?? (onlyMine ? "mine" : "all")) === b.id;
+            const n = (tasks ?? []).filter((t) => t.status !== "done" && (b.id === "all" || (b.id === "mine" ? t.assignee === user?.id : t.board_id === b.id))).length;
             return (
               <button
-                key={b.id ?? "all"}
+                key={b.id}
                 type="button"
                 aria-pressed={on}
                 onClick={() => {
@@ -154,7 +157,7 @@ export default function TasksPage() {
                   className="text-burgundy hover:underline"
                   onClick={async () => {
                     if (!window.confirm(`Удалить доску «${board.name}»?`)) return;
-                    if (await run(() => deleteBoard(board.id), "Доска удалена")) setBoardId(null);
+                    if (await run(() => deleteBoard(board.id), "Доска удалена")) setBoardId("all");
                   }}
                 >
                   Удалить доску
@@ -179,12 +182,12 @@ export default function TasksPage() {
         ) : null}
 
         <div className="flex flex-wrap items-center gap-2">
-          {(
-            [
-              ["all", "Все"],
-              ["mine", "Мои"],
-              ["set", "Задал я"],
-            ] as const
+          {(onlyMine
+            ? []
+            : ([
+                ["all", "Все"],
+                ["set", "Задал я"],
+              ] as const)
           ).map(([id, label]) => (
             <button
               key={id}
@@ -196,7 +199,7 @@ export default function TasksPage() {
               {label}
               {tasks ? (
                 <span className="ml-1.5 text-xs opacity-70">
-                  {id === "all" ? onBoard.filter((t) => t.status !== "done").length : onBoard.filter((t) => t.status !== "done" && (id === "mine" ? t.assignee === user?.id : t.created_by === user?.id)).length}
+                  {id === "all" ? onBoard.filter((t) => t.status !== "done").length : onBoard.filter((t) => t.status !== "done" && t.created_by === user?.id).length}
                 </span>
               ) : null}
             </button>
@@ -221,7 +224,11 @@ export default function TasksPage() {
             today={today}
             submitLabel="Создать задачу"
             onSubmit={async (v) => {
-              if (await run(() => createTask(v), "Задача создана")) setAdding(false);
+              if (await run(() => createTask(v), "Задача создана")) {
+                setAdding(false);
+                // поставил задачу другому — показываем её, в «Мои задачи» она не попадёт
+                if (onlyMine && v.assignee !== user?.id) setBoardId("all");
+              }
             }}
           />
         ) : null}
