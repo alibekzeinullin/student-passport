@@ -4,7 +4,8 @@ import type { MockKind, PracticeRow } from "@/lib/results";
 import { FeedbackEditor } from "@/components/sat/FeedbackEditor";
 import { PreviewButton } from "@/components/PreviewButton";
 import { PracticeEditDialog } from "@/components/sat/PracticeEditDialog";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { RequireAuth } from "@/components/RequireAuth";
 import { Button } from "@/components/ui/Button";
 import { Input, Label, Select, Textarea } from "@/components/ui/Field";
@@ -45,6 +46,9 @@ import { ageOf, loadStudentBasic, loadStudentsBasic, saveStudentBasic, saveStude
 
 type Run = (fn: () => Promise<void>, done?: string) => Promise<boolean>;
 type Tab = "overview" | "mocks";
+type View = "mock" | "practice" | "partial" | "attendance";
+/** выбор «Все группы» */
+const ALL = "all";
 
 /** Статус — точкой у имени ученика: только зона риска (красная), остальные без точки */
 const STATUS_DOT: Record<Status, string> = {
@@ -93,20 +97,37 @@ function Chip({ tone, bold, title, children }: { tone: Tone; bold?: boolean; tit
   );
 }
 
+/** «10/12 · НИШ IB»; пустое и «?» не показываем */
+function classSchool(r: { class_name: string; school: string }): string {
+  return [r.class_name, r.school].map((x) => (x ?? "").trim()).filter((x) => x && x !== "?").join(" · ");
+}
+
 function toInt(v: string): number | null {
   const n = Number.parseInt(v, 10);
   return Number.isFinite(n) ? n : null;
 }
 
 export default function ResultsPage() {
+  return (
+    <Suspense fallback={null}>
+      <Results />
+    </Suspense>
+  );
+}
+
+function Results() {
   const { user } = useAuth();
+  // ссылка из «Требует внимания»: сразу нужная группа и карточка ученика
+  const query = useSearchParams();
   const manager = canManageSat(user);
   const today = isoDate(new Date());
   const [tab, setTab] = useState<Tab>("overview");
   const [groupsData, setGroupsData] = useState<GroupsData | null>(null);
   const [results, setResults] = useState<ResultsData | null>(null);
   const [stats, setStats] = useState<Map<string, RosterStat>>(() => new Map());
-  const [groupChoice, setGroupChoice] = useState<string | null>(null);
+  const [groupChoice, setGroupChoice] = useState<string | null>(() => query.get("group"));
+  const [openStudent, setOpenStudent] = useState<string | null>(() => query.get("student"));
+  const [view, setView] = useState<View>("mock");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -159,6 +180,7 @@ export default function ResultsPage() {
   );
   const activeGroups = (groupsData?.groups ?? []).filter((g) => !g.archived);
   const sortedGroups = [...activeGroups].sort((a, b) => Number(myGroupIds.has(b.id)) - Number(myGroupIds.has(a.id)) || a.name.localeCompare(b.name, "ru"));
+  const allGroups = groupChoice === ALL;
   const groupId = groupChoice && activeGroups.some((g) => g.id === groupChoice) ? groupChoice : (sortedGroups[0]?.id ?? "");
   const canEditGroup = (id: string | null) => manager || (id !== null && myGroupIds.has(id));
 
@@ -176,8 +198,8 @@ export default function ResultsPage() {
         <div role="tablist" className="flex w-fit gap-1 rounded-full border border-white/10 bg-white/[0.03] p-1">
           {(
             [
-              ["overview", "Таблица группы"],
-              ["mocks", "Моки"],
+              ["overview", "Смотреть"],
+              ["mocks", "Внести"],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -203,22 +225,50 @@ export default function ResultsPage() {
         ) : (
           <>
             {tab !== "mocks" ? (
-              <div className="w-64">
-                <Label htmlFor="res-group">Группа</Label>
-                <Select id="res-group" value={groupId} onChange={(e) => setGroupChoice(e.target.value)}>
-                  {sortedGroups.map((g) => (
-                    <option key={g.id} value={g.id}>
+              <div id="res-group" role="group" aria-label="Группа" className="flex flex-wrap gap-2">
+                {[...sortedGroups.map((g) => ({ id: g.id, name: g.name })), ...(sortedGroups.length > 1 ? [{ id: ALL, name: "Все группы" }] : [])].map((g) => {
+                  const on = allGroups ? g.id === ALL : g.id === groupId;
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      data-group={g.id}
+                      aria-pressed={on}
+                      onClick={() => {
+                        setGroupChoice(g.id);
+                        setOpenStudent(null);
+                      }}
+                      className={`rounded-xl border px-4 py-2 text-sm font-semibold transition ${on ? "border-navy bg-navy text-white" : "border-navy/15 bg-[var(--card)] text-navy hover:border-navy/40"}`}
+                    >
                       {g.name}
-                      {myGroupIds.has(g.id) ? " · моя" : ""}
-                    </option>
-                  ))}
-                </Select>
+                      {myGroupIds.has(g.id) ? <span className="ml-1.5 text-xs font-normal opacity-70">моя</span> : null}
+                    </button>
+                  );
+                })}
               </div>
             ) : null}
 
             {tab === "overview" ? (
               <>
-                <Overview groupId={groupId} groupsData={groupsData} results={results} stats={stats} run={run} canEdit={canEditGroup(groupId)} today={today} />
+                {allGroups ? <ViewTabs view={view} setView={setView} partial={results.mocks.some((m) => m.kind === "partial")} /> : null}
+                {(allGroups ? sortedGroups : sortedGroups.filter((g) => g.id === groupId)).map((g) => (
+                  <Overview
+                    key={g.id}
+                    groupId={g.id}
+                    stacked={allGroups}
+                    view={view}
+                    setView={setView}
+                    openStudent={openStudent}
+                    setOpenStudent={setOpenStudent}
+                    groupsData={groupsData}
+                    results={results}
+                    stats={stats}
+                    run={run}
+                    canEdit={canEditGroup(g.id)}
+                    manager={manager}
+                    today={today}
+                  />
+                ))}
                 {manager ? <TopicLinks results={results} run={run} /> : null}
               </>
             ) : (
@@ -280,16 +330,107 @@ function TopicLinks({ results, run }: { results: ResultsData; run: Run }) {
 
 // ---------------- Таблица группы ----------------
 
+function ViewTabs({ view, setView, partial, counts }: { view: View; setView: (v: View) => void; partial: boolean; counts?: Partial<Record<View, number>> }) {
+  return (
+    <div role="tablist" aria-label="Вид результатов" className="flex flex-wrap gap-2">
+      {(
+        [
+          ["mock", "Mock Tests", SAT_COLORS.mock],
+          ["practice", "Practice Tests", SAT_COLORS.practice],
+          ["partial", "Partial Mock Tests", SAT_COLORS.partial],
+          ["attendance", "Attendance & HW", "#1f3a5f"],
+        ] as const
+      )
+        // Partial Mock Tests — только у потока, где они уже есть (у остальных откроются позже)
+        .filter(([id]) => id !== "partial" || partial)
+        .map(([id, label, color]) => {
+          const active = view === id;
+          const n = counts?.[id];
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setView(id)}
+              className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition"
+              style={active ? { background: color, borderColor: color, color: "#ffffff" } : { borderColor: `${color}66`, color }}
+            >
+              {label}
+              {n !== undefined ? (
+                <span
+                  className="rounded-full px-2 text-xs tabular-nums"
+                  style={active ? { background: "rgba(255,255,255,0.25)", color: "#ffffff" } : { background: `${color}1a`, color }}
+                >
+                  {n}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+    </div>
+  );
+}
+
+/** Дата мока в шапке таблицы; нет даты — руководитель ставит её тут же. */
+function MockDate({ mock, manager, run }: { mock: ResultsData["mocks"][number]; manager: boolean; run: Run }) {
+  const [editing, setEditing] = useState(false);
+  if (editing) {
+    const save = (v: string) => {
+      setEditing(false);
+      if (v && v !== mock.mock_date) void run(() => updateMock(mock.id, { mock_date: v }), `${mock.title}: дата сохранена`);
+    };
+    return (
+      <input
+        type="date"
+        autoFocus
+        defaultValue={mock.mock_date ?? ""}
+        aria-label={`Дата: ${mock.title}`}
+        className="mt-0.5 w-[8.5rem] rounded-md border border-navy/25 bg-white px-1 text-[11px] text-navy"
+        onBlur={(e) => save(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") save(e.currentTarget.value);
+          if (e.key === "Escape") setEditing(false);
+        }}
+      />
+    );
+  }
+  const cls = "block whitespace-nowrap text-[11px] normal-case tracking-normal";
+  if (!manager) return <span className={`${cls} text-muted`}>{mock.mock_date ? shortDay(mock.mock_date) : "без даты"}</span>;
+  return (
+    <button type="button" onClick={() => setEditing(true)} title="Поставить или изменить дату" className={`${cls} mx-auto hover:underline ${mock.mock_date ? "text-muted" : "font-semibold text-burgundy"}`}>
+      {mock.mock_date ? shortDay(mock.mock_date) : "+ дата"}
+    </button>
+  );
+}
+
+function shortDay(iso: string): string {
+  return new Date(`${iso}T12:00:00Z`).toLocaleDateString("ru-RU", { day: "numeric", month: "short", timeZone: "UTC" });
+}
+
 function Overview({
   groupId,
+  stacked,
+  view: viewChoice,
+  setView,
+  openStudent,
+  setOpenStudent,
   groupsData,
   results,
   stats,
   run,
   canEdit,
+  manager,
   today,
 }: {
   groupId: string;
+  /** одна из нескольких таблиц на странице («Все группы») — с названием группы, вкладки общие сверху */
+  stacked: boolean;
+  view: View;
+  setView: (v: View) => void;
+  openStudent: string | null;
+  setOpenStudent: (id: string | null) => void;
+  manager: boolean;
   groupsData: GroupsData;
   results: ResultsData;
   stats: Map<string, RosterStat>;
@@ -297,10 +438,8 @@ function Overview({
   canEdit: boolean;
   today: string;
 }) {
-  const [openStudent, setOpenStudent] = useState<string | null>(null);
   const [allPractices, setAllPractices] = useState(false);
   // таблица по видам: полные моки / практисы / частичные моки
-  const [viewChoice, setView] = useState<"mock" | "practice" | "partial" | "attendance">("mock");
   const [contacts, setContacts] = useState(false);
   const group = groupsData.groups.find((g) => g.id === groupId);
   const roster = groupsData.roster.filter((r) => r.group_id === groupId);
@@ -308,7 +447,7 @@ function Overview({
   const fullMocks = allStreamMocks.filter((m) => (m.kind ?? "full") === "full");
   const partialMocks = allStreamMocks.filter((m) => m.kind === "partial");
   // у группы без частичных моков вкладки Partial нет — показываем Mock Tests
-  const view = viewChoice === "partial" && !partialMocks.length ? "mock" : viewChoice;
+  const view = viewChoice === "partial" && !partialMocks.length && !stacked ? "mock" : viewChoice;
   const streamMocks = view === "mock" ? fullMocks : [];
   const shownPartials = view === "partial" ? partialMocks : [];
   // Практисы группы — сами приходят из тестов на сайте; по теме, от старых к новым
@@ -366,7 +505,14 @@ function Overview({
   const pctBadge = (v: number | null | undefined) =>
     v == null ? <span className="text-muted">—</span> : v < 90 ? <Chip tone="down">{v}%</Chip> : <span className="text-sm tabular-nums text-navy">{v}%</span>;
 
-  if (roster.length === 0) return <p className="text-sm text-muted">В группе пока нет учеников.</p>;
+  const heading = stacked ? <h3 className="text-xl text-navy">{group?.name}</h3> : null;
+  if (roster.length === 0)
+    return (
+      <div className="space-y-2">
+        {heading}
+        <p className="text-sm text-muted">В группе пока нет учеников.</p>
+      </div>
+    );
 
   const practiceCell = (practiceId: string, max: number, sid: string) => {
     const rs = results.practiceResults.filter((r) => r.practice_id === practiceId && r.student_id === sid).sort((a, b) => a.attempt - b.attempt);
@@ -383,7 +529,8 @@ function Overview({
 
   return (
     <>
-      <div className="flex justify-end">
+      <div className={`flex flex-wrap items-center gap-3 ${stacked ? "justify-between pt-2" : "justify-end"}`}>
+        {heading}
         <button
           type="button"
           onClick={() => setContacts((v) => !v)}
@@ -394,42 +541,9 @@ function Overview({
         </button>
       </div>
       {contacts ? <GroupContacts roster={roster} onClose={() => setContacts(false)} /> : null}
-      <div role="tablist" aria-label="Вид результатов" className="flex flex-wrap gap-2">
-        {(
-          [
-            ["mock", "Mock Tests", fullMocks.length, SAT_COLORS.mock],
-            ["practice", "Practice Tests", everyPractice.length, SAT_COLORS.practice],
-            ["partial", "Partial Mock Tests", partialMocks.length, SAT_COLORS.partial],
-            ["attendance", "Attendance & HW", null, "#1f3a5f"],
-          ] as const
-        )
-          // Partial Mock Tests — только у потока, где они уже есть (у остальных откроются позже)
-          .filter(([id]) => id !== "partial" || partialMocks.length > 0)
-          .map(([id, label, n, color]) => {
-          const active = view === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setView(id)}
-              className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition"
-              style={active ? { background: color, borderColor: color, color: "#ffffff" } : { borderColor: `${color}66`, color }}
-            >
-              {label}
-              {n !== null ? (
-                <span
-                  className="rounded-full px-2 text-xs tabular-nums"
-                  style={active ? { background: "rgba(255,255,255,0.25)", color: "#ffffff" } : { background: `${color}1a`, color }}
-                >
-                  {n}
-                </span>
-              ) : null}
-            </button>
-          );
-        })}
-      </div>
+      {stacked ? null : (
+        <ViewTabs view={view} setView={setView} partial={partialMocks.length > 0} counts={{ mock: fullMocks.length, practice: everyPractice.length, partial: partialMocks.length }} />
+      )}
       {view === "attendance" ? (
         <AttendanceHwGrid groupId={groupId} roster={roster} today={today} />
       ) : null}
@@ -440,7 +554,7 @@ function Overview({
             ? "Полных моков у потока пока нет."
             : view === "practice"
               ? "Практисов у группы пока нет — они появятся, когда ученики решат практис на сайте."
-              : "Частичных моков пока нет. Добавьте во вкладке «Моки»: «+ Мок» → вид «Partial mock»."}
+              : "Частичных моков пока нет. Добавьте во вкладке «Внести»: «+ Мок» → вид «Partial mock»."}
         </p>
       ) : null}
       <div className="sp-glass overflow-x-auto rounded-3xl border pb-3">
@@ -449,7 +563,7 @@ function Overview({
             <tr className="text-left text-xs uppercase tracking-[0.1em] text-muted">
               {/* ширины ученика, ДЗ и посещений одинаковые на всех вкладках — колонки не прыгают */}
               <th rowSpan={2} className="sticky left-0 z-10 w-60 min-w-[15rem] bg-[var(--card)] px-4 py-2 align-bottom font-normal">
-                Ученик
+                Student
               </th>
               <th rowSpan={2} className="w-20 min-w-[5rem] px-3 py-2 text-center align-bottom font-bold text-navy" title="Домашние задания: процент сделанных">
                 HW
@@ -495,6 +609,7 @@ function Overview({
                   <th key={m.id} className="min-w-[4.5rem] max-w-[8rem] px-3 pb-2 text-center align-bottom font-normal" title={`${m.title}${m.mock_date ? ` · ${fmtDay(m.mock_date)}` : ""}`}>
                     <span className="line-clamp-2 block text-xs font-semibold normal-case tracking-normal text-navy">{main}</span>
                     {sub ? <span className="block whitespace-nowrap text-[11px] normal-case tracking-normal text-muted">{sub}</span> : null}
+                    <MockDate mock={m} manager={manager} run={run} />
                   </th>
                 );
               })}
@@ -503,7 +618,8 @@ function Overview({
                 return (
                   <th key={m.id} className="min-w-[4.5rem] max-w-[8rem] px-3 pb-2 text-center align-bottom font-normal" title={`${m.title}${m.mock_date ? ` · ${fmtDay(m.mock_date)}` : ""}`}>
                     <span className="line-clamp-2 block text-xs font-semibold normal-case tracking-normal text-navy">{main}</span>
-                    <span className="block whitespace-nowrap text-[11px] normal-case tracking-normal text-muted">{sub || fmtDay(m.mock_date)}</span>
+                    {sub ? <span className="block whitespace-nowrap text-[11px] normal-case tracking-normal text-muted">{sub}</span> : null}
+                    <MockDate mock={m} manager={manager} run={run} />
                   </th>
                 );
               })}
@@ -566,6 +682,7 @@ function Overview({
                       <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: STATUS_DOT[status] }} />
                       {r.full_name}
                     </button>
+                    {classSchool(r) ? <span className="block pl-4 text-xs leading-4 text-muted">{classSchool(r)}</span> : null}
                   </td>
                   <td className="px-3 py-2.5 text-center">{pctBadge(st?.homework_pct)}</td>
                   <td className="px-3 py-2.5 text-center">{pctBadge(st?.attendance_pct)}</td>
@@ -624,14 +741,16 @@ function Overview({
                         if (b === null) return <span className="text-muted">—</span>;
                         const top = offs.find((o) => o.total === b)!;
                         return (
+                          <>
                           <span
                             className="inline-block rounded-md border border-navy/25 px-1.5 text-sm font-semibold leading-6 tabular-nums text-navy"
                             title={offs.map((o) => `${fmtDay(o.exam_date)}: ${o.total} (Verbal ${o.verbal}, Math ${o.math})`).join("\n")}
                           >
                             {b}
                             {offs.length > 1 ? <span className="ml-1 text-[10px] font-normal text-muted">×{offs.length}</span> : null}
-                            <span className="sr-only"> от {fmtDay(top.exam_date)}</span>
                           </span>
+                          <span className="block whitespace-nowrap text-[11px] leading-4 text-muted">{shortDay(top.exam_date)}</span>
+                          </>
                         );
                       })()}
                     </td>
@@ -648,6 +767,11 @@ function Overview({
                       >
                         {r.target_score ?? "—"}
                       </button>
+                      {r.sat_date ? (
+                        <span className="block whitespace-nowrap text-[11px] leading-4 text-muted" title="Дата, на которую ученик идёт сдавать SAT">
+                          SAT {shortDay(r.sat_date)}
+                        </span>
+                      ) : null}
                     </td>
                     </>
                   ) : null}
@@ -697,12 +821,14 @@ function Overview({
           </tfoot>
         </table>
       </div>
+      {stacked ? null : (
       <p className="text-xs text-muted">
         Практисы попадают в таблицу сами, когда ученики решают практис на сайте. Видны последние 10{hiddenPractices > 0 ? `, ещё ${hiddenPractices} — по кнопке «показать все»` : ""};
         в последней строке — средний результат группы: HW, Attendance, каждый мок и практис (практис — по первой попытке), лучший официальный SAT и цель (AIM). Моки: зелёный — выше прошлого мока ученика больше чем на 20, красный — ниже больше чем на 20, синий — примерно так же (±20), серый — первый мок;
         под плашкой — разница, с обводкой — лучший мок ученика. Практисы: 75%+ — зелёный, 50–74% — жёлтый, ниже 50% — красный.
-        Красная точка у имени — зона риска (посещаемость ниже 75%, ДЗ ниже 60% или балл упал). HW и Attendance ниже 90% — красной плашкой. SAT — лучший официальный результат (наведите — все даты). Нажмите на ученика — вся информация.
+        Красная точка у имени — зона риска (посещаемость ниже 75%, ДЗ ниже 60% или балл упал). HW и Attendance ниже 90% — красной плашкой. SAT — лучший официальный результат и дата экзамена (наведите — все даты). Под AIM — когда ученик сдаёт SAT. Нажмите на ученика — вся информация.
       </p>
+      )}
       {open ? (
         <StudentPanel
           key={open.student_id}
@@ -1343,7 +1469,7 @@ function ScoreEditor({
           <table className="w-full min-w-[520px] text-sm">
             <thead>
               <tr className="border-b border-white/[0.07] text-left text-xs uppercase tracking-[0.12em] text-muted">
-                <th className="px-4 py-2.5 font-normal">Ученик</th>
+                <th className="px-4 py-2.5 font-normal">Student</th>
                 {columns.map((c) => (
                   <th key={c} className="px-3 py-2.5 font-normal">
                     {c}
@@ -1548,7 +1674,7 @@ function GroupContacts({ roster, onClose }: { roster: { student_id: string; full
           <table className="w-full min-w-[640px] text-sm">
             <thead>
               <tr className="text-left text-xs uppercase tracking-[0.1em] text-muted">
-                <th className="py-1.5 pr-4 font-normal">Ученик</th>
+                <th className="py-1.5 pr-4 font-normal">Student</th>
                 <th className="py-1.5 pr-4 font-normal">Телефон ученика</th>
                 <th className="py-1.5 pr-4 font-normal">Родитель</th>
                 <th className="py-1.5 pr-4 font-normal">Телефон родителя</th>

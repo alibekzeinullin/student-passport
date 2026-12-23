@@ -114,7 +114,7 @@ with sync_playwright() as p:
 
     # 4. Ссылка «Практис по теме»
     page.goto(BASE + "/admin/results")
-    page.get_by_role("tab", name="Таблица группы").click()
+    page.get_by_role("tab", name="Смотреть").click()
     page.get_by_role("button", name=re.compile("Ссылки «Практис по теме»")).click()
     topic = sql("select t.name from practices p join sat_topics t on t.id=p.topic_id limit 1")
     page.get_by_label(f"Ссылка: {topic}").fill("https://example.com/practice")
@@ -122,8 +122,8 @@ with sync_playwright() as p:
     expect(page.get_by_text(f"Ссылка сохранена: {topic}")).to_be_visible()
     page.get_by_role("button", name=re.compile("Ссылки «Практис по теме»")).click()  # свернуть
     # официальный SAT вносит учитель — в карточке ученика
-    page.get_by_role("tab", name="Таблица группы").click()
-    page.locator("#res-group").select_option(label="SAT-3B")
+    page.get_by_role("tab", name="Смотреть").click()
+    page.locator("#res-group").get_by_role("button", name=re.compile("^SAT-3B")).click()
     page.locator("tr", has_text="Ахметов Тимур").first.get_by_role("button", name="Ахметов Тимур").click()
     page.get_by_role("button", name="+ Официальный SAT").click()
     page.locator("#of-verbal").fill("615")

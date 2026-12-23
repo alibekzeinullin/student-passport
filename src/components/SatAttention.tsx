@@ -12,6 +12,8 @@ const TITLES: Record<AttentionRow["kind"], string> = {
   missed: "Пропустили тему",
 };
 
+const LIMIT = 8;
+
 /**
  * «Требует внимания» для учителей SAT — по своим группам (у руководителя и старшего — по всем).
  * hide — какие виды не показывать (например, неотмеченные занятия, если на странице уже есть свой блок).
@@ -32,6 +34,7 @@ export function SatAttention({
 }) {
   const [rows, setRows] = useState<AttentionRow[] | null>(null);
   const [open, setOpen] = useState(true);
+  const [full, setFull] = useState<AttentionRow["kind"][]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -67,7 +70,7 @@ export function SatAttention({
               <ul className="mt-1.5 space-y-1.5 text-sm">
                 {list
                   .filter((r) => r.kind === k)
-                  .slice(0, 8)
+                  .slice(0, full.includes(k) ? undefined : LIMIT)
                   .map((r, i) => (
                     <li key={`${k}-${r.ref_id ?? r.student_id}-${i}`} className="leading-snug">
                       {k === "missed" ? (
@@ -83,9 +86,17 @@ export function SatAttention({
                           </span>
                         </button>
                       ) : k === "risk" ? (
-                        <Link href="/admin/results" className="text-navy hover:underline">
-                          {r.student_name}
-                          <span className="text-muted"> · {r.group_name} · {r.detail}</span>
+                        <Link
+                          href={r.student_id ? `/admin/results?group=${r.group_id}&student=${r.student_id}` : "/admin/groups"}
+                          className="group block text-navy"
+                        >
+                          <span className="font-semibold group-hover:underline">{r.student_name ?? r.group_name}</span>
+                          {r.student_name ? <span className="text-muted"> · {r.group_name}</span> : null}
+                          {(r.reasons ?? [r.detail]).map((x) => (
+                            <span key={x} className="block text-[13px] text-muted">
+                              {x}
+                            </span>
+                          ))}
                         </Link>
                       ) : k === "test_review" ? (
                         <Link href={`/admin/tests/${r.ref_id}`} className="text-navy hover:underline">
@@ -108,6 +119,15 @@ export function SatAttention({
                     </li>
                   ))}
               </ul>
+              {list.filter((r) => r.kind === k).length > LIMIT ? (
+                <button
+                  type="button"
+                  onClick={() => setFull((p) => (p.includes(k) ? p.filter((x) => x !== k) : [...p, k]))}
+                  className="mt-1.5 text-xs text-muted hover:text-navy hover:underline"
+                >
+                  {full.includes(k) ? "Свернуть" : `Показать ещё ${list.filter((r) => r.kind === k).length - LIMIT}`}
+                </button>
+              ) : null}
             </div>
           ))}
         </div>

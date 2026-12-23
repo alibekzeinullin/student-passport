@@ -94,7 +94,7 @@ with sync_playwright() as p:
     page.goto(BASE + "/admin/results")
     sel = page.locator("#res-group")
     expect(sel).to_be_visible()
-    sel.select_option(value=G)
+    sel.locator(f'[data-group="{G}"]').click()
     page.get_by_role("button", name="Ахметов Тимур").first.click()
     box = page.get_by_role("region", name="Сильные стороны и точки роста")
     expect(box.get_by_role("button", name="Math", exact=True)).to_have_attribute("aria-pressed", "true")

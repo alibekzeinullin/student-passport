@@ -87,7 +87,7 @@ with sync_playwright() as p:
     page.wait_for_url(BASE + "/admin")
     # 1. Карточка ученика: сводка и черновик
     page.goto(BASE + "/admin/results")
-    page.locator("#res-group").select_option(label="SAT-3B")
+    page.locator("#res-group").get_by_role("button", name=re.compile("^SAT-3B")).click()
     page.locator("tr", has_text="Ахметов Тимур").first.get_by_role("button", name="Ахметов Тимур").click()
     expect(page.get_by_text("Сводка ", exact=False).first).to_be_visible()
     expect(page.get_by_text("Последний результат").first).to_be_visible()

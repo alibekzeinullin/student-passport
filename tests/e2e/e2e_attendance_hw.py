@@ -65,7 +65,7 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Войти").click()
     page.wait_for_url(re.compile(r"/admin"))
     page.goto(BASE + "/admin/results")
-    page.locator("select", has=page.locator("option", has_text="ATT-OLD")).first.select_option(label="ATT")
+    page.locator("#res-group").get_by_role("button", name="ATT", exact=True).click()
     page.get_by_role("tab", name="Attendance & HW").click()
     table = page.locator("table").first
     expect(table.get_by_text("Аттест Первый")).to_be_visible()

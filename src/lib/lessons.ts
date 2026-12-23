@@ -491,6 +491,99 @@ export interface AttentionRow {
   student_id: string | null;
   student_name: string | null;
   detail: string;
+  /** зона риска: причины по пунктам — что пропустил, какой мок упал */
+  reasons?: string[];
+}
+
+const plural = (n: number, one: string, few: string, many: string) =>
+  n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many;
+const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${Math.abs(n)}`;
+
+/**
+ * Зона риска понятным языком. База (sat_attention) отвечает, кто в риске; здесь добираем подробности:
+ * какие занятия пропущены, на каком моке и по какому предмету упал балл.
+ * «Нет цели / даты SAT» — не риск ученика, а незаполненные данные: одной строкой на группу.
+ */
+async function explainRisk(rows: AttentionRow[]): Promise<AttentionRow[]> {
+  const risk = rows.filter((r) => r.kind === "risk" && r.student_id);
+  if (!risk.length) return [];
+  const supabase = createClient();
+  const absentIds = risk.filter((r) => r.detail.includes("пропуска подряд")).map((r) => r.student_id as string);
+  const mockIds = risk.filter((r) => r.detail.includes("мок упал")).map((r) => r.student_id as string);
+  type MarkJoin = { student_id: string; attendance: string; lessons: { group_id: string; lesson_date: string; starts_at: string; title: string; topic: string } };
+  type MockJoin = { student_id: string; total: number; verbal: number | null; math: number | null; mocks: { title: string; mock_date: string | null; created_at: string } };
+  const since = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10);
+  const [ab, mk, ro] = await Promise.all([
+    absentIds.length
+      ? supabase
+          .from("lesson_marks")
+          .select("student_id, attendance, lessons!inner(group_id, lesson_date, starts_at, title, topic, kind)")
+          .in("student_id", absentIds)
+          .eq("attendance", "absent")
+          .eq("lessons.kind", "lesson")
+          .gte("lessons.lesson_date", since)
+      : Promise.resolve({ data: [] }),
+    mockIds.length
+      ? supabase
+          .from("mock_results")
+          .select("student_id, total, verbal, math, mocks!inner(title, mock_date, created_at, kind)")
+          .in("student_id", mockIds)
+          .eq("mocks.kind", "full")
+          .not("total", "is", null)
+      : Promise.resolve({ data: [] }),
+    supabase.rpc("sat_roster"),
+  ]);
+  const absences = (ab.data as unknown as MarkJoin[]) ?? [];
+  const mocks = (mk.data as unknown as MockJoin[]) ?? [];
+  const size = new Map<string, number>();
+  ((ro.data as { group_id: string | null }[]) ?? []).forEach((x) => x.group_id && size.set(x.group_id, (size.get(x.group_id) ?? 0) + 1));
+
+  const absentReason = (r: AttentionRow): string => {
+    const last = absences
+      .filter((m) => m.student_id === r.student_id && m.lessons.group_id === r.group_id)
+      .sort((a, b) => `${b.lessons.lesson_date}${b.lessons.starts_at}`.localeCompare(`${a.lessons.lesson_date}${a.lessons.starts_at}`))
+      .slice(0, 2)
+      .reverse()
+      .map((m) => m.lessons);
+    if (last.length < 2) return "пропустил(а) два последних занятия подряд";
+    const what = (l: MarkJoin["lessons"]) => `${l.title || "занятие"}${l.topic ? ` (${l.topic})` : ""}`;
+    return last[0].lesson_date === last[1].lesson_date
+      ? `не был(а) ${fmtDay(last[0].lesson_date)}: ${what(last[0])} и ${what(last[1])}`
+      : `пропустил(а) подряд: ${last.map((l) => `${fmtDay(l.lesson_date)} — ${what(l)}`).join("; ")}`;
+  };
+  const mockReason = (r: AttentionRow): string => {
+    const [cur, prev] = mocks
+      .filter((m) => m.student_id === r.student_id)
+      .sort((a, b) => (b.mocks.mock_date ?? b.mocks.created_at).localeCompare(a.mocks.mock_date ?? a.mocks.created_at));
+    if (!cur || !prev) return "балл на последнем моке ниже прошлого";
+    const name = (m: MockJoin) => m.mocks.title.split("·")[0].trim();
+    const parts = ([["Verbal", cur.verbal, prev.verbal], ["Math", cur.math, prev.math]] as const)
+      .filter(([, a, b]) => a !== null && b !== null)
+      .map(([s, a, b]) => `${s} ${signed((a as number) - (b as number))}`)
+      .join(", ");
+    return `${name(cur)}${cur.mocks.mock_date ? ` (${fmtDay(cur.mocks.mock_date)})` : ""}: ${cur.total} — на ${prev.total - cur.total} ниже, чем ${name(prev)} (${prev.total})${parts ? `. ${parts}` : ""}`;
+  };
+
+  const out: AttentionRow[] = [];
+  const noGoal = new Map<string, { row: AttentionRow; target: string[]; date: string[] }>();
+  risk.forEach((r) => {
+    const reasons: string[] = [];
+    if (r.detail.includes("пропуска подряд")) reasons.push(absentReason(r));
+    if (r.detail.includes("мок упал")) reasons.push(mockReason(r));
+    if (reasons.length) out.push({ ...r, detail: reasons.join("; "), reasons });
+    const g = noGoal.get(r.group_id) ?? { row: r, target: [], date: [] };
+    if (/нет .*цели/.test(r.detail)) g.target.push(r.student_name ?? "");
+    if (r.detail.includes("даты SAT")) g.date.push(r.student_name ?? "");
+    noGoal.set(r.group_id, g);
+  });
+  noGoal.forEach(({ row, target, date }) => {
+    const n = size.get(row.group_id) ?? 0;
+    const line = (what: string, names: string[]) =>
+      names.length >= n && n > 1 ? `у всей группы нет ${what} (${n} ${plural(n, "ученик", "ученика", "учеников")})` : `нет ${what}: ${names.join(", ")}`;
+    const reasons = [target.length ? line("цели", target) : "", date.length ? line("даты SAT", date) : ""].filter(Boolean);
+    if (reasons.length) out.push({ ...row, student_id: null, student_name: null, detail: reasons.join("; "), reasons });
+  });
+  return out;
 }
 
 export async function loadSatAttention(today: string): Promise<AttentionRow[]> {
@@ -513,7 +606,7 @@ export async function loadSatAttention(today: string): Promise<AttentionRow[]> {
         student_name: m.student_name,
         detail: m.topic,
       }));
-  return [...rows, ...extra];
+  return [...rows.filter((r) => r.kind !== "risk"), ...(await explainRisk(rows)), ...extra];
 }
 
 /** Кто отмечен «был / опоздал» на сегодняшнем занятии группы — чтобы сразу допустить их к тесту. */

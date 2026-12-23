@@ -141,7 +141,7 @@ with sync_playwright() as p:
 
     # 4. Сотрудник видит историю в карточке ученика
     page.get_by_role("link", name="Результаты").click()
-    page.locator("#res-group").select_option(page.locator("#res-group option", has_text="SAT-3B").get_attribute("value"))
+    page.locator("#res-group").get_by_role("button", name=re.compile("^SAT-3B")).click()
     page.locator("tr", has_text="Ахметов Тимур").first.get_by_role("button", name="Ахметов Тимур").click()
     expect(page.get_by_text("Разобрали Words in Context, нужен словарь")).to_be_visible()
     ok(True, "обратная связь видна в карточке ученика")

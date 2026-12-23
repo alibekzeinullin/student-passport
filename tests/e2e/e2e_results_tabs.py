@@ -74,7 +74,7 @@ with sync_playwright() as p:
 
     # 1. Частичный мок заводится во вкладке «Моки»
     page.goto(BASE + "/admin/results")
-    page.get_by_role("tab", name="Моки").click()
+    page.get_by_role("tab", name="Внести").click()
     page.get_by_role("button", name="+ Мок").click()
     page.locator("#nm-kind").select_option("partial")
     ok(page.locator("#nm-title").input_value().startswith("Partial"), "для частичного мока название по умолчанию «Partial N»")
@@ -88,8 +88,8 @@ with sync_playwright() as p:
 
     # 2. Таблица группы — три вкладки
     page.reload()
-    page.get_by_role("tab", name="Таблица группы").click()
-    page.locator("#res-group").select_option(value=G)
+    page.get_by_role("tab", name="Смотреть").click()
+    page.locator(f'#res-group [data-group="{G}"]').click()
     tabs = page.get_by_role("tablist", name="Вид результатов")
     expect(tabs.get_by_role("tab")).to_have_count(4)
     ok(tabs.get_by_role("tab", name=re.compile("^Mock Tests")).get_attribute("aria-selected") == "true", "по умолчанию открыты Mock Tests")
@@ -113,7 +113,7 @@ with sync_playwright() as p:
     # 4. Заметки «Неделя N · …» — в блоке Office hours, не в комментариях
     sql(f"insert into sat_comments (student_id, visibility, body, section, author_name) values ('{TIMUR}', 'team', 'Неделя 99 · Verbal' || chr(10) || '- заметка с office hours', 'office_hours', 'Касым ұстаз')")
     page.reload()
-    page.locator("#res-group").select_option(value=G)
+    page.locator(f'#res-group [data-group="{G}"]').click()
     page.locator("tbody tr", has_text="Ахметов Тимур").get_by_role("button", name="Ахметов Тимур").click()
     oh = page.locator("div", has=page.get_by_text(re.compile("^Office hours"))).filter(has_text="Неделя 99 · Verbal").last
     expect(oh).to_be_visible()
@@ -150,7 +150,7 @@ with sync_playwright() as p:
     got = sql("select m.kind || '|' || coalesce(r.verbal::text, '-') || '|' || coalesce(r.math::text, '-') from mocks m join mock_results r on r.mock_id = m.id where m.title = 'PM E2E (онлайн)'")
     ok(code == 200 and got == "partial|500|-", f"partial mock с сайта сам попал в результаты (без одобрений): вид partial, Verbal 1/2 → 500, Math пусто ({code} {got} {body[:200]})")
     page.reload()
-    page.locator("#res-group").select_option(value=G)
+    page.locator(f'#res-group [data-group="{G}"]').click()
     page.get_by_role("tablist", name="Вид результатов").get_by_role("tab", name=re.compile("Partial Mock Tests")).click()
     expect(page.get_by_role("columnheader", name=re.compile("PM E2E"))).to_be_visible()
     expect(page.locator("tbody tr", has_text="Ахметов Тимур").get_by_text("V 500")).to_be_visible()

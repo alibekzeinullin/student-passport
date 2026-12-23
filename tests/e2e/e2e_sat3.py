@@ -57,7 +57,7 @@ with sync_playwright() as p:
     expect(page.get_by_role("heading", name="Результаты")).to_be_visible()
 
     # 1. Моки: ручной ввод и вставка из таблицы
-    page.get_by_role("tab", name="Моки").click()
+    page.get_by_role("tab", name="Внести").click()
     page.locator("#mock-stream").select_option(label="Поток 3")
     create_mock(page, "Mock 1", TODAY - timedelta(days=21))
     create_mock(page, "Mock 2", TODAY)
@@ -96,8 +96,8 @@ with sync_playwright() as p:
     page.reload()
 
     # 3. Таблица группы и комментарии
-    page.get_by_role("tab", name="Таблица группы").click()
-    page.locator("#res-group").select_option(label="SAT-3B")
+    page.get_by_role("tab", name="Смотреть").click()
+    page.locator("#res-group").get_by_role("button", name=re.compile("^SAT-3B")).click()
     timur = page.locator("tr", has_text="Ахметов Тимур")
     expect(timur.get_by_text("1190")).to_be_visible()
     avg = page.locator("tfoot tr", has_text="Среднее по группе")
@@ -180,7 +180,7 @@ with sync_playwright() as p:
     login(page, "erlan.saparov", "Erlan-New-2026")
     page.wait_for_url(BASE + "/admin/lessons")
     page.get_by_role("link", name="Результаты").click()
-    page.get_by_role("tab", name="Моки").click()
+    page.get_by_role("tab", name="Внести").click()
     ok(page.get_by_role("button", name="+ Мок").count() == 0, "учитель не создаёт моки")
     page.get_by_role("button", name=re.compile("^Mock 2")).click()
     ok(page.get_by_label("Verbal: Ахметов Тимур").is_enabled(), "учитель вносит баллы ученикам своей группы")
