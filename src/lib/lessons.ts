@@ -519,7 +519,7 @@ async function explainRisk(rows: AttentionRow[]): Promise<AttentionRow[]> {
           .from("lesson_marks")
           .select("student_id, attendance, lessons!inner(group_id, lesson_date, starts_at, title, topic, kind)")
           .in("student_id", absentIds)
-          .eq("attendance", "absent")
+          .not("attendance", "is", null)
           .eq("lessons.kind", "lesson")
           .gte("lessons.lesson_date", since)
       : Promise.resolve({ data: [] }),
@@ -533,23 +533,25 @@ async function explainRisk(rows: AttentionRow[]): Promise<AttentionRow[]> {
       : Promise.resolve({ data: [] }),
     supabase.rpc("sat_roster"),
   ]);
-  const absences = (ab.data as unknown as MarkJoin[]) ?? [];
+  const marks = (ab.data as unknown as MarkJoin[]) ?? [];
   const mocks = (mk.data as unknown as MockJoin[]) ?? [];
   const size = new Map<string, number>();
   ((ro.data as { group_id: string | null }[]) ?? []).forEach((x) => x.group_id && size.set(x.group_id, (size.get(x.group_id) ?? 0) + 1));
 
   const absentReason = (r: AttentionRow): string => {
-    const last = absences
+    // вся серия пропусков с последнего занятия назад, по дням: «2 дня подряд: пн — Verbal, Math; ср — Verbal, Math»
+    const all = marks
       .filter((m) => m.student_id === r.student_id && m.lessons.group_id === r.group_id)
-      .sort((a, b) => `${b.lessons.lesson_date}${b.lessons.starts_at}`.localeCompare(`${a.lessons.lesson_date}${a.lessons.starts_at}`))
-      .slice(0, 2)
-      .reverse()
-      .map((m) => m.lessons);
-    if (last.length < 2) return "пропустил(а) два последних занятия подряд";
-    const what = (l: MarkJoin["lessons"]) => `${l.title || "занятие"}${l.topic ? ` (${l.topic})` : ""}`;
-    return last[0].lesson_date === last[1].lesson_date
-      ? `не был(а) ${fmtDay(last[0].lesson_date)}: ${what(last[0])} и ${what(last[1])}`
-      : `пропустил(а) подряд: ${last.map((l) => `${fmtDay(l.lesson_date)} — ${what(l)}`).join("; ")}`;
+      .sort((a, b) => `${b.lessons.lesson_date}${b.lessons.starts_at}`.localeCompare(`${a.lessons.lesson_date}${a.lessons.starts_at}`));
+    const end = all.findIndex((m) => m.attendance !== "absent");
+    const streak = (end < 0 ? all : all.slice(0, end)).reverse();
+    if (streak.length < 2) return "пропустил(а) два последних занятия подряд";
+    const days = new Map<string, string[]>();
+    streak.forEach(({ lessons: l }) => {
+      days.set(l.lesson_date, [...(days.get(l.lesson_date) ?? []), `${l.title || "занятие"}${l.topic ? ` (${l.topic})` : ""}`]);
+    });
+    const list = [...days].map(([d, what]) => `${fmtDay(d)} — ${what.join(", ")}`).join("; ");
+    return `пропустил(а) ${streak.length} ${plural(streak.length, "занятие", "занятия", "занятий")} подряд: ${list}`;
   };
   const mockReason = (r: AttentionRow): string => {
     const [cur, prev] = mocks
