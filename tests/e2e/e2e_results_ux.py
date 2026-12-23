@@ -64,7 +64,7 @@ with sync_playwright() as p:
     expect(adia).to_be_visible()
     t = adia.inner_text()
     ok("Verbal (Boundaries)" in t and "Math (Circles)" in t, "видно, какие занятия пропущены и с какой темой")
-    ok("UX Mock 2: 1000 — на 60 ниже, чем UX Mock 1 (1060). Verbal −20, Math −40" in t, "видно, какой мок упал, на сколько и по какому предмету")
+    ok("2 занятия подряд" in t and "UX Mock 2: 1000 — на 60 ниже, чем UX Mock 1 (1060). Verbal −20, Math −40" in t, "видно, какой мок упал, на сколько и по какому предмету")
     ok("нет" not in t.lower().split("math")[0], "у ученика — только его причины")
     uxb = att.locator("li", has_text="UXB")
     ok(uxb.count() == 1 and "у всей группы нет цели (2 ученика)" in uxb.inner_text(), "нет цели у всей группы — одной строкой")
