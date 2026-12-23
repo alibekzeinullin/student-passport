@@ -21,6 +21,10 @@ import { ParentEssays } from "@/components/essays/ParentEssays";
 import { GoalsBlock } from "@/components/GoalsBlock";
 import { PortfolioView } from "@/components/PortfolioView";
 import { ParentHomework } from "@/components/homework/ParentHomework";
+import { CambridgeCard } from "@/components/CambridgeCard";
+import { CareerBlock } from "@/components/career/CareerBlock";
+import { ActivitiesHonors } from "@/components/ActivitiesHonors";
+import { SkillsBoard } from "@/components/SkillsBoard";
 
 export default function ParentHubPage({
   params,
@@ -112,6 +116,23 @@ export default function ParentHubPage({
       <StudentOverview student={student} mode="parent" parentToken={studentToken} />
 
       <TermGradesChart student={student} mode="parent" parentToken={studentToken} />
+
+      <CambridgeCard scores={student.testScores} />
+
+      <section>
+        <p className="mb-3 text-[11px] font-medium uppercase tracking-[0.16em] text-gold">Кем хочет стать</p>
+        <CareerBlock student={student} mode="parent" />
+      </section>
+
+      <section>
+        <p className="mb-3 text-[11px] font-medium uppercase tracking-[0.16em] text-gold">Activities и Honors</p>
+        <ActivitiesHonors studentId={student.id} mode="parent" parentToken={studentToken} />
+      </section>
+
+      <section>
+        <p className="mb-3 text-[11px] font-medium uppercase tracking-[0.16em] text-gold">Навыки</p>
+        <SkillsBoard skills={student.skills} mode="parent" />
+      </section>
 
       <ParentEssays token={studentToken} />
 

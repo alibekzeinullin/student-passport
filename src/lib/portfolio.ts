@@ -38,6 +38,56 @@ export interface PortfolioItem {
   mentor_comment: string;
   sort: number;
   created_at: string;
+  /** Activities или Honors (Common App) */
+  kind?: PortfolioKind;
+  /** Классы, в которые шла активность / получена награда */
+  grade_levels?: number[] | null;
+  /** Когда: в учебное время, на каникулах, весь год */
+  timing?: ActivityTiming | null;
+  /** Уровень награды */
+  recognition?: HonorLevel | null;
+  /** Оценка ментора для Honors: сильное / среднее */
+  strength?: HonorStrength | null;
+}
+
+export type PortfolioKind = "activity" | "honor";
+export type ActivityTiming = "school" | "break" | "all_year";
+export type HonorLevel = "school" | "regional" | "national" | "international";
+export type HonorStrength = "strong" | "medium";
+
+export const ACTIVITY_LIMIT = 10;
+export const HONOR_LIMIT = 5;
+export const GRADE_LEVELS = [8, 9, 10, 11, 12];
+
+export const TIMING_LABELS: Record<ActivityTiming, string> = {
+  school: "в учебное время",
+  break: "на каникулах",
+  all_year: "весь год",
+};
+
+export const HONOR_LEVEL_LABELS: Record<HonorLevel, string> = {
+  school: "Школа",
+  regional: "Город / регион",
+  national: "Страна",
+  international: "Мир",
+};
+
+export const HONOR_STRENGTH_LABELS: Record<HonorStrength, string> = {
+  strong: "сильное",
+  medium: "среднее",
+};
+
+/** Activities или Honors: записи без kind считаем по категории (награды — Honors). */
+export function kindOf(i: Pick<PortfolioItem, "kind" | "category">): PortfolioKind {
+  return i.kind ?? (i.category === "award" ? "honor" : "activity");
+}
+
+export function gradesLabel(levels: number[] | null | undefined): string {
+  if (!levels || levels.length === 0) return "";
+  const sorted = [...levels].sort((a, b) => a - b);
+  const contiguous = sorted.every((v, i) => i === 0 || v === sorted[i - 1] + 1);
+  if (sorted.length > 1 && contiguous) return `${sorted[0]}–${sorted.at(-1)} класс`;
+  return `${sorted.join(", ")} класс`;
 }
 
 /** Строка портфолио — и ручная, и собранная сайтом сама. */
@@ -71,7 +121,10 @@ export async function loadPortfolioByParentToken(token: string): Promise<Portfol
   return (data as PortfolioItem[]) ?? [];
 }
 
-export type PortfolioDraft = Omit<PortfolioItem, "id" | "status" | "mentor_comment" | "sort" | "created_at"> & { id?: string };
+export type PortfolioDraft = Omit<PortfolioItem, "id" | "status" | "mentor_comment" | "sort" | "created_at" | "strength"> & {
+  id?: string;
+  sort?: number;
+};
 
 export async function savePortfolioItem(item: PortfolioDraft) {
   const row = {
@@ -86,6 +139,11 @@ export async function savePortfolioItem(item: PortfolioDraft) {
     hours_per_week: item.hours_per_week,
     weeks_per_year: item.weeks_per_year,
     link: item.link.trim(),
+    ...(item.kind ? { kind: item.kind } : {}),
+    ...(item.grade_levels !== undefined ? { grade_levels: item.grade_levels } : {}),
+    ...(item.timing !== undefined ? { timing: item.timing } : {}),
+    ...(item.recognition !== undefined ? { recognition: item.recognition } : {}),
+    ...(item.id ? {} : { sort: item.sort ?? 0 }),
   };
   const supabase = createClient();
   const { error } = item.id ? await supabase.from("portfolio_items").update(row).eq("id", item.id) : await supabase.from("portfolio_items").insert(row);
@@ -95,6 +153,21 @@ export async function savePortfolioItem(item: PortfolioDraft) {
 /** Ментор: подтвердить / вернуть на доработку с комментарием. */
 export async function reviewPortfolioItem(id: string, status: PortfolioStatus, comment: string) {
   const { error } = await createClient().from("portfolio_items").update({ status, mentor_comment: comment.trim() }).eq("id", id);
+  fail(error);
+}
+
+/** Порядок по приоритету: sort = позиция в списке. */
+export async function setPortfolioOrder(ids: string[]) {
+  const supabase = createClient();
+  for (const [index, id] of ids.entries()) {
+    const { error } = await supabase.from("portfolio_items").update({ sort: index }).eq("id", id);
+    fail(error);
+  }
+}
+
+/** Ментор: пометка Honors «сильное / среднее». */
+export async function setHonorStrength(id: string, strength: HonorStrength | null) {
+  const { error } = await createClient().from("portfolio_items").update({ strength }).eq("id", id);
   fail(error);
 }
 

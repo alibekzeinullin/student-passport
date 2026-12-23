@@ -183,6 +183,7 @@ export const INITIAL_STUDENTS: StudentProfile[] = [
           "Чувствую прогресс в организации времени, хочу больше уверенности в writing.",
       },
     ],
+    career: { directions: [], history: [], entrance: null },
     visionMap: {
       academicYear: "2026–2027",
       yearlyFocus:
@@ -392,6 +393,7 @@ export const INITIAL_STUDENTS: StudentProfile[] = [
       },
     ],
     monthlyProgressReviews: [],
+    career: { directions: [], history: [], entrance: null },
     visionMap: createEmptyVisionMap(),
   },
   {
@@ -476,6 +478,7 @@ export const INITIAL_STUDENTS: StudentProfile[] = [
       },
     ],
     monthlyProgressReviews: [],
+    career: { directions: [], history: [], entrance: null },
     visionMap: createEmptyVisionMap(),
   },
 ];

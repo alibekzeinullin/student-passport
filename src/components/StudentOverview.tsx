@@ -36,16 +36,9 @@ import {
   peekFetchMeetingsForStudent,
   type Meeting,
 } from "@/lib/meetings";
-import {
-  attendanceStreak,
-  computeBadges,
-  recentAttendance,
-} from "@/lib/achievements";
+import { attendanceStreak, recentAttendance } from "@/lib/achievements";
 import { useCountUp } from "@/lib/use-count-up";
 import { fetchSubmissions, fetchSubmissionsByParentToken, peekSubmissions, type EssaySubmission } from "@/lib/essays";
-import { fetchBookReports, fetchBookReportsByParentToken, peekBookReports, type BookReport } from "@/lib/book-reports";
-import { fetchTermGrades, fetchTermGradesByParentToken, type TermGrade } from "@/lib/term-grades";
-import { BadgesPanel } from "@/components/BadgesPanel";
 import { fetchWorks, peekWorks, type StudentWork } from "@/lib/works";
 import { buildStudentTodos, type StudentTodo, type TodoHomework } from "@/lib/student-todos";
 import { loadParentHomework, loadStudentTasks, onHomeworkChanged } from "@/lib/homework";
@@ -92,12 +85,7 @@ export function StudentOverview({
   const [essays, setEssays] = useState<EssaySubmission[] | null>(() =>
     mode !== "parent" ? (peekSubmissions(student.id) ?? null) : null,
   );
-  const [grades, setGrades] = useState<TermGrade[] | null>(null);
-  const [bookReports, setBookReports] = useState<BookReport[] | null>(() =>
-    mode !== "parent" ? (peekBookReports(student.id) ?? null) : null,
-  );
   const [works, setWorks] = useState<StudentWork[] | null>(() => (mode === "student" ? (peekWorks(student.id) ?? null) : null));
-  const [extrasReady, setExtrasReady] = useState(false);
   const [homework, setHomework] = useState<TodoHomework[] | null>(null);
 
   const load = useCallback(async () => {
@@ -153,18 +141,11 @@ export function StudentOverview({
       );
     void loadHw();
     const offHw = onHomeworkChanged(() => void loadHw());
-    // Эссе и оценки — для достижений (и задач ученика)
-    void Promise.allSettled([
-      mode === "parent" ? fetchSubmissionsByParentToken(parentToken ?? "") : fetchSubmissions(student.id),
-      mode === "parent" ? fetchTermGradesByParentToken(parentToken ?? "") : fetchTermGrades(student.id),
-      mode === "parent" ? fetchBookReportsByParentToken(parentToken ?? "") : fetchBookReports(student.id),
-    ]).then(([e, g, b]) => {
-      if (cancelled) return;
-      if (e.status === "fulfilled") setEssays(e.value);
-      if (g.status === "fulfilled") setGrades(g.value);
-      if (b.status === "fulfilled") setBookReports(b.value);
-      setExtrasReady(true);
-    });
+    // Эссе — для задач ученика
+    (mode === "parent" ? fetchSubmissionsByParentToken(parentToken ?? "") : fetchSubmissions(student.id)).then(
+      (e) => !cancelled && setEssays(e),
+      () => undefined,
+    );
     return () => {
       cancelled = true;
       offHw();
@@ -298,16 +279,7 @@ export function StudentOverview({
         </div>
       </section>
 
-      <MotivationCard
-        student={student}
-        meetings={meetings}
-        deadlines={deadlines}
-        essays={essays}
-        bookReports={bookReports}
-        grades={grades}
-        ready={loaded && extrasReady}
-        mode={mode}
-      />
+      <MotivationCard student={student} meetings={meetings} />
     </div>
     </div>
   );
@@ -798,25 +770,12 @@ const SQUARE: Record<string, string> = {
 function MotivationCard({
   student,
   meetings,
-  deadlines,
-  essays,
-  grades,
-  bookReports,
-  ready,
-  mode,
 }: {
   student: StudentProfile;
   meetings: Meeting[];
-  deadlines: Deadline[];
-  essays: EssaySubmission[] | null;
-  grades: TermGrade[] | null;
-  bookReports: BookReport[] | null;
-  ready: boolean;
-  mode: Mode;
 }) {
   const streak = attendanceStreak(meetings);
   const squares = recentAttendance(meetings, 10);
-  const badges = computeBadges(student, meetings, deadlines, { essays, grades, bookReports });
   const progress = useCountUp(1200, 300, `streak-${student.id}`);
 
   return (
@@ -850,8 +809,6 @@ function MotivationCard({
           <p className="mt-2 text-sm text-muted">Серия начнётся с первой встречи.</p>
         )}
       </div>
-
-      <BadgesPanel badges={badges} studentId={student.id} ready={ready} celebrate={mode === "student"} />
     </aside>
   );
 }

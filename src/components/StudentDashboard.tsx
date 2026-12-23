@@ -8,7 +8,10 @@ import { ScoreCircles } from "@/components/ScoreCircles";
 import { TestScoresCard } from "@/components/TestScoresCard";
 import { AcademicActivityTable } from "@/components/AcademicActivityTable";
 import { BooksTable } from "@/components/BooksTable";
-import { SkillChips } from "@/components/SkillChips";
+import { SkillsBoard } from "@/components/SkillsBoard";
+import { CambridgeCard } from "@/components/CambridgeCard";
+import { CareerBlock } from "@/components/career/CareerBlock";
+import { ActivitiesHonors } from "@/components/ActivitiesHonors";
 import { MeetingsJournal } from "@/components/MeetingsJournal";
 import { MeetingBrief } from "@/components/MeetingBrief";
 import { GoalsBlock } from "@/components/GoalsBlock";
@@ -252,6 +255,11 @@ export function StudentDashboard({
                   : undefined
               }
             />
+            <CambridgeCard
+              scores={student.testScores}
+              editable={perms.canEditTestScores}
+              onChange={perms.canEditTestScores ? (testScores) => patchStudent({ testScores }) : undefined}
+            />
             <TestScoresCard
               scores={student.testScores}
               editable={perms.canEditTestScores}
@@ -275,10 +283,34 @@ export function StudentDashboard({
         </Section>
       </ZoneBand>
 
+      <ZoneBand tone="other">
+        <Section
+          id="sec-career"
+          number="2"
+          title="Кем я хочу стать"
+          description="Направления и специальности, входные тесты, возможности по направлению"
+        >
+          <CareerBlock
+            student={student}
+            mode={accessMode}
+            onChange={accessMode === "parent" ? undefined : (career) => patchStudent({ career })}
+          />
+        </Section>
+
+        <Section
+          id="sec-activities"
+          number="3"
+          title="Activities и Honors"
+          description="Активности и награды в формате Common App — самое важное сверху"
+        >
+          <ActivitiesHonors studentId={studentId} mode={accessMode} parentToken={student.parentAccessToken} />
+        </Section>
+      </ZoneBand>
+
       <ZoneBand tone="growth">
         <Section
           id="sec-books"
-          number="2"
+          number="4"
           title="Книги"
           description="Список чтения, отзывы и книжный рейтинг"
         >
@@ -296,11 +328,10 @@ export function StudentDashboard({
           />
         </Section>
 
-        <Section id="sec-skills" number="3" title="Навыки" description="Отмечай, какие навыки уже прокачиваешь">
-          <SkillChips
+        <Section id="sec-skills" number="5" title="Навыки" description="Самооценка, оценка ментора и доказательства — 2 раза в год">
+          <SkillsBoard
             skills={student.skills}
-            editable={perms.canEditSkills}
-            canManage={accessMode === "admin"}
+            mode={accessMode}
             onChange={perms.canEditSkills ? (skills) => patchStudent({ skills }) : undefined}
           />
         </Section>
