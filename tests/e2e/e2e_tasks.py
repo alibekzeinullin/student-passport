@@ -3,6 +3,7 @@ import json
 import os
 import re
 import subprocess
+import urllib.parse
 import urllib.request
 from playwright.sync_api import sync_playwright, expect
 
@@ -46,6 +47,17 @@ def call(path: str, body: dict, token: str | None = None) -> tuple[int, str]:
         return e.code, e.read().decode()
 
 
+def send(method: str, path: str, body: dict | None, token: str) -> int:
+    import ssl
+    ctx = ssl.create_default_context(cafile=E2E_DIR + "/cert.pem")
+    h = {"apikey": anon(), "authorization": "Bearer " + token, "content-type": "application/json"}
+    req = urllib.request.Request(API + path, data=json.dumps(body).encode() if body else None, headers=h, method=method)
+    try:
+        return urllib.request.urlopen(req, context=ctx).status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+
 def login(page, name: str, pw: str):
     page.goto(BASE + "/")
     page.get_by_placeholder("aylin.duysenova или you@email.com").fill(name)
@@ -67,7 +79,8 @@ def get(path: str, token: str) -> tuple[int, str]:
 
 
 T = "E2E задача " + str(__import__("time").time_ns() % 100000)
-sql("delete from staff_tasks where title like 'E2E задача%'")
+sql("delete from staff_tasks where title like 'E2E%'")
+sql("delete from task_boards where name like 'E2E%'")
 ER = sql("select user_id from staff_members where full_name = 'Ерлан Сапаров'")
 
 with sync_playwright() as p:
@@ -86,6 +99,7 @@ with sync_playwright() as p:
     page.get_by_label("Что сделать").fill(T)
     page.get_by_label("Подробности").fill("Проверить вкладку Partial")
     page.get_by_label("Кто делает").select_option(ER)
+    page.get_by_label("Доска", exact=True).select_option(label="Сайт")
     page.get_by_label("Важность").select_option("urgent")
     page.get_by_role("button", name="Создать задачу").click()
     expect(page.get_by_text("Задача создана")).to_be_visible()
@@ -103,7 +117,42 @@ with sync_playwright() as p:
     login(page, "erlan.saparov", "Erlan-New-2026")
     page.wait_for_url(re.compile(r"/admin"))
     expect(page.get_by_role("link", name="Задачи")).to_be_visible()
+    # задача видна на первой странице, без захода на доску
+    home = page.get_by_role("region", name="Мои задачи")
+    expect(home.get_by_text(T)).to_be_visible()
+    page.screenshot(path=E2E_DIR + "/shots/tasks-home.png", full_page=True)
+    ok(True, "«Мои задачи» на первой странице учителя")
+
+    # чужую задачу (не я задал, не я делаю) не изменить и не удалить — ни на сайте, ни запросом в обход сайта
+    sql(f"insert into staff_tasks (title, priority, created_by, assignee) select 'E2E чужая', 'urgent', user_id, user_id from staff_members where full_name = 'Алибек Зейнуллин'")
+    tok = json.loads(call("/auth/v1/token?grant_type=password", {"email": sql(f"select email from auth.users where id='{ER}'"), "password": "Erlan-New-2026"})[1])["access_token"]
+    send("PATCH", "/rest/v1/staff_tasks?title=eq." + urllib.parse.quote("E2E чужая"), {"status": "done"}, tok)
+    send("DELETE", "/rest/v1/staff_tasks?title=eq." + urllib.parse.quote("E2E чужая"), None, tok)
+    ok(sql("select status from staff_tasks where title='E2E чужая'") == "todo", "чужую задачу запросом не изменить и не удалить")
+    code = send("PATCH", "/rest/v1/staff_tasks?title=eq." + urllib.parse.quote(T), {"title": "E2E взлом"}, tok)
+    ok(code >= 400 and sql(f"select count(*) from staff_tasks where title='{T}'") == "1", "исполнитель не может переписать текст задачи")
     page.get_by_role("link", name="Задачи").click()
+    first = page.get_by_role("region", name="To do").get_by_role("article").first
+    expect(first.get_by_text("моя", exact=True)).to_be_visible()
+    ok(True, "мои задачи стоят первыми")
+    other = page.get_by_role("article", name="Задача: E2E чужая")
+    ok(other.get_by_role("button", name=re.compile("^В «")).count() == 0, "у чужой задачи нет кнопок переноса")
+    other.get_by_role("button", name=re.compile("E2E чужая")).click()
+    expect(other.get_by_text("Изменить или удалить может Алибек Зейнуллин или руководитель")).to_be_visible()
+    ok(other.get_by_role("button", name="Сохранить").count() == 0, "чужая задача открывается только для чтения")
+
+    # учитель создаёт свою доску
+    page.get_by_role("button", name="+ Новая доска").click()
+    page.get_by_label("Название доски").fill("E2E доска")
+    page.get_by_role("button", name="Создать доску").click()
+    expect(page.get_by_text("Доска «E2E доска» создана")).to_be_visible()
+    expect(page.get_by_role("article")).to_have_count(0)
+    ok(True, "учитель создал доску, она пустая")
+    page.screenshot(path=E2E_DIR + "/shots/tasks-new-board.png", full_page=True)
+    page.get_by_role("button", name="Удалить доску").click()
+    expect(page.get_by_text("Доска удалена")).to_be_visible()
+    page.get_by_role("group", name="Доски").get_by_role("button", name=re.compile("^Сайт")).click()
+    ok(page.get_by_role("button", name="Переименовать доску").count() == 0, "чужую доску учитель не меняет")
     page.get_by_role("button", name=re.compile("^Мои")).click()
     card = page.get_by_role("article", name=f"Задача: {T}")
     expect(card).to_be_visible()
@@ -132,6 +181,7 @@ with sync_playwright() as p:
     expect(page.get_by_text("Задача удалена")).to_be_visible()
     ok(sql(f"select count(*) from staff_tasks where title='{T}'") == "0", "руководитель удалил задачу")
 
+    sql("delete from staff_tasks where title like 'E2E%'")
     ok(not errors, "без ошибок на страницах" + (f": {errors[:2]}" if errors else ""))
     browser.close()
 

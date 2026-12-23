@@ -9,14 +9,20 @@ import { isHead } from "@/lib/staff";
 import { useLive } from "@/lib/live";
 import { isoDate } from "@/lib/lessons";
 import {
+  compareTasks,
+  createBoard,
   createTask,
+  deleteBoard,
   deleteTask,
+  loadBoards,
   loadTasks,
   loadTeam,
   PRIORITY,
+  renameBoard,
   TASK_COLUMNS,
   updateTask,
   type StaffTask,
+  type TaskBoard,
   type TaskPriority,
   type TaskStatus,
   type TeamMember,
@@ -43,6 +49,9 @@ export default function TasksPage() {
   const { user } = useAuth();
   const [tasks, setTasks] = useState<StaffTask[] | null>(null);
   const [team, setTeam] = useState<TeamMember[]>([]);
+  const [boards, setBoards] = useState<TaskBoard[]>([]);
+  const [boardId, setBoardId] = useState<string | null>(null); // null — все доски
+  const [boardForm, setBoardForm] = useState<"new" | "rename" | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -52,9 +61,10 @@ export default function TasksPage() {
 
   const reload = useCallback(async () => {
     try {
-      const [t, m] = await Promise.all([loadTasks(), loadTeam()]);
+      const [t, m, b] = await Promise.all([loadTasks(), loadTeam(), loadBoards()]);
       setTasks(t);
       setTeam(m);
+      setBoards(b);
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message });
     }
@@ -62,7 +72,7 @@ export default function TasksPage() {
   useEffect(() => {
     void Promise.resolve().then(reload);
   }, [reload]);
-  useLive(["staff_tasks"], () => void reload());
+  useLive(["staff_tasks", "task_boards"], () => void reload());
 
   const nameOf = useCallback((id: string | null) => (id ? (team.find((m) => m.user_id === id)?.full_name ?? "сотрудник") : ""), [team]);
 
@@ -79,24 +89,19 @@ export default function TasksPage() {
     }
   };
 
+  const board = boards.find((b) => b.id === boardId) ?? null;
+  const onBoard = useMemo(() => (tasks ?? []).filter((t) => !board || t.board_id === board.id), [tasks, board]);
   const shown = useMemo(() => {
-    const list = tasks ?? [];
+    const list = onBoard;
     if (filter === "mine") return list.filter((t) => t.assignee === user?.id);
     if (filter === "set") return list.filter((t) => t.created_by === user?.id);
     return list;
-  }, [tasks, filter, user?.id]);
-  // в колонке: срочные выше, потом по сроку, потом новые
-  const rank: Record<TaskPriority, number> = { urgent: 0, normal: 1, low: 2 };
-  const column = (s: TaskStatus) =>
-    shown
-      .filter((t) => t.status === s)
-      .sort((a, b) =>
-        s === "done"
-          ? (b.done_at ?? "").localeCompare(a.done_at ?? "")
-          : rank[a.priority] - rank[b.priority] || (a.due_on ?? "9999").localeCompare(b.due_on ?? "9999") || b.created_at.localeCompare(a.created_at),
-      );
+  }, [onBoard, filter, user?.id]);
+  const column = (s: TaskStatus) => shown.filter((t) => t.status === s).sort(compareTasks(user?.id));
+  const canEdit = (t: StaffTask) => t.created_by === user?.id || isHead(user);
+  const canMove = (t: StaffTask) => canEdit(t) || t.assignee === user?.id;
   const move = (t: StaffTask, status: TaskStatus) => {
-    if (t.status === status) return;
+    if (t.status === status || !canMove(t)) return;
     // сразу двигаем на экране, база догонит
     setTasks((prev) => (prev ? prev.map((x) => (x.id === t.id ? { ...x, status } : x)) : prev));
     void run(() => updateTask(t.id, { status }));
@@ -108,8 +113,70 @@ export default function TasksPage() {
         <div>
           <p className="text-xs font-medium uppercase tracking-[0.16em] text-gold">Команда</p>
           <h2 className="mt-1 text-3xl font-light tracking-tight text-navy sm:text-4xl">Задачи</h2>
-          <p className="mt-2 max-w-2xl text-sm text-muted">Кто задал, кому и к какому сроку. Перетащите карточку в другую колонку или нажмите на неё, чтобы изменить.</p>
+          <p className="mt-2 max-w-2xl text-sm text-muted">Кто задал, кому и к какому сроку. Ваши задачи стоят первыми. Менять и удалять задачу может тот, кто её задал, или руководитель; исполнитель двигает её по колонкам.</p>
         </div>
+
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Доски">
+          {[{ id: null, name: "Все доски" }, ...boards].map((b) => {
+            const on = (board?.id ?? null) === b.id;
+            const n = (tasks ?? []).filter((t) => t.status !== "done" && (b.id === null || t.board_id === b.id)).length;
+            return (
+              <button
+                key={b.id ?? "all"}
+                type="button"
+                aria-pressed={on}
+                onClick={() => {
+                  setBoardId(b.id);
+                  setBoardForm(null);
+                }}
+                className={`rounded-xl border px-4 py-2 text-sm font-semibold transition ${on ? "border-navy bg-navy text-white" : "border-navy/15 bg-[var(--card)] text-navy hover:border-navy/40"}`}
+              >
+                {b.name}
+                {tasks ? <span className="ml-1.5 text-xs opacity-70">{n}</span> : null}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setBoardForm(boardForm === "new" ? null : "new")}
+            className="rounded-xl border border-dashed border-navy/30 px-4 py-2 text-sm text-navy hover:border-navy"
+          >
+            + Новая доска
+          </button>
+          {board && (board.created_by === user?.id || isHead(user)) ? (
+            <span className="flex gap-3 pl-1 text-xs text-muted">
+              <button type="button" className="hover:text-navy hover:underline" onClick={() => setBoardForm(boardForm === "rename" ? null : "rename")}>
+                Переименовать доску
+              </button>
+              {tasks && !tasks.some((t) => t.board_id === board.id) ? (
+                <button
+                  type="button"
+                  className="text-burgundy hover:underline"
+                  onClick={async () => {
+                    if (!window.confirm(`Удалить доску «${board.name}»?`)) return;
+                    if (await run(() => deleteBoard(board.id), "Доска удалена")) setBoardId(null);
+                  }}
+                >
+                  Удалить доску
+                </button>
+              ) : null}
+            </span>
+          ) : null}
+        </div>
+        {boardForm ? (
+          <BoardForm
+            key={`${boardForm}-${board?.id ?? ""}`}
+            initial={boardForm === "rename" ? (board?.name ?? "") : ""}
+            submitLabel={boardForm === "rename" ? "Сохранить название" : "Создать доску"}
+            onSubmit={async (name) => {
+              const done =
+                boardForm === "rename" && board
+                  ? await run(() => renameBoard(board.id, name), "Доска переименована")
+                  : await run(async () => setBoardId(await createBoard(name)), `Доска «${name}» создана`);
+              if (done) setBoardForm(null);
+            }}
+          />
+        ) : null}
 
         <div className="flex flex-wrap items-center gap-2">
           {(
@@ -129,7 +196,7 @@ export default function TasksPage() {
               {label}
               {tasks ? (
                 <span className="ml-1.5 text-xs opacity-70">
-                  {id === "all" ? tasks.filter((t) => t.status !== "done").length : tasks.filter((t) => t.status !== "done" && (id === "mine" ? t.assignee === user?.id : t.created_by === user?.id)).length}
+                  {id === "all" ? onBoard.filter((t) => t.status !== "done").length : onBoard.filter((t) => t.status !== "done" && (id === "mine" ? t.assignee === user?.id : t.created_by === user?.id)).length}
                 </span>
               ) : null}
             </button>
@@ -147,7 +214,10 @@ export default function TasksPage() {
 
         {adding ? (
           <TaskForm
+            key={board?.id ?? "all"}
             team={team}
+            boards={boards}
+            defaultBoard={board?.id ?? boards[0]?.id ?? ""}
             today={today}
             submitLabel="Создать задачу"
             onSubmit={async (v) => {
@@ -191,7 +261,11 @@ export default function TasksPage() {
                         onDragEnd={() => setDragId(null)}
                         onMove={(s) => move(t, s)}
                         team={team}
-                        canDelete={t.created_by === user?.id || isHead(user)}
+                        boards={boards}
+                        boardName={board ? "" : (boards.find((b) => b.id === t.board_id)?.name ?? "")}
+                        mine={t.assignee === user?.id}
+                        canEdit={canEdit(t)}
+                        canMove={canMove(t)}
                         onSave={async (v) => {
                           if (await run(() => updateTask(t.id, v), "Задача сохранена")) setOpenId(null);
                         }}
@@ -213,10 +287,10 @@ export default function TasksPage() {
   );
 }
 
-type FormValue = { title: string; description: string; priority: TaskPriority; assignee: string | null; due_on: string | null };
+type FormValue = { board_id: string; title: string; description: string; priority: TaskPriority; assignee: string | null; due_on: string | null };
 
-function TaskForm({ team, today, initial, submitLabel, onSubmit }: { team: TeamMember[]; today: string; initial?: FormValue; submitLabel: string; onSubmit: (v: FormValue) => Promise<void> }) {
-  const [v, setV] = useState<FormValue>(initial ?? { title: "", description: "", priority: "normal", assignee: null, due_on: null });
+function TaskForm({ team, boards, defaultBoard = "", today, initial, submitLabel, onSubmit }: { team: TeamMember[]; boards: TaskBoard[]; defaultBoard?: string; today: string; initial?: FormValue; submitLabel: string; onSubmit: (v: FormValue) => Promise<void> }) {
+  const [v, setV] = useState<FormValue>(initial ?? { board_id: defaultBoard, title: "", description: "", priority: "normal", assignee: null, due_on: null });
   const [busy, setBusy] = useState(false);
   const id = initial ? "edit" : "new";
   return (
@@ -238,7 +312,17 @@ function TaskForm({ team, today, initial, submitLabel, onSubmit }: { team: TeamM
         <Label htmlFor={`${id}-desc`}>Подробности</Label>
         <Textarea id={`${id}-desc`} value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} className="min-h-20" placeholder="Где, что именно, ссылка, скриншот…" />
       </div>
-      <div className="sm:col-span-2">
+      <div className="sm:col-span-3 xl:col-span-2">
+        <Label htmlFor={`${id}-board`}>Доска</Label>
+        <Select id={`${id}-board`} value={v.board_id} onChange={(e) => setV({ ...v, board_id: e.target.value })}>
+          {boards.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.name}
+            </option>
+          ))}
+        </Select>
+      </div>
+      <div className="sm:col-span-3 xl:col-span-2">
         <Label htmlFor={`${id}-who`}>Кто делает</Label>
         <Select id={`${id}-who`} value={v.assignee ?? ""} onChange={(e) => setV({ ...v, assignee: e.target.value || null })}>
           <option value="">Не назначено</option>
@@ -249,11 +333,11 @@ function TaskForm({ team, today, initial, submitLabel, onSubmit }: { team: TeamM
           ))}
         </Select>
       </div>
-      <div className="sm:col-span-2">
+      <div className="sm:col-span-3 xl:col-span-1">
         <Label htmlFor={`${id}-due`}>Срок</Label>
         <Input id={`${id}-due`} type="date" min={initial ? undefined : today} value={v.due_on ?? ""} onChange={(e) => setV({ ...v, due_on: e.target.value || null })} />
       </div>
-      <div className="sm:col-span-2">
+      <div className="sm:col-span-3 xl:col-span-1">
         <Label htmlFor={`${id}-prio`}>Важность</Label>
         <Select id={`${id}-prio`} value={v.priority} onChange={(e) => setV({ ...v, priority: e.target.value as TaskPriority })}>
           {(Object.keys(PRIORITY) as TaskPriority[]).map((p) => (
@@ -272,6 +356,30 @@ function TaskForm({ team, today, initial, submitLabel, onSubmit }: { team: TeamM
   );
 }
 
+function BoardForm({ initial, submitLabel, onSubmit }: { initial: string; submitLabel: string; onSubmit: (name: string) => Promise<void> }) {
+  const [name, setName] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  return (
+    <form
+      className="flex flex-wrap items-center gap-2"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!name.trim()) return;
+        setBusy(true);
+        await onSubmit(name.trim());
+        setBusy(false);
+      }}
+    >
+      <div className="w-72">
+        <Input aria-label="Название доски" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="Например: Набор 4 потока" autoFocus />
+      </div>
+      <Button type="submit" disabled={busy || !name.trim()}>
+        {submitLabel}
+      </Button>
+    </form>
+  );
+}
+
 function TaskCard({
   t,
   today,
@@ -282,7 +390,11 @@ function TaskCard({
   onDragEnd,
   onMove,
   team,
-  canDelete,
+  boards,
+  boardName,
+  mine,
+  canEdit,
+  canMove,
   onSave,
   onDelete,
 }: {
@@ -295,7 +407,11 @@ function TaskCard({
   onDragEnd: () => void;
   onMove: (s: TaskStatus) => void;
   team: TeamMember[];
-  canDelete: boolean;
+  boards: TaskBoard[];
+  boardName: string;
+  mine: boolean;
+  canEdit: boolean;
+  canMove: boolean;
   onSave: (v: FormValue) => Promise<void>;
   onDelete: () => Promise<void>;
 }) {
@@ -306,17 +422,19 @@ function TaskCard({
   const doer = nameOf(t.assignee);
   return (
     <article
-      draggable={!open}
+      draggable={!open && canMove}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       aria-label={`Задача: ${t.title}`}
-      className={`rounded-2xl border border-navy/10 bg-[var(--card)] text-sm shadow-sm ${t.status === "done" ? "opacity-70" : ""}`}
+      className={`rounded-2xl border border-navy/10 bg-[var(--card)] text-sm shadow-sm ${t.status === "done" ? "opacity-70" : ""} ${mine && t.status !== "done" ? "ring-1 ring-gold/50" : ""}`}
       style={{ borderLeft: `4px solid ${color}` }}
     >
       <button type="button" onClick={onToggle} aria-expanded={open} className="block w-full px-3 py-2.5 text-left">
         <span className={`block font-medium leading-snug text-navy ${t.status === "done" ? "line-through decoration-navy/30" : ""}`}>{t.title}</span>
         {t.description && !open ? <span className="mt-0.5 line-clamp-2 block text-xs text-muted">{t.description}</span> : null}
         <span className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+          {mine && t.status !== "done" ? <span className="rounded-full bg-gold px-2 py-0.5 font-semibold text-gold-ink">моя</span> : null}
+          {boardName ? <span className="rounded-full border border-navy/15 px-2 py-0.5 text-navy">{boardName}</span> : null}
           {t.status !== "done" ? (
             <span className="rounded-full px-2 py-0.5 font-semibold" style={{ background: `${color}1a`, color }}>
               {PRIORITY[t.priority].label}
@@ -339,6 +457,7 @@ function TaskCard({
           </span>
         </span>
       </button>
+      {canMove ? (
       <div className="flex items-center justify-between gap-2 border-t border-navy/[0.06] px-2 py-1">
         <button type="button" disabled={idx === 0} onClick={() => onMove(TASK_COLUMNS[idx - 1].id)} className="rounded-full px-2 py-0.5 text-xs text-muted hover:text-navy disabled:invisible" aria-label={`В «${TASK_COLUMNS[Math.max(0, idx - 1)].label}»`}>
           ← {idx > 0 ? TASK_COLUMNS[idx - 1].label : ""}
@@ -353,19 +472,28 @@ function TaskCard({
           {idx < TASK_COLUMNS.length - 1 ? TASK_COLUMNS[idx + 1].label : ""} →
         </button>
       </div>
+      ) : null}
       {open ? (
         <div className="space-y-2 border-t border-navy/[0.06] px-3 py-3">
           <p className="text-xs text-muted">
             Задал(а) {author}, {new Date(t.created_at).toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}
           </p>
+          {canEdit ? (
           <TaskForm
             team={team}
+            boards={boards}
             today={today}
             submitLabel="Сохранить"
-            initial={{ title: t.title, description: t.description, priority: t.priority, assignee: t.assignee, due_on: t.due_on }}
+            initial={{ board_id: t.board_id, title: t.title, description: t.description, priority: t.priority, assignee: t.assignee, due_on: t.due_on }}
             onSubmit={onSave}
           />
-          {canDelete ? (
+          ) : (
+            <>
+              {t.description ? <p className="whitespace-pre-wrap text-sm text-navy">{t.description}</p> : null}
+              <p className="text-xs text-muted">Изменить или удалить может {author} или руководитель.</p>
+            </>
+          )}
+          {canEdit ? (
             <button type="button" onClick={() => void onDelete()} className="text-xs text-burgundy hover:underline">
               удалить задачу
             </button>
