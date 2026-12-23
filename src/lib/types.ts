@@ -1,3 +1,5 @@
+import type { PortfolioItem } from "@/lib/portfolio";
+
 export type UserRole = "student" | "admin" | "staff" | "parent";
 
 export type AccessMode = "student" | "admin" | "parent";
@@ -250,6 +252,8 @@ export interface StudentProfile {
   visionMap: VisionMap;
   /** Профессия: направления, история выбора, входные тесты */
   career: Career;
+  /** Activities и Honors — подгружаются вместе с карточкой (родителю — только подтверждённые) */
+  portfolio?: PortfolioItem[];
 }
 
 export type CareerConfidence = "sure" | "think";

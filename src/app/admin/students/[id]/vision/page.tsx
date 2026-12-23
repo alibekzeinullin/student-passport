@@ -1,13 +1,16 @@
 "use client";
 
 import { use } from "react";
-import { AdminReportPage } from "@/components/AdminReportPage";
+import { RedirectTo } from "@/components/RedirectTo";
+import { RequireAuth } from "@/components/RequireAuth";
+import { blockHref } from "@/lib/student-tabs";
 
-export default function AdminStudentVisionReportPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+/** Старый адрес: теперь это вкладка карточки ученика. */
+export default function AdminStudentVisionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  return <AdminReportPage studentId={id} reportType="vision" />;
+  return (
+    <RequireAuth role="admin">
+      <RedirectTo href={`/admin/students/${id}${blockHref("sec-vision")}`} />
+    </RequireAuth>
+  );
 }

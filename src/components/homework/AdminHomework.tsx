@@ -387,7 +387,7 @@ function DebtSummary({ board, roster, groupFilter }: { board: HwBoard; roster: R
       <ul className="mt-2 flex flex-wrap gap-2">
         {rows.map((r) => (
           <li key={r.id}>
-            <Link href={`/admin/students/${r.id}#sec-homework`} className="inline-flex items-center gap-2 rounded-full border border-white/10 px-3 py-1 text-sm text-navy hover:border-gold/60">
+            <Link href={`/admin/students/${r.id}?tab=overview#sec-homework`} className="inline-flex items-center gap-2 rounded-full border border-white/10 px-3 py-1 text-sm text-navy hover:border-gold/60">
               {r.name}
               {r.overdue ? <span className="text-xs text-[#f3b8c3]">просрочено {r.overdue}</span> : null}
               {r.carried ? <span className="text-xs text-gold">переносится {r.carried}</span> : null}
@@ -513,7 +513,7 @@ function AssignmentCard({
                     return (
                       <tr key={i.id} className="border-t border-white/[0.06]">
                         <td className="py-2 pr-3">
-                          <Link href={`/admin/students/${i.student_id}#sec-homework`} className="text-navy hover:text-gold">
+                          <Link href={`/admin/students/${i.student_id}?tab=overview#sec-homework`} className="text-navy hover:text-gold">
                             {nameOf(i.student_id)}
                           </Link>
                         </td>

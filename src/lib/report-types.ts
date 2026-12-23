@@ -1,6 +1,7 @@
 export type ReportType = "profile" | "monthly" | "vision";
 
-export const REPORT_TYPES: ReportType[] = ["profile", "monthly", "vision"];
+/** Отдельные отчёты; Vision Map живёт во вкладке «Будущее» (тип нужен для PDF). */
+export const REPORT_TYPES: ReportType[] = ["profile", "monthly"];
 
 export const REPORT_LABELS: Record<ReportType, string> = {
   profile: "Student Profile",

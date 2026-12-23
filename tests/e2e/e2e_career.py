@@ -43,6 +43,10 @@ def logout(page: Page):
     page.wait_for_url(BASE + "/")
 
 
+def tab(page: Page, name: str):
+    page.get_by_role("navigation", name="Вкладки ученика").get_by_role("link", name=name).click()
+
+
 def token(email: str, password: str) -> str:
     req = urllib.request.Request(
         API + "/auth/v1/token?grant_type=password",
@@ -86,6 +90,7 @@ with sync_playwright() as p:
     login(page, "alibek", "Admin-1234")
     page.wait_for_url(BASE + "/admin")
     page.goto(f"{BASE}/admin/students/{aylin}")
+    tab(page, "Учёба")
     acad = page.locator("#sec-academic")
     expect(acad.get_by_text("1-я сдача · при поступлении")).to_be_visible()
     expect(acad.get_by_text("сентябрь 2026 г.")).to_be_visible()
@@ -102,6 +107,7 @@ with sync_playwright() as p:
     acad.locator("div.sp-glass").filter(has_text="Cambridge Test").first.screenshot(path=E2E_DIR + "/shots/career-cambridge.png")
 
     # входные тесты
+    tab(page, "Будущее")
     career = page.locator("#sec-career")
     career.get_by_role("button", name="Внести").click()
     career.get_by_label("MBTI").fill("intj")
@@ -120,6 +126,7 @@ with sync_playwright() as p:
     # 2. Ученица: направление из каталога, самооценка, Activities/Honors
     login(page, "aylin", "Stud-1234")
     page.wait_for_url(BASE + "/dashboard")
+    tab(page, "Будущее")
     career = page.locator("#sec-career")
     career.get_by_role("button", name="+ Выбрать из каталога").click()
     expect(career.get_by_text("ваш Holland Code")).to_be_visible()
@@ -134,6 +141,7 @@ with sync_playwright() as p:
     ok(sql(f"select career->'directions'->0->>'status' from students where id='{aylin}'") == "pending", "направление ушло ментору (pending)")
     ok(career.get_by_role("button", name="Внести").count() == 0 and career.get_by_role("button", name="Изменить").count() == 0, "ученица не правит входные тесты")
 
+    tab(page, "Будущее")
     skills = page.locator("#sec-skills")
     expect(skills.get_by_text("Технологии и ИИ")).to_be_visible()
     skills.get_by_role("button", name="Самооценка «ИИ-грамотность», 1-я: 3 из 5").click()
@@ -141,6 +149,7 @@ with sync_playwright() as p:
     ok(sql(f"select e->>'self1' from students s, jsonb_array_elements(s.skills) e where s.id='{aylin}' and e->>'name'='ИИ-грамотность'") == "3", "самооценка навыка сохранена")
     ok(skills.locator("select").count() == 0, "ученица не ставит оценку ментора")
 
+    tab(page, "Портфолио")
     acts = page.locator("#sec-activities")
     acts.get_by_role("button", name="+ Добавить").first.click()
     acts.get_by_label("Роль · 0/50").fill("Капитан команды")
@@ -183,6 +192,7 @@ with sync_playwright() as p:
     login(page, "alibek", "Admin-1234")
     page.wait_for_url(BASE + "/admin")
     page.goto(f"{BASE}/admin/students/{aylin}")
+    tab(page, "Будущее")
     career = page.locator("#sec-career")
     expect(career.get_by_text("Ученик предложил", exact=False)).to_be_visible()
     career.get_by_role("button", name="Подтвердить").click()
@@ -191,6 +201,7 @@ with sync_playwright() as p:
     ok(sql(f"select career->'directions'->0->>'status' from students where id='{aylin}'") == "approved", "ментор подтвердил направление")
     ok(sql(f"select jsonb_array_length(career->'history') from students where id='{aylin}'") == "1", "запись в истории выбора")
 
+    tab(page, "Портфолио")
     acts = page.locator("#sec-activities")
     for _ in range(3):
         acts.get_by_role("button", name="Подтвердить").first.click()
@@ -200,18 +211,19 @@ with sync_playwright() as p:
     page.wait_for_timeout(800)
     ok(sql(f"select strength from portfolio_items where id='{hid}'") == "strong", "ментор отметил награду как сильную")
 
+    tab(page, "Будущее")
     skills = page.locator("#sec-skills")
     skills.get_by_label("Оценка ментора «ИИ-грамотность», 1-я").select_option("4")
     page.wait_for_timeout(800)
     ok(sql(f"select e->>'mentor1' from students s, jsonb_array_elements(s.skills) e where s.id='{aylin}' and e->>'name'='ИИ-грамотность'") == "4", "ментор поставил оценку навыку")
     page.locator("#sec-career").screenshot(path=E2E_DIR + "/shots/career-admin.png")
-    page.locator("#sec-activities").screenshot(path=E2E_DIR + "/shots/career-activities-admin.png")
     page.locator("#sec-skills").screenshot(path=E2E_DIR + "/shots/career-skills-admin.png")
     logout(page)
 
     # 4. Ученица меняет порядок подтверждённых записей
     login(page, "aylin", "Stud-1234")
     page.wait_for_url(BASE + "/dashboard")
+    tab(page, "Портфолио")
     acts = page.locator("#sec-activities")
     first_before = sql("select title from portfolio_items where kind='activity' order by sort, created_at limit 1")
     acts.get_by_role("button", name="Ниже по приоритету").first.click()
@@ -220,6 +232,7 @@ with sync_playwright() as p:
     ok(first_before != first_after, f"порядок поменялся ({first_before} → {first_after})")
     ok(sql("select count(*) from portfolio_items where status='approved'") == "3", "после перестановки записи остались подтверждёнными")
     expect(acts.get_by_text("сильное")).to_be_visible()
+    tab(page, "Будущее")
     page.set_viewport_size({"width": 390, "height": 844})
     page.locator("#sec-career").screenshot(path=E2E_DIR + "/shots/career-student-phone.png")
     page.set_viewport_size({"width": 1366, "height": 900})
@@ -227,9 +240,11 @@ with sync_playwright() as p:
 
     # 5. Родитель
     page.goto(f"{BASE}/parent/{ptoken}")
-    expect(page.get_by_text("Кем хочет стать")).to_be_visible()
-    expect(page.get_by_text("Инженерия и технологии").first).to_be_visible()
-    expect(page.get_by_text("сильное")).to_be_visible()
+    tab(page, "Будущее")
+    expect(page.locator("#sec-career").get_by_text("Инженерия и технологии").first).to_be_visible()
+    tab(page, "Портфолио")
+    expect(page.locator("#sec-activities").get_by_text("сильное")).to_be_visible()
+    tab(page, "Учёба")
     expect(page.get_by_text("2-я сдача")).to_be_visible()
     ok(page.get_by_role("button", name="Подтвердить").count() == 0, "родитель только смотрит")
     page.screenshot(path=E2E_DIR + "/shots/career-parent.png", full_page=True)

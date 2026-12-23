@@ -117,7 +117,7 @@ with sync_playwright() as p:
     # 1. Ментор: страница и подключение бота
     login(page, "alibek", "Admin-1234")
     page.wait_for_url(BASE + "/admin")
-    page.get_by_role("link", name="Родителям").first.click()
+    page.get_by_role("navigation", name="Разделы").get_by_role("link", name="Отчёты", exact=True).click()
     expect(page.get_by_role("heading", name="Отчёты родителям")).to_be_visible()
     page.get_by_role("button", name="Подключить бота к сайту").click()
     expect(page.get_by_text("Бот подключён к сайту")).to_be_visible()

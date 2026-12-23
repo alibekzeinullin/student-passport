@@ -49,7 +49,14 @@ export function ParentEssays({ token }: { token: string }) {
       .sort((a, b) => (b.latest.reviewedAt ?? "").localeCompare(a.latest.reviewedAt ?? ""));
   }, [subs]);
 
-  if (!subs || groups.length === 0) return null;
+  if (!subs) return <p className="text-sm text-muted">Загрузка…</p>;
+  if (groups.length === 0) {
+    return (
+      <section id="essays" className="scroll-mt-24">
+        <p className="text-sm text-muted">Проверенных эссе пока нет. Они появятся здесь с оценкой и комментарием ментора.</p>
+      </section>
+    );
+  }
 
   const accepted = groups.filter((g) => g.latest.status === "accepted" || g.earlier.some((e) => e.status === "accepted")).length;
   const scores = groups.map((g) => (g.latest.status === "accepted" ? essayScore(g.latest) : null)).filter((v): v is number => v !== null);

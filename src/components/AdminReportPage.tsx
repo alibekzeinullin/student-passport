@@ -69,8 +69,8 @@ export function AdminReportPage({
               student={student}
               reportType={reportType}
               basePath={`/admin/students/${studentId}`}
-              backHref={`/admin/students/${studentId}`}
-              backLabel="← К редактированию профиля"
+              backHref={`/admin/students/${studentId}?tab=reports`}
+              backLabel="← К ученику"
             >
               <StudentReportView
                 student={student}

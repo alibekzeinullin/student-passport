@@ -1,13 +1,11 @@
 "use client";
 
 import { use } from "react";
-import { ParentReportPage } from "@/components/ParentReportPage";
+import { RedirectTo } from "@/components/RedirectTo";
+import { blockHref } from "@/lib/student-tabs";
 
-export default function ParentVisionReportPage({
-  params,
-}: {
-  params: Promise<{ studentToken: string }>;
-}) {
+/** Старый адрес: Vision Map теперь во вкладке «Будущее». */
+export default function ParentVisionPage({ params }: { params: Promise<{ studentToken: string }> }) {
   const { studentToken } = use(params);
-  return <ParentReportPage studentToken={studentToken} reportType="vision" />;
+  return <RedirectTo href={`/parent/${studentToken}${blockHref("sec-vision")}`} />;
 }

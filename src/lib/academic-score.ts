@@ -27,20 +27,10 @@ function gpaScore(student: StudentProfile, override?: GpaOverride | null): numbe
   return clamp((gpa / 5) * 100);
 }
 
+/** Подтверждённые записи Activities и Honors: 22 балла за запись, максимум 100. */
 function academicActivitiesScore(student: StudentProfile): number {
-  if (student.academicActivities.length === 0) return 0;
-  const points = student.academicActivities.reduce((sum, item) => {
-    const byStatus =
-      item.status === "Завершено"
-        ? 22
-        : item.status === "В процессе"
-          ? 14
-          : item.status === "Подана"
-            ? 10
-            : 6;
-    return sum + byStatus;
-  }, 0);
-  return clamp(points);
+  const approved = (student.portfolio ?? []).filter((i) => i.status === "approved").length;
+  return clamp(approved * 22);
 }
 
 function projectsScore(student: StudentProfile): number {
@@ -97,7 +87,7 @@ function skillsScore(student: StudentProfile): number {
 
 /**
  * Автоматический балл академических успехов (0–100).
- * База: GPA 35%, академ активность 25%, проекты 20%,
+ * База: GPA 35%, Activities и Honors 25%, проекты 20%,
  * навыки 15%, книги 5%. Тесты дают бонус до +5 без штрафа.
  */
 export function calculateAcademicSuccessScore(

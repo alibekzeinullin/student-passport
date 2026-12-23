@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { fetchDeadlines, type Deadline } from "@/lib/deadlines";
 import {
   ACTIVITY_LIMIT,
   GRADE_LEVELS,
@@ -11,6 +12,8 @@ import {
   TIMING_LABELS,
   deletePortfolioItem,
   gradesLabel,
+  honorTitle,
+  inHonors,
   kindOf,
   loadPortfolio,
   loadPortfolioByParentToken,
@@ -84,13 +87,25 @@ function draftFor(studentId: string, kind: PortfolioKind, sort: number, item?: P
     kind,
     grade_levels: [],
     timing: kind === "activity" ? "school" : null,
-    recognition: kind === "honor" ? "school" : null,
+    recognition: null,
     sort,
   };
 }
 
 /** Activities и Honors в формате Common App: порядок по приоритету, ученик добавляет — ментор подтверждает. */
-export function ActivitiesHonors({ studentId, mode, parentToken }: { studentId: string; mode: Mode; parentToken?: string }) {
+export function ActivitiesHonors({
+  studentId,
+  mode,
+  parentToken,
+  onChanged,
+}: {
+  studentId: string;
+  mode: Mode;
+  parentToken?: string;
+  /** Записи изменились — обновить карточку (балл, счётчик на вкладке) */
+  onChanged?: () => void;
+}) {
+  const [results, setResults] = useState<Deadline[]>([]);
   const [items, setItems] = useState<PortfolioItem[] | null>(null);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<PortfolioDraft | null>(null);
@@ -108,16 +123,23 @@ export function ActivitiesHonors({ studentId, mode, parentToken }: { studentId: 
       (list) => !cancelled && setItems(list),
       () => !cancelled && setItems([]),
     );
+    if (mode !== "parent") {
+      fetchDeadlines(studentId).then(
+        (list) => !cancelled && setResults(list.filter((d) => d.result)),
+        () => undefined,
+      );
+    }
     return () => {
       cancelled = true;
     };
-  }, [fetchList]);
+  }, [fetchList, mode, studentId]);
 
   const run = async (fn: () => Promise<void>) => {
     setError("");
     try {
       await fn();
       await reload();
+      onChanged?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Не получилось сохранить");
     }
@@ -268,6 +290,22 @@ export function ActivitiesHonors({ studentId, mode, parentToken }: { studentId: 
               {h.mentor_comment && h.status === "rejected" ? <p className="pl-7 text-xs text-burgundy">Ментор: {h.mentor_comment}</p> : null}
             </li>
           ))}
+          {editable && !editing && honors.length < HONOR_LIMIT
+            ? results
+                .filter((d) => !inHonors(items, d.title))
+                .map((d) => (
+                  <li key={d.id} className="flex items-center justify-between gap-3 rounded-2xl border border-dashed border-gold/40 px-4 py-2.5 text-sm">
+                    <span className="min-w-0 text-muted">Из «Возможностей»: {honorTitle(d)}</span>
+                    <button
+                      type="button"
+                      onClick={() => setEditing({ ...draftFor(studentId, "honor", honors.length), title: honorTitle(d), recognition: null })}
+                      className="shrink-0 font-semibold text-gold hover:underline"
+                    >
+                      Добавить
+                    </button>
+                  </li>
+                ))
+            : null}
           <li className="border-t border-white/10 pt-3 text-xs leading-relaxed text-muted">
             Уровень: школа · город/регион · страна · мир. Ментор отмечает, насколько награда сильная.
           </li>
@@ -421,7 +459,8 @@ function ItemForm({ draft, onSave, onCancel }: { draft: PortfolioDraft; onSave: 
           </label>
           <label className="text-xs text-muted">
             Уровень
-            <select value={d.recognition ?? "school"} onChange={(e) => set({ recognition: e.target.value as HonorLevel })} className={field}>
+            <select value={d.recognition ?? ""} onChange={(e) => set({ recognition: (e.target.value || null) as HonorLevel | null })} className={field}>
+              <option value="">не указан</option>
               {(Object.keys(HONOR_LEVEL_LABELS) as HonorLevel[]).map((l) => (
                 <option key={l} value={l}>
                   {HONOR_LEVEL_LABELS[l]}

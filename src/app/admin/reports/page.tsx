@@ -1,5 +1,6 @@
 "use client";
 
+import { ReportsSwitch } from "@/components/ReportsSwitch";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RequireAuth } from "@/components/RequireAuth";
 import { Button } from "@/components/ui/Button";
@@ -271,6 +272,7 @@ export default function ParentReportsPage() {
   return (
     <RequireAuth role="admin">
       <div className="sp-rise mx-auto w-full min-w-0 max-w-[1920px] space-y-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
+        <ReportsSwitch current="parents" />
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-xs font-medium uppercase tracking-[0.16em] text-gold">Менторство</p>

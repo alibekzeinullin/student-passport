@@ -64,8 +64,8 @@ export function ParentReportPage({
       student={student}
       reportType={reportType}
       basePath={base}
-      backHref={base}
-      backLabel="← Выбор отчёта"
+      backHref={`${base}?tab=reports`}
+      backLabel="← К ученику"
       readOnly
     >
       <StudentReportView

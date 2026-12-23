@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { RequireAuth } from "@/components/RequireAuth";
 import { StudentDashboard } from "@/components/StudentDashboard";
 import { SatCourseTab } from "@/components/courses/SatCourseTab";
@@ -20,6 +21,17 @@ function storedTab(): string | null {
 }
 
 export default function DashboardPage() {
+  return (
+    <Suspense>
+      <Dashboard />
+    </Suspense>
+  );
+}
+
+function Dashboard() {
+  const router = useRouter();
+  // ссылка на вкладку менторства (?tab=essays) важнее, чем последний открытый курс
+  const deepLink = useSearchParams().get("tab") !== null;
   const { user } = useAuth();
   const studentId = user?.studentId;
   const [courses, setCourses] = useState<StudentCourse[] | null>(null);
@@ -45,11 +57,12 @@ export default function DashboardPage() {
     ...extra.map((c) => ({ id: c.course_id, label: c.course_name })),
   ];
   // Пока курсы грузятся — показываем менторство, как раньше
-  const current = tab && tabs.some((t) => t.id === tab) ? tab : (tabs[0]?.id ?? MENTORING);
+  const wanted = deepLink ? MENTORING : tab;
+  const current = wanted && tabs.some((t) => t.id === wanted) ? wanted : (tabs[0]?.id ?? MENTORING);
   const course = extra.find((c) => c.course_id === current);
   useSatThemeReady(courses !== null);
   // пока курсы грузятся, а в прошлый раз была вкладка SAT — держим светлую тему, чтобы не мигало синим
-  useSatTheme(courses === null && storedTab() === "sat");
+  useSatTheme(courses === null && !deepLink && storedTab() === "sat");
 
   // запоминаем открытую вкладку и тогда, когда она одна (ученик только SAT) — по ней другие страницы
   // («Ссылки», возврат в кабинет) сразу берут светлую тему SAT, не дожидаясь загрузки курсов
@@ -64,6 +77,7 @@ export default function DashboardPage() {
 
   const choose = (id: string) => {
     setTab(id);
+    if (deepLink) router.replace("/dashboard", { scroll: false });
     try {
       localStorage.setItem(TAB_KEY, id);
     } catch {

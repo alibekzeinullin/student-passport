@@ -6,11 +6,12 @@ import { ProfileHeader } from "@/components/ProfileHeader";
 import { ScoreCircles } from "@/components/ScoreCircles";
 import { GpaTable } from "@/components/GpaTable";
 import { TestScoresCard } from "@/components/TestScoresCard";
-import { AcademicActivityTable } from "@/components/AcademicActivityTable";
+import { ActivitiesHonors } from "@/components/ActivitiesHonors";
+import { CambridgeCard } from "@/components/CambridgeCard";
 import { SprintTasksTable } from "@/components/SprintTasksTable";
 import { ProjectsGrid } from "@/components/ProjectsGrid";
 import { BooksTable } from "@/components/BooksTable";
-import { SkillsTable } from "@/components/SkillsTable";
+import { SkillsBoard } from "@/components/SkillsBoard";
 import { GrowthZonesBlock } from "@/components/GrowthZonesBlock";
 import { MonthlyProgressReviewView } from "@/components/MonthlyProgressReviewView";
 import { VisionMapView } from "@/components/VisionMapView";
@@ -69,7 +70,7 @@ export function StudentReportView({
         <Section
           number="1"
           title="Академическая динамика"
-          description="GPA, SAT/IELTS и академическая активность"
+          description="GPA, экзамены, Activities и Honors"
         >
           <div className="space-y-4">
             <GpaTable
@@ -84,15 +85,12 @@ export function StudentReportView({
                 editable ? (testScores) => patch({ testScores }) : undefined
               }
             />
-            <AcademicActivityTable
-              activities={student.academicActivities}
+            <CambridgeCard
+              scores={student.testScores}
               editable={editable}
-              onChange={
-                editable
-                  ? (academicActivities) => patch({ academicActivities })
-                  : undefined
-              }
+              onChange={editable ? (testScores) => patch({ testScores }) : undefined}
             />
+            <ActivitiesHonors studentId={student.id} mode={editable ? "admin" : "parent"} parentToken={student.parentAccessToken} />
           </div>
         </Section>
       </ZoneBand>
@@ -145,9 +143,9 @@ export function StudentReportView({
         </Section>
 
         <Section number="5" title="Навыки" description="Навыки для освоения">
-          <SkillsTable
+          <SkillsBoard
             skills={student.skills}
-            editable={editable}
+            mode={editable ? "admin" : "parent"}
             onChange={editable ? (skills) => patch({ skills }) : undefined}
           />
         </Section>

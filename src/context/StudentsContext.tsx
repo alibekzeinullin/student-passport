@@ -17,6 +17,7 @@ import {
   mapProfileToDbPatch,
 } from "@/lib/supabase/mappers";
 import type { DbStudent } from "@/lib/supabase/database.types";
+import { loadPortfolio, loadPortfolioByParentToken, type PortfolioItem } from "@/lib/portfolio";
 import type {
   AcademicActivity,
   Project,
@@ -73,9 +74,10 @@ export function StudentsProvider({ children }: { children: ReactNode }) {
     try {
       if (userRole === "admin") {
         // ученики и зачисления — параллельно
-        const [{ data, error }, { data: enr, error: enrErr }] = await Promise.all([
+        const [{ data, error }, { data: enr, error: enrErr }, { data: pf }] = await Promise.all([
           supabase.from("students").select("*").order("last_name", { ascending: true }),
           supabase.from("enrollments").select("student_id, course_id, ends_on"),
+          supabase.from("portfolio_items").select("*"),
         ]);
 
         if (error) throw error;
@@ -94,18 +96,20 @@ export function StudentsProvider({ children }: { children: ReactNode }) {
             if (!c.has("mentoring")) satOnly.add(id);
           });
         }
+        const items = (pf as PortfolioItem[] | null) ?? [];
         setStudents(
-          ((data as DbStudent[]) ?? []).filter((row) => !satOnly.has(row.id)).map(mapDbStudentToProfile),
+          ((data as DbStudent[]) ?? [])
+            .filter((row) => !satOnly.has(row.id))
+            .map((row) => ({ ...mapDbStudentToProfile(row), portfolio: items.filter((i) => i.student_id === row.id) })),
         );
       } else if (userRole === "student" && userStudentId) {
-        const { data, error } = await supabase
-          .from("students")
-          .select("*")
-          .eq("id", userStudentId)
-          .maybeSingle();
+        const [{ data, error }, portfolio] = await Promise.all([
+          supabase.from("students").select("*").eq("id", userStudentId).maybeSingle(),
+          loadPortfolio(userStudentId),
+        ]);
 
         if (error) throw error;
-        setStudents(data ? [mapDbStudentToProfile(data as DbStudent)] : []);
+        setStudents(data ? [{ ...mapDbStudentToProfile(data as DbStudent), portfolio }] : []);
       } else {
         setStudents([]);
       }
@@ -144,7 +148,7 @@ export function StudentsProvider({ children }: { children: ReactNode }) {
     const row = Array.isArray(data) ? data[0] : data;
     if (!row) return null;
 
-    const profile = mapDbStudentToProfile(row as DbStudent);
+    const profile: StudentProfile = { ...mapDbStudentToProfile(row as DbStudent), portfolio: await loadPortfolioByParentToken(token) };
     setStudents((prev) => {
       const exists = prev.some((s) => s.id === profile.id);
       return exists

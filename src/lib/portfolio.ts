@@ -190,32 +190,51 @@ export function periodOf(start: string | null, end: string | null): string {
 
 const RESULT_LABELS: Record<string, string> = { prize: "Призёр", advanced: "Прошёл на следующий этап" };
 
-/**
- * Собрать портфолио: ручные записи + то, что уже есть на сайте — олимпиады с результатом,
- * академическая активность, проекты и исследования, экзамены.
- */
+/** Уже есть в Honors — такую олимпиаду второй раз не показываем и не предлагаем. */
+export function inHonors(items: PortfolioItem[], title: string): boolean {
+  const t = title.trim().toLowerCase();
+  return items.some((i) => kindOf(i) === "honor" && i.title.toLowerCase().includes(t));
+}
+
+/** Подпись награды из «Возможностей» с результатом. */
+export function honorTitle(d: Deadline): string {
+  return `${d.title} — ${(RESULT_LABELS[d.result ?? ""] ?? d.result ?? "").toLowerCase()}`.slice(0, 100);
+}
+
+/** Портфолио для PDF: Honors и Activities по приоритету, олимпиады с результатом, проекты и экзамены. */
 export function buildPortfolio(input: {
-  student: Pick<StudentProfile, "academicActivities" | "testScores">;
+  student: Pick<StudentProfile, "testScores">;
   deadlines: Deadline[];
   works: StudentWork[];
   items: PortfolioItem[];
-  includePending: boolean;
 }): PortfolioEntry[] {
   const out: PortfolioEntry[] = [];
-  for (const d of input.deadlines) {
-    if (!d.result) continue;
-    out.push({ key: `d-${d.id}`, source: "olympiad", group: "Олимпиады и конкурсы", title: d.title, detail: "", period: monthYear(d.dueDate), result: RESULT_LABELS[d.result] ?? d.result, link: d.url });
+  const approved = input.items.filter((i) => i.status === "approved").sort((a, b) => a.sort - b.sort);
+  for (const i of approved) {
+    const honor = kindOf(i) === "honor";
+    const hours = i.hours_per_week ? `${i.hours_per_week} ч/нед${i.weeks_per_year ? `, ${i.weeks_per_year} нед/год` : ""}` : "";
+    out.push({
+      key: `m-${i.id}`,
+      source: "manual",
+      group: honor ? "Honors" : "Activities",
+      title: honor ? i.title : i.role || i.title,
+      detail: (honor ? [i.recognition ? HONOR_LEVEL_LABELS[i.recognition] : ""] : [i.organization, PORTFOLIO_CATEGORIES[i.category], hours]).filter(Boolean).join(" · "),
+      period: gradesLabel(i.grade_levels) || periodOf(i.start_date, i.end_date),
+      result: i.description,
+      link: i.link,
+      item: i,
+    });
   }
-  for (const a of input.student.academicActivities ?? []) {
-    if (!a.name || a.status === "В планах") continue;
-    out.push({ key: `a-${a.id}`, source: "activity", group: a.type === "Academic Honor" ? "Награды" : "Олимпиады и конкурсы", title: a.name, detail: a.type, period: "", result: a.result || a.status, link: "" });
+  for (const d of input.deadlines) {
+    if (!d.result || inHonors(approved, d.title)) continue;
+    out.push({ key: `d-${d.id}`, source: "olympiad", group: "Олимпиады и конкурсы", title: d.title, detail: "", period: monthYear(d.dueDate), result: RESULT_LABELS[d.result] ?? d.result, link: d.url });
   }
   for (const w of input.works) {
     if (w.status === "idea" || !w.title) continue;
     out.push({
       key: `w-${w.id}`,
       source: "work",
-      group: w.kind === "research" ? "Исследования и курсы" : "Проекты",
+      group: w.kind === "research" ? "Исследования" : "Проекты",
       title: w.title,
       detail: [w.myRole && `роль: ${w.myRole}`, w.kind === "research" ? w.question : w.problem].filter(Boolean).join(" · "),
       period: w.status === "done" ? "завершён" : "в работе",
@@ -226,37 +245,8 @@ export function buildPortfolio(input: {
   const t = input.student.testScores;
   if (t?.sat) out.push({ key: "t-sat", source: "test", group: "Экзамены", title: "SAT", detail: "", period: "", result: String(t.sat), link: "" });
   if (t?.ielts) out.push({ key: "t-ielts", source: "test", group: "Экзамены", title: "IELTS", detail: "", period: "", result: String(t.ielts), link: "" });
-  for (const i of input.items) {
-    if (i.status === "rejected" && !input.includePending) continue;
-    if (i.status !== "approved" && !input.includePending) continue;
-    const hours = i.hours_per_week ? `${i.hours_per_week} ч/нед${i.weeks_per_year ? `, ${i.weeks_per_year} нед/год` : ""}` : "";
-    out.push({
-      key: `m-${i.id}`,
-      source: "manual",
-      group: PORTFOLIO_CATEGORIES[i.category],
-      title: i.title,
-      detail: [i.role, i.organization, hours].filter(Boolean).join(" · "),
-      period: periodOf(i.start_date, i.end_date),
-      result: i.description,
-      link: i.link,
-      item: i,
-    });
-  }
   return out;
 }
 
-/** Порядок разделов в портфолио. */
-export const GROUP_ORDER = [
-  "Олимпиады и конкурсы",
-  "Награды",
-  "Проекты",
-  "Исследования и курсы",
-  "Лидерство",
-  "Волонтёрство",
-  "Клубы и кружки",
-  "Спорт",
-  "Творчество",
-  "Работа и стажировки",
-  "Экзамены",
-  "Другое",
-];
+/** Порядок разделов в PDF. */
+export const GROUP_ORDER = ["Honors", "Activities", "Олимпиады и конкурсы", "Проекты", "Исследования", "Экзамены"];
