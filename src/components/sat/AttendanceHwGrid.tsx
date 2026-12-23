@@ -2,10 +2,10 @@
 
 /**
  * Посещаемость и домашка группы SAT по дням (вкладка «Attendance & HW» в «Результатах»).
- * У ученика три строки: «Был», «ДЗ Verbal», «ДЗ Math». Колонки — дни занятий.
- * Квадрат «Был» разделён по диагонали (из правого верхнего угла в левый нижний): левая половина — Verbal, правая — Math.
+ * У ученика три строки: «Attendance», «HW Verbal», «HW Math». Колонки — дни занятий.
+ * Квадрат «Attendance» разделён по диагонали (из правого верхнего угла в левый нижний): левая половина — Verbal, правая — Math.
  * Опоздание — жёлтым, внутри минуты (если учитель их указал). Нет занятия этого предмета в этот день — половина серая.
- * Квадрат «ДЗ» стоит в день, когда домашку проверяли (её задали на прошлом занятии того же предмета).
+ * Квадрат «HW» стоит в день, когда домашку проверяли (её задали на прошлом занятии того же предмета).
  */
 
 import { useEffect, useMemo, useState } from "react";
@@ -23,7 +23,7 @@ const SUBJ: Record<Subject, { label: string; color: string }> = {
 const GREEN = "#8fc25a";
 const AMBER = "#f2c46b";
 const RED = "#ec8a8a";
-const NONE = "#cdd3dc"; // занятия или ДЗ не было
+const NONE = "#cdd3dc"; // занятия или HW не было
 const TODO = "1.5px dashed #8a94a6"; // не отмечено — белая клетка с пунктиром
 const CELL = "relative inline-block h-[22px] w-[34px] overflow-hidden rounded-[5px] align-middle";
 const LOW_PCT = 80; // ниже — процент на почти прозрачной красной плашке, остальные без фона
@@ -157,7 +157,7 @@ export function AttendanceHwGrid({ groupId, roster, today }: { groupId: string; 
         </td>
       );
     });
-    const rows: Row[] = [{ key: "att", label: "Был", cells: attCells, vals: att }];
+    const rows: Row[] = [{ key: "att", label: "Attendance", cells: attCells, vals: att }];
 
     (["verbal", "math"] as Subject[]).forEach((s) => {
       const vals: number[] = [];
@@ -171,15 +171,15 @@ export function AttendanceHwGrid({ groupId, roster, today }: { groupId: string; 
         else if (m?.homework) {
           bg = m.homework === "done" ? GREEN : m.homework === "partial" ? AMBER : RED;
           vals.push(m.homework === "done" ? 1 : m.homework === "partial" ? 0.5 : 0);
-          tip += m.homework === "done" ? "ДЗ сделал" : m.homework === "partial" ? "ДЗ частично" : "ДЗ не сделал";
-        } else if (!c.hwExpected) tip += "ДЗ не было";
+          tip += m.homework === "done" ? "HW сделал" : m.homework === "partial" ? "HW частично" : "HW не сделал";
+        } else if (!c.hwExpected) tip += "HW не было";
         else if (m?.attendance === "absent") {
-          // не пришёл — ДЗ не сдал; в процент не идёт, как и в колонке HW общей таблицы
+          // не пришёл — HW не сдал; в процент не идёт, как и в колонке HW общей таблицы
           bg = RED;
-          tip += "не был на занятии, ДЗ не сдал";
+          tip += "не был на занятии, HW не сдал";
         } else {
           todo = true;
-          tip += "ДЗ не отмечено";
+          tip += "HW не отмечено";
         }
         return (
           <td key={d.date} className="px-0.5 py-[3px] text-center">
@@ -191,7 +191,7 @@ export function AttendanceHwGrid({ groupId, roster, today }: { groupId: string; 
         key: s,
         label: (
           <>
-            ДЗ <span style={{ color: SUBJ[s].color }}>{SUBJ[s].label}</span>
+            HW <span style={{ color: SUBJ[s].color }}>{SUBJ[s].label}</span>
           </>
         ),
         cells,
@@ -271,13 +271,13 @@ export function AttendanceHwGrid({ groupId, roster, today }: { groupId: string; 
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted">
             <span className="inline-flex items-center gap-1.5">
               <i className="inline-block h-[14px] w-[18px] rounded-[3px]" style={{ background: `linear-gradient(to bottom right, ${GREEN} 50%, ${RED} 50%)` }} />
-              «Был»: слева Verbal, справа Math
+              Attendance: слева Verbal, справа Math
             </span>
             {[
-              [GREEN, "был / ДЗ сделал"],
+              [GREEN, "был / HW сделал"],
               [AMBER, "опоздал (цифра — минуты) / частично"],
-              [RED, "не был / ДЗ не сделал"],
-              [NONE, "занятия или ДЗ в этот день не было"],
+              [RED, "не был / HW не сделал"],
+              [NONE, "занятия или HW в этот день не было"],
             ].map(([c, t]) => (
               <span key={t} className="inline-flex items-center gap-1.5">
                 <i className="inline-block h-[14px] w-[18px] rounded-[3px]" style={{ background: c }} /> {t}
