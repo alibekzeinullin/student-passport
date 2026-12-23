@@ -26,8 +26,7 @@ const RED = "#ec8a8a";
 const NONE = "#cdd3dc"; // занятия или ДЗ не было
 const TODO = "1.5px dashed #8a94a6"; // не отмечено — белая клетка с пунктиром
 const CELL = "relative inline-block h-[22px] w-[34px] overflow-hidden rounded-[5px] align-middle";
-// плашка процента теми же цветами, что и клетки
-const pctColor = (v: number) => (v >= 90 ? GREEN : v >= 70 ? AMBER : RED);
+const LOW_PCT = 80; // ниже — процент на почти прозрачной красной плашке, остальные без фона
 const WEEKS = 4;
 
 function dm(iso: string): string {
@@ -258,7 +257,7 @@ export function AttendanceHwGrid({ groupId, roster, today }: { groupId: string; 
                         const v = pct(r.vals);
                         if (v === null) return <span className="font-normal text-muted">—</span>;
                         return (
-                          <span className="inline-block h-[22px] w-[48px] rounded-[5px] text-center leading-[22px] text-[#1f2937]" style={{ background: pctColor(v) }}>
+                          <span className="inline-block h-[22px] w-[48px] rounded-[5px] text-center leading-[22px] text-[#1f2937]" style={v < LOW_PCT ? { background: "rgba(236,138,138,0.28)" } : undefined}>
                             {v}%
                           </span>
                         );
