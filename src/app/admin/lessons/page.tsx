@@ -7,7 +7,6 @@ import { Input, Label, Select, Textarea } from "@/components/ui/Field";
 import { useAuth } from "@/context/AuthContext";
 import { friendly } from "@/lib/groups";
 import {
-  ACTIVITY,
   WORDS,
   lessonSubject,
   addDays,
@@ -175,7 +174,7 @@ export default function LessonsPage() {
             <p className="text-xs font-medium uppercase tracking-[0.16em] text-gold">SAT</p>
             <h2 className="mt-1 text-3xl font-light tracking-tight text-navy sm:text-4xl">Расписание</h2>
             <p className="mt-2 max-w-2xl text-sm text-muted">
-              Занятия создаются из расписания групп. Отметки: присутствие, ДЗ и активность — пара нажатий на ученика. Исправить отметки можно в любой день после занятия.
+              Занятия создаются из расписания групп. Отметки: присутствие и ДЗ — пара нажатий на ученика; если опоздал, можно указать минуты. Исправить отметки можно в любой день после занятия.
             </p>
           </div>
           {editableGroups.length ? (
@@ -614,7 +613,6 @@ function LessonPanel({
                     <th className="px-4 py-2.5 font-normal">Ученик</th>
                     <th className="px-4 py-2.5 font-normal">Присутствие</th>
                     <th className="px-4 py-2.5 font-normal">ДЗ прошлого занятия{prevNoHw ? <span className="block normal-case tracking-normal text-muted/80">не задавали</span> : null}</th>
-                    <th className="px-4 py-2.5 font-normal">Активность</th>
                     {verbal ? <th className="px-4 py-2.5 font-normal">Слова</th> : null}
                   </tr>
                 </thead>
@@ -626,7 +624,29 @@ function LessonPanel({
                         <span className="block text-xs text-muted">{r.class_name}</span>
                       </td>
                       <td className="px-4 py-2.5">
-                        <Chips name={`Присутствие: ${r.full_name}`} options={ATTENDANCE} value={r.attendance} disabled={!canMark} onChange={(v) => set(r.student_id, { attendance: v })} />
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Chips name={`Присутствие: ${r.full_name}`} options={ATTENDANCE} value={r.attendance} disabled={!canMark} onChange={(v) => set(r.student_id, { attendance: v })} />
+                          {r.attendance === "late" ? (
+                            <label className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-muted">
+                              на
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                maxLength={3}
+                                placeholder="—"
+                                aria-label={`Минут опоздания: ${r.full_name}`}
+                                className="h-7 w-11 rounded-lg border border-navy/25 bg-transparent text-center text-xs font-semibold tabular-nums text-navy focus:border-gold focus:outline-none"
+                                value={r.late_min ?? ""}
+                                disabled={!canMark}
+                                onChange={(e) => {
+                                  const n = Number(e.target.value.replace(/\D/g, ""));
+                                  set(r.student_id, { late_min: n ? Math.min(n, 300) : null });
+                                }}
+                              />
+                              мин
+                            </label>
+                          ) : null}
+                        </div>
                       </td>
                       <td className="px-4 py-2.5">
                         {prevNoHw && !r.homework ? (
@@ -634,9 +654,6 @@ function LessonPanel({
                         ) : (
                           <Chips name={`ДЗ: ${r.full_name}`} options={HOMEWORK} value={r.homework} disabled={!canMark} onChange={(v) => set(r.student_id, { homework: v })} />
                         )}
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <Chips name={`Активность: ${r.full_name}`} options={ACTIVITY} value={r.activity} disabled={!canMark} onChange={(v) => set(r.student_id, { activity: v })} />
                       </td>
                       {verbal ? (
                         <td className="px-4 py-2.5">

@@ -431,7 +431,7 @@ function Overview({
         })}
       </div>
       {view === "attendance" ? (
-        <AttendanceHwGrid groupId={groupId} roster={roster.map((r) => ({ student_id: r.student_id, full_name: r.full_name }))} today={today} />
+        <AttendanceHwGrid groupId={groupId} roster={roster} today={today} />
       ) : null}
       {view === "attendance" ? null : (<>
       {(view === "mock" && !fullMocks.length) || (view === "practice" && !everyPractice.length) || (view === "partial" && !partialMocks.length) ? (

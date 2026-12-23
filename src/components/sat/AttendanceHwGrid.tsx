@@ -5,6 +5,8 @@
  * У ученика три строки: «Attendance», «HW Verbal», «HW Math». Колонки — дни занятий.
  * Квадрат «Attendance» разделён по диагонали (из правого верхнего угла в левый нижний): левая половина — Verbal, правая — Math.
  * Опоздание — жёлтым, внутри минуты (если учитель их указал). Нет занятия этого предмета в этот день — половина серая.
+ * Занятие без предмета (практис) — отдельная колонка с цельным квадратом.
+ * Отметки ищем по ученику, дате и предмету: у переведённого из другой группы видны и отметки прежней группы.
  * Квадрат «HW» стоит в день, когда домашку проверяли (её задали на прошлом занятии того же предмета).
  */
 
@@ -14,7 +16,7 @@ import { addDays, lessonSubject, type Attendance, type Homework } from "@/lib/le
 
 type Subject = "verbal" | "math";
 type Lesson = { id: string; lesson_date: string; starts_at: string; title: string; topic: string; no_homework: boolean | null };
-type Mark = { lesson_id: string; student_id: string; attendance: Attendance | null; homework: Homework | null; comment: string; late_min?: number | null };
+type Mark = { group_id: string; lesson_date: string; title: string; student_id: string; attendance: Attendance | null; homework: Homework | null; comment: string; late_min?: number | null };
 
 const SUBJ: Record<Subject, { label: string; color: string }> = {
   verbal: { label: "Verbal", color: "#4f6bd8" },
@@ -38,16 +40,30 @@ function wd(iso: string): string {
 }
 
 type Cell = { lesson: Lesson; hwExpected: boolean };
-type Day = { date: string; v?: Cell; m?: Cell };
+type Day = { key: string; date: string; v?: Cell; m?: Cell; o?: Cell };
+type Student = { student_id: string; full_name: string; starts_on: string };
+
+const markKey = (studentId: string, date: string, title: string) => `${studentId}:${date}:${lessonSubject(title) ?? "other"}`;
 type Row = { key: string; label: React.ReactNode; cells: React.ReactNode[]; vals: number[] };
 
-export function AttendanceHwGrid({ groupId, roster, today }: { groupId: string; roster: { student_id: string; full_name: string }[]; today: string }) {
+function NotYet({ date }: { date: string }) {
+  const tip = `${dm(date)}: ещё не был в группе`;
+  return (
+    <td className="px-0.5 py-[3px] text-center text-xs text-muted" title={tip} aria-label={tip}>
+      ·
+    </td>
+  );
+}
+
+export function AttendanceHwGrid({ groupId, roster, today }: { groupId: string; roster: Student[]; today: string }) {
   const [offset, setOffset] = useState(0);
   const [data, setData] = useState<{ lessons: Lesson[]; marks: Mark[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const to = addDays(today, -offset * WEEKS * 7);
   const from = addDays(to, -WEEKS * 7 + 1);
+
+  const studentIds = roster.map((r) => r.student_id).sort().join(",");
 
   useEffect(() => {
     let alive = true;
@@ -68,29 +84,30 @@ export function AttendanceHwGrid({ groupId, roster, today }: { groupId: string; 
       const lessons = ((ls as (Lesson & { kind: string | null; status: string })[]) ?? []).filter(
         (l) => (l.kind ?? "lesson") === "lesson" && l.status !== "cancelled" && l.lesson_date <= today,
       );
-      const ids = lessons.filter((l) => l.lesson_date >= from).map((l) => l.id);
+      type Raw = Omit<Mark, "group_id" | "lesson_date" | "title"> & { lessons: { group_id: string; lesson_date: string; title: string } };
       let marks: Mark[] = [];
-      if (ids.length) {
-        // late_min (минуты опоздания) может ещё не быть в базе — тогда читаем без него
-        const base = "lesson_id, student_id, attendance, homework, comment";
-        const full = await supabase.from("lesson_marks").select(`${base}, late_min`).in("lesson_id", ids);
-        if (!full.error) marks = (full.data as unknown as Mark[]) ?? [];
-        else {
-          const plain = await supabase.from("lesson_marks").select(base).in("lesson_id", ids);
-          if (plain.error && alive) setError(plain.error.message);
-          marks = (plain.data as unknown as Mark[]) ?? [];
-        }
+      if (studentIds) {
+        const r = await supabase
+          .from("lesson_marks")
+          .select("student_id, attendance, homework, comment, late_min, lessons!inner(group_id, lesson_date, title, kind, status)")
+          .in("student_id", studentIds.split(","))
+          .eq("lessons.kind", "lesson")
+          .neq("lessons.status", "cancelled")
+          .gte("lessons.lesson_date", from)
+          .lte("lessons.lesson_date", to);
+        if (r.error && alive) setError(r.error.message);
+        marks = ((r.data as unknown as Raw[]) ?? []).map(({ lessons: l, ...m }) => ({ ...m, group_id: l.group_id, lesson_date: l.lesson_date, title: l.title }));
       }
       // сегодняшнее занятие, которое ещё не началось, не показываем: отмечать там пока нечего
       const hm = new Date().toTimeString().slice(0, 5);
-      const marked = new Set(marks.map((m) => m.lesson_id));
-      const visible = lessons.filter((l) => l.lesson_date < today || l.starts_at.slice(0, 5) <= hm || marked.has(l.id));
+      const marked = new Set(marks.filter((m) => m.group_id === groupId).map((m) => `${m.lesson_date}:${m.title}`));
+      const visible = lessons.filter((l) => l.lesson_date < today || l.starts_at.slice(0, 5) <= hm || marked.has(`${l.lesson_date}:${l.title}`));
       if (alive) setData({ lessons: visible, marks });
     })();
     return () => {
       alive = false;
     };
-  }, [groupId, from, to, today]);
+  }, [groupId, studentIds, from, to, today]);
 
   const model = useMemo(() => {
     if (!data) return null;
@@ -99,15 +116,23 @@ export function AttendanceHwGrid({ groupId, roster, today }: { groupId: string; 
       const all = data.lessons.filter((l) => lessonSubject(l.title) === s);
       all.forEach((l, i) => {
         if (l.lesson_date < from) return;
-        const d = days.get(l.lesson_date) ?? { date: l.lesson_date };
+        const d = days.get(l.lesson_date) ?? { key: l.lesson_date, date: l.lesson_date };
         const key = s === "verbal" ? "v" : "m";
         if (!d[key]) d[key] = { lesson: l, hwExpected: !!all[i - 1] && !all[i - 1].no_homework };
         days.set(l.lesson_date, d);
       });
     });
-    const mark = new Map(data.marks.map((m) => [`${m.lesson_id}:${m.student_id}`, m]));
-    return { days: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)), mark };
-  }, [data, from]);
+    data.lessons.forEach((l) => {
+      if (l.lesson_date < from || lessonSubject(l.title)) return;
+      days.set(l.id, { key: `${l.lesson_date}~${l.starts_at}`, date: l.lesson_date, o: { lesson: l, hwExpected: false } });
+    });
+    const mark = new Map<string, Mark>();
+    // отметка этой группы важнее отметки прежней
+    [...data.marks]
+      .sort((x, y) => Number(x.group_id === groupId) - Number(y.group_id === groupId))
+      .forEach((m) => mark.set(markKey(m.student_id, m.lesson_date, m.title), m));
+    return { days: [...days.values()].sort((x, y) => x.key.localeCompare(y.key)), mark };
+  }, [data, from, groupId]);
 
   const sorted = [...roster].sort((a, b) => a.full_name.localeCompare(b.full_name, "ru"));
   const pct = (vals: number[]) => (vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) : null);
@@ -115,29 +140,42 @@ export function AttendanceHwGrid({ groupId, roster, today }: { groupId: string; 
   const attText = (m: Mark | undefined) =>
     !m?.attendance ? "не отмечено" : m.attendance === "present" ? "был" : m.attendance === "late" ? `опоздал${m.late_min ? ` на ${m.late_min} мин` : ""}` : "не был";
 
-  const studentRows = (st: { student_id: string; full_name: string }): Row[] => {
+  const studentRows = (st: Student): Row[] => {
     if (!model) return [];
-    const get = (c: Cell | undefined) => (c ? model.mark.get(`${c.lesson.id}:${st.student_id}`) : undefined);
+    const get = (c: Cell | undefined) => (c ? model.mark.get(markKey(st.student_id, c.lesson.lesson_date, c.lesson.title)) : undefined);
     const att: number[] = [];
     const attCells = model.days.map((d) => {
-      const mv = get(d.v);
-      const mm = get(d.m);
+      const mv = get(d.v ?? d.o);
+      const mm = get(d.m ?? d.o);
+      if (d.date < st.starts_on && !mv && !mm) return <NotYet key={d.key} date={d.date} />;
+      if (d.o) {
+        if (mv?.attendance) att.push(mv.attendance === "absent" ? 0 : 1);
+        const tip = [`${dm(d.date)}, ${wd(d.date)}`, `${d.o.lesson.title || "Занятие"}: ${attText(mv)}`, mv?.comment ? `«${mv.comment}»` : ""].filter(Boolean).join("\n");
+        return (
+          <td key={d.key} className="px-0.5 py-[3px] text-center">
+            <span className={CELL} style={{ background: attColor(mv), border: mv?.attendance ? "none" : TODO }} title={tip} aria-label={tip}>
+              {mv?.attendance === "late" && mv.late_min ? <span className="text-[10px] font-bold leading-[22px] text-[#6b4e14]">{mv.late_min}</span> : null}
+            </span>
+          </td>
+        );
+      }
       if (d.v && mv?.attendance) att.push(mv.attendance === "absent" ? 0 : 1);
       if (d.m && mm?.attendance) att.push(mm.attendance === "absent" ? 0 : 1);
-      const left = d.v ? attColor(mv) : NONE;
-      const right = d.m ? attColor(mm) : NONE;
-      const unmarked = (d.v && !mv?.attendance) || (d.m && !mm?.attendance);
+      const joined = d.date >= st.starts_on; // до прихода в группу «не отмечено» не показываем
+      const left = d.v && (joined || mv) ? attColor(mv) : NONE;
+      const right = d.m && (joined || mm) ? attColor(mm) : NONE;
+      const unmarked = joined && ((d.v && !mv?.attendance) || (d.m && !mm?.attendance));
       const tip = [
         `${dm(d.date)}, ${wd(d.date)}`,
-        d.v ? `Verbal: ${attText(mv)}` : "Verbal: занятия не было",
-        d.m ? `Math: ${attText(mm)}` : "Math: занятия не было",
+        d.v && !joined && !mv ? "Verbal: ещё не был в группе" : d.v ? `Verbal: ${attText(mv)}` : "Verbal: занятия не было",
+        d.m && !joined && !mm ? "Math: ещё не был в группе" : d.m ? `Math: ${attText(mm)}` : "Math: занятия не было",
         mv?.comment ? `Verbal — «${mv.comment}»` : "",
         mm?.comment ? `Math — «${mm.comment}»` : "",
       ]
         .filter(Boolean)
         .join("\n");
       return (
-        <td key={d.date} className="px-0.5 py-[3px] text-center">
+        <td key={d.key} className="px-0.5 py-[3px] text-center">
           <span
             className={CELL}
             style={{
@@ -164,6 +202,7 @@ export function AttendanceHwGrid({ groupId, roster, today }: { groupId: string; 
       const cells = model.days.map((d) => {
         const c = s === "verbal" ? d.v : d.m;
         const m = get(c);
+        if (d.date < st.starts_on && !m) return <NotYet key={d.key} date={d.date} />;
         let bg = NONE;
         let todo = false;
         let tip = `${SUBJ[s].label} · ${dm(d.date)}${c?.lesson.topic ? ` · ${c.lesson.topic}` : ""}\n`;
@@ -182,7 +221,7 @@ export function AttendanceHwGrid({ groupId, roster, today }: { groupId: string; 
           tip += "HW не отмечено";
         }
         return (
-          <td key={d.date} className="px-0.5 py-[3px] text-center">
+          <td key={d.key} className="px-0.5 py-[3px] text-center">
             <span className={CELL} style={todo ? { background: "#ffffff", border: TODO } : { background: bg }} title={tip} aria-label={tip} />
           </td>
         );
@@ -233,8 +272,10 @@ export function AttendanceHwGrid({ groupId, roster, today }: { groupId: string; 
                 <th className="w-44" />
                 <th className="w-24" />
                 {model.days.map((d) => (
-                  <th key={d.date} className="w-10 px-0.5 pb-1 text-center align-bottom font-normal">
-                    <span className="block text-[10px] text-muted">{wd(d.date)}</span>
+                  <th key={d.key} className="w-10 px-0.5 pb-1 text-center align-bottom font-normal">
+                    <span className="block text-[10px] text-muted" title={d.o?.lesson.title}>
+                      {d.o ? (/практис|practice/i.test(d.o.lesson.title) ? "практ." : "занятие") : wd(d.date)}
+                    </span>
                     <span className="block text-[11px] font-semibold tabular-nums text-navy">{dm(d.date)}</span>
                   </th>
                 ))}
@@ -271,7 +312,7 @@ export function AttendanceHwGrid({ groupId, roster, today }: { groupId: string; 
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted">
             <span className="inline-flex items-center gap-1.5">
               <i className="inline-block h-[14px] w-[18px] rounded-[3px]" style={{ background: `linear-gradient(to bottom right, ${GREEN} 50%, ${RED} 50%)` }} />
-              Attendance: слева Verbal, справа Math
+              Attendance: слева Verbal, справа Math; практис — цельный
             </span>
             {[
               [GREEN, "был / HW сделал"],

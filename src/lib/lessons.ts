@@ -97,6 +97,8 @@ export interface RosterMark {
   comment: string;
   /** слова на Verbal: 1–3 «жизни» */
   words: Words | null;
+  /** на сколько минут опоздал; только при attendance = late, можно не указывать */
+  late_min?: number | null;
 }
 
 export interface WeekData {
@@ -236,6 +238,7 @@ export async function saveMarks(lessonId: string, topic: string, marks: RosterMa
       activity: m.activity,
       comment: m.comment,
       words: m.words ?? null,
+      late_min: m.attendance === "late" ? (m.late_min ?? null) : null,
     }));
   if (rows.length) {
     const { error } = await supabase.from("lesson_marks").upsert(rows, { onConflict: "lesson_id,student_id" });

@@ -73,7 +73,7 @@ with sync_playwright() as p:
     page.wait_for_url(re.compile(r"/admin"))
     page.goto(BASE + "/admin/lessons")
     page.get_by_role("button", name=re.compile(r"06:30.*SAT-3B")).first.click()
-    expect(page.get_by_role("columnheader", name="Активность")).to_be_visible()
+    expect(page.get_by_role("columnheader", name="Присутствие")).to_be_visible()
     ok(page.get_by_role("columnheader", name="Слова").count() == 0, "на Math колонки «Слова» нет")
     page.get_by_role("button", name="Закрыть").click()
     page.get_by_role("button", name="Выйти").first.click()

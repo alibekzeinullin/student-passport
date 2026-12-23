@@ -91,7 +91,7 @@ with sync_playwright() as p:
     page.get_by_role("tab", name="Таблица группы").click()
     page.locator("#res-group").select_option(value=G)
     tabs = page.get_by_role("tablist", name="Вид результатов")
-    expect(tabs.get_by_role("tab")).to_have_count(3)
+    expect(tabs.get_by_role("tab")).to_have_count(4)
     ok(tabs.get_by_role("tab", name=re.compile("^Mock Tests")).get_attribute("aria-selected") == "true", "по умолчанию открыты Mock Tests")
     timur = page.locator("tbody tr", has_text="Ахметов Тимур")
     ok(timur.get_by_text("610", exact=True).count() == 0, "частичного мока нет среди полных")
