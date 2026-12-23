@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { Input, Label, Select, Textarea } from "@/components/ui/Field";
 import { useStudents } from "@/context/StudentsContext";
+import { HomeworkBlock } from "@/components/homework/HomeworkBlock";
 import { todayLocal } from "@/lib/api-client";
 import {
   assignHomework,
@@ -18,6 +19,8 @@ import {
   isOverdue,
   loadBoard,
   nextSaturday,
+  notifyHomeworkChanged,
+  onHomeworkChanged,
   saveGroup,
   saveTemplate,
   setStudentGroup,
@@ -29,16 +32,17 @@ import {
   type HwTemplate,
 } from "@/lib/homework";
 
-type Tab = "tasks" | "groups";
+type Tab = "students" | "tasks" | "groups";
 
 export function AdminHomework() {
-  const { students } = useStudents();
+  const { students, loading } = useStudents();
   const [board, setBoard] = useState<HwBoard | null>(null);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<Tab>("tasks");
+  const [tab, setTab] = useState<Tab>("students");
   const [creating, setCreating] = useState(false);
   const [groupFilter, setGroupFilter] = useState("");
   const [debtOnly, setDebtOnly] = useState(false);
+  const [studentId, setStudentId] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     try {
@@ -51,15 +55,20 @@ export function AdminHomework() {
   }, []);
   useEffect(() => {
     let cancelled = false;
-    loadBoard().then(
-      (b) => !cancelled && setBoard(b),
-      (e) => {
-        console.error(e);
-        if (!cancelled) setError("Не удалось загрузить домашку. Обновите страницу.");
-      },
-    );
+    const load = () =>
+      void loadBoard().then(
+        (b) => !cancelled && setBoard(b),
+        (e) => {
+          console.error(e);
+          if (!cancelled) setError("Не удалось загрузить домашку. Обновите страницу.");
+        },
+      );
+    load();
+    // оценили задание у ученика — счётчики в списке обновляются
+    const off = onHomeworkChanged(load);
     return () => {
       cancelled = true;
+      off();
     };
   }, []);
 
@@ -77,6 +86,13 @@ export function AdminHomework() {
       .sort((a, b) => a.name.localeCompare(b.name, "ru"));
   }, [board, students]);
 
+  // без сдач тех, кто ушёл из менторства
+  const current = useMemo(() => {
+    if (!board) return null;
+    const known = new Set(students.map((s) => s.id));
+    return { ...board, items: board.items.filter((i) => known.has(i.student_id)) };
+  }, [board, students]);
+
   const groups = (board?.groups ?? []).filter((g) => !g.archived);
 
   return (
@@ -84,7 +100,8 @@ export function AdminHomework() {
       <div role="tablist" aria-label="Раздел" className="inline-flex rounded-full border border-white/10 bg-white/[0.03] p-0.5 text-sm">
         {(
           [
-            ["tasks", "Задания"],
+            ["students", "По ученикам"],
+            ["tasks", "По заданиям"],
             ["groups", "Группы менторства"],
           ] as const
         ).map(([id, label]) => (
@@ -106,7 +123,7 @@ export function AdminHomework() {
 
       {board && tab === "groups" ? <GroupsTab board={board} roster={roster} onChanged={reload} /> : null}
 
-      {board && tab === "tasks" ? (
+      {board && current && tab !== "groups" ? (
         <>
           <div className="flex flex-wrap items-end gap-3">
             <Button type="button" onClick={() => setCreating((v) => !v)} aria-expanded={creating}>
@@ -136,6 +153,7 @@ export function AdminHomework() {
               onDone={async () => {
                 setCreating(false);
                 await reload();
+                notifyHomeworkChanged();
               }}
               onTemplatesChanged={reload}
             />
@@ -148,9 +166,11 @@ export function AdminHomework() {
             </p>
           ) : null}
 
-          <DebtSummary board={board} roster={roster} groupFilter={groupFilter} />
-
-          <AssignmentList board={board} nameOf={nameOf} groupFilter={groupFilter} debtOnly={debtOnly} onChanged={reload} />
+          {tab === "students" ? (
+            <StudentsView board={board} roster={roster} groupFilter={groupFilter} debtOnly={debtOnly} selected={studentId} onSelect={setStudentId} />
+          ) : loading ? null : (
+            <AssignmentList board={current} nameOf={nameOf} groupFilter={groupFilter} debtOnly={debtOnly} onChanged={reload} />
+          )}
         </>
       ) : null}
     </div>
@@ -362,40 +382,102 @@ function AssignForm({
   );
 }
 
-// ---------- Сводка долгов ----------
+// ---------- По ученикам ----------
 
-function DebtSummary({ board, roster, groupFilter }: { board: HwBoard; roster: RosterRow[]; groupFilter: string }) {
+function plural(n: number, one: string, few: string, many: string) {
+  const d = n % 10;
+  const h = n % 100;
+  return d === 1 && h !== 11 ? one : d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many;
+}
+
+/** Список учеников со счётчиками; нажали на ученика — рядом его домашка, её можно сразу оценить. */
+function StudentsView({
+  board,
+  roster,
+  groupFilter,
+  debtOnly,
+  selected,
+  onSelect,
+}: {
+  board: HwBoard;
+  roster: RosterRow[];
+  groupFilter: string;
+  debtOnly: boolean;
+  selected: string | null;
+  onSelect: (id: string | null) => void;
+}) {
   const today = todayLocal();
   const rows = roster
     .filter((r) => !groupFilter || r.group === groupFilter)
     .map((r) => {
-      const mine = board.items.filter((i) => i.student_id === r.id && i.mentor_mark !== "done");
+      const open = board.items.filter((i) => i.student_id === r.id && i.mentor_mark !== "done");
       return {
         ...r,
-        open: mine.length,
-        overdue: mine.filter((i) => isOverdue(i, today)).length,
-        carried: mine.filter((i) => i.carry_count >= 2).length,
-        sent: mine.filter((i) => i.status === "done" || i.status === "partial").length,
+        open: open.length,
+        sent: open.filter((i) => i.status === "done" || i.status === "partial").length,
+        overdue: open.filter((i) => isOverdue(i, today)).length,
+        carried: open.filter((i) => i.carry_count > 0).length,
       };
     })
-    .filter((r) => r.overdue || r.carried)
-    .sort((a, b) => b.overdue + b.carried - (a.overdue + a.carried));
-  if (!rows.length) return null;
+    .filter((r) => !debtOnly || r.overdue || r.carried);
+  const current = rows.find((r) => r.id === selected) ?? null;
+
+  if (!rows.length) return <p className="text-sm text-muted">{debtOnly ? "Долгов по домашке нет ✓" : "Учеников здесь пока нет."}</p>;
+
   return (
-    <section className="rounded-3xl border border-burgundy/35 bg-burgundy/[0.06] px-5 py-4" aria-label="Долги по домашке">
-      <h3 className="text-[11px] font-medium uppercase tracking-[0.16em] text-gold">Долги по домашке</h3>
-      <ul className="mt-2 flex flex-wrap gap-2">
+    <div className={current ? "grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)] lg:items-start" : undefined}>
+      <ul
+        aria-label="Ученики"
+        className={
+          current
+            ? "sp-glass hidden max-h-[80vh] space-y-0.5 overflow-y-auto rounded-3xl border p-1.5 lg:sticky lg:top-4 lg:block"
+            : "grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
+        }
+      >
         {rows.map((r) => (
           <li key={r.id}>
-            <Link href={`/admin/students/${r.id}?tab=overview#sec-homework`} className="inline-flex items-center gap-2 rounded-full border border-white/10 px-3 py-1 text-sm text-navy hover:border-gold/60">
-              {r.name}
-              {r.overdue ? <span className="text-xs text-[#f3b8c3]">просрочено {r.overdue}</span> : null}
-              {r.carried ? <span className="text-xs text-gold">переносится {r.carried}</span> : null}
-            </Link>
+            <button
+              type="button"
+              onClick={() => onSelect(r.id)}
+              aria-current={r.id === selected ? "true" : undefined}
+              className={
+                current
+                  ? `w-full rounded-2xl px-3 py-2.5 text-left transition hover:bg-white/[0.04] ${r.id === selected ? "bg-white/[0.08]" : ""}`
+                  : "sp-glass h-full w-full rounded-2xl border px-4 py-3.5 text-left transition hover:border-gold/60"
+              }
+            >
+              <span className="flex items-baseline justify-between gap-2">
+                <span className={`truncate text-navy ${current ? "text-sm" : "font-medium"}`}>{r.name}</span>
+                {r.className ? <span className="shrink-0 text-xs text-muted">{r.className}</span> : null}
+              </span>
+              <span className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
+                <span className="text-muted">{r.open ? `${r.open} ${plural(r.open, "открытое", "открытых", "открытых")}` : "всё закрыто"}</span>
+                {r.sent ? <span className="text-gold">ждёт оценки {r.sent}</span> : null}
+                {r.overdue ? <span className="text-[#f3b8c3]">просрочено {r.overdue}</span> : null}
+                {r.carried ? <span className="text-muted">перенесено {r.carried}</span> : null}
+              </span>
+            </button>
           </li>
         ))}
       </ul>
-    </section>
+
+      {current ? (
+        <div className="min-w-0 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-1">
+            <h3 className="text-xl text-navy">{current.name}</h3>
+            <div className="flex flex-wrap gap-4 text-sm">
+              <button type="button" onClick={() => onSelect(null)} className="text-gold hover:underline">
+                ← Все ученики
+              </button>
+              <Link href={`/admin/students/${current.id}`} className="text-gold hover:underline">
+                Карточка ученика →
+              </Link>
+            </div>
+          </div>
+          <HomeworkBlock key={current.id} studentId={current.id} mode="admin" standalone />
+        </div>
+      ) : null}
+    </div>
   );
 }
 

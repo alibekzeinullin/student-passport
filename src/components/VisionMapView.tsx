@@ -2,32 +2,22 @@
 
 import type { ReactNode } from "react";
 import type {
-  ExtracurricularStatus,
   FutureGoalStatus,
-  SoftSkillStage,
   StudentProfile,
   VisionExamTarget,
-  VisionExtracurricularGoal,
   VisionFutureGoal,
   VisionMap,
   VisionProjectGoal,
   VisionProjectStage,
-  VisionSoftSkillGoal,
 } from "@/lib/types";
 import {
-  EXTRACURRICULAR_STATUSES,
   FUTURE_GOAL_STATUSES,
   MAX_FUTURE_GOALS,
   MAX_VISION_PROJECTS,
-  MAX_VISION_SOFT_SKILLS,
-  SOFT_SKILL_STAGE_LABELS,
-  SOFT_SKILL_STAGES,
   VISION_PROJECT_STAGES,
   calculateYearlyProgress,
   createEmptyVisionExamTarget,
-  createEmptyVisionExtracurricularGoal,
   createEmptyVisionProjectGoal,
-  createEmptyVisionSoftSkillGoal,
   getCurrentGpa,
   gpaProgressPercent,
   normalizeVisionMap,
@@ -105,52 +95,6 @@ function projectBadgeTone(stage: VisionProjectStage) {
   if (stage === "Testing") return "gold" as const;
   if (stage === "In Progress") return "navy" as const;
   return "muted" as const;
-}
-
-function extraBadgeTone(status: ExtracurricularStatus) {
-  if (status === "Achieved") return "done" as const;
-  if (status === "Active") return "navy" as const;
-  return "muted" as const;
-}
-
-function RatingStars({
-  value,
-  editable,
-  onChange,
-}: {
-  value: number;
-  editable?: boolean;
-  onChange?: (rating: number) => void;
-}) {
-  return (
-    <div className="flex items-center gap-1">
-      {[1, 2, 3, 4, 5].map((star) => {
-        const active = star <= value;
-        if (!editable) {
-          return (
-            <span
-              key={star}
-              className={`text-lg leading-none ${active ? "text-gold" : "text-light-gray"}`}
-              aria-hidden
-            >
-              ★
-            </span>
-          );
-        }
-        return (
-          <button
-            key={star}
-            type="button"
-            className={`text-lg leading-none transition ${active ? "text-gold" : "text-light-gray hover:text-gold/70"}`}
-            onClick={() => onChange?.(star)}
-            aria-label={`${star} из 5`}
-          >
-            ★
-          </button>
-        );
-      })}
-    </div>
-  );
 }
 
 function ProgressWheel({ value }: { value: number }) {
@@ -234,25 +178,6 @@ export function VisionMapView({
   const updateProject = (id: string, patch: Partial<VisionProjectGoal>) => {
     commit({
       projects: vision.projects.map((item) =>
-        item.id === id ? { ...item, ...patch } : item,
-      ),
-    });
-  };
-
-  const updateSoftSkill = (id: string, patch: Partial<VisionSoftSkillGoal>) => {
-    commit({
-      softSkills: vision.softSkills.map((item) =>
-        item.id === id ? { ...item, ...patch } : item,
-      ),
-    });
-  };
-
-  const updateExtra = (
-    id: string,
-    patch: Partial<VisionExtracurricularGoal>,
-  ) => {
-    commit({
-      extracurriculars: vision.extracurriculars.map((item) =>
         item.id === id ? { ...item, ...patch } : item,
       ),
     });
@@ -722,235 +647,10 @@ export function VisionMapView({
         </Section>
       </ZoneBand>
 
-      {/* Soft Skills */}
-      <ZoneBand tone="growth">
-        <Section
-          number="3"
-          title="Личное развитие и Soft Skills"
-          description="Personal Growth — 2–3 ключевых навыка на год"
-        >
-          <div className="space-y-3">
-            {vision.softSkills.length === 0 ? (
-              <Card>
-                <CardBody>
-                  <p className="text-sm text-muted">Навыки ещё не добавлены.</p>
-                </CardBody>
-              </Card>
-            ) : (
-              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                {vision.softSkills.map((skill) => (
-                  <Card key={skill.id}>
-                    <CardBody className="space-y-3">
-                      {editable ? (
-                        <>
-                          <FieldBlock label="Навык">
-                            <Input
-                              value={skill.name}
-                              onChange={(e) =>
-                                updateSoftSkill(skill.id, {
-                                  name: e.target.value,
-                                })
-                              }
-                              placeholder="Публичные выступления…"
-                            />
-                          </FieldBlock>
-                          <FieldBlock label="Этап">
-                            <Select
-                              value={skill.stage}
-                              onChange={(e) =>
-                                updateSoftSkill(skill.id, {
-                                  stage: e.target.value as SoftSkillStage,
-                                })
-                              }
-                            >
-                              {SOFT_SKILL_STAGES.map((stage) => (
-                                <option key={stage} value={stage}>
-                                  {SOFT_SKILL_STAGE_LABELS[stage]}
-                                </option>
-                              ))}
-                            </Select>
-                          </FieldBlock>
-                          <div>
-                            <Label>Оценка 1–5</Label>
-                            <RatingStars
-                              value={skill.rating}
-                              editable
-                              onChange={(rating) =>
-                                updateSoftSkill(skill.id, { rating })
-                              }
-                            />
-                          </div>
-                          <Button
-                            variant="secondary"
-                            onClick={() =>
-                              commit({
-                                softSkills: vision.softSkills.filter(
-                                  (item) => item.id !== skill.id,
-                                ),
-                              })
-                            }
-                          >
-                            Удалить
-                          </Button>
-                        </>
-                      ) : (
-                        <>
-                          <h3 className="font-semibold text-navy">
-                            {skill.name || "—"}
-                          </h3>
-                          <StatusBadge
-                            label={SOFT_SKILL_STAGE_LABELS[skill.stage]}
-                            tone={
-                              skill.stage === "mastered"
-                                ? "done"
-                                : skill.stage === "practicing"
-                                  ? "navy"
-                                  : "muted"
-                            }
-                          />
-                          <RatingStars value={skill.rating} />
-                        </>
-                      )}
-                    </CardBody>
-                  </Card>
-                ))}
-              </div>
-            )}
-
-            {editable && vision.softSkills.length < MAX_VISION_SOFT_SKILLS ? (
-              <Button
-                variant="secondary"
-                onClick={() =>
-                  commit({
-                    softSkills: [
-                      ...vision.softSkills,
-                      createEmptyVisionSoftSkillGoal(),
-                    ],
-                  })
-                }
-              >
-                + Навык ({vision.softSkills.length}/{MAX_VISION_SOFT_SKILLS})
-              </Button>
-            ) : null}
-          </div>
-        </Section>
-      </ZoneBand>
-
-      {/* Extracurricular */}
-      <ZoneBand tone="other">
-        <Section
-          number="4"
-          title="Внеклассная активность и достижения"
-          description="Extracurricular & Milestones"
-        >
-          <div className="space-y-3">
-            {editable ? (
-              <Button
-                variant="secondary"
-                onClick={() =>
-                  commit({
-                    extracurriculars: [
-                      ...vision.extracurriculars,
-                      createEmptyVisionExtracurricularGoal(),
-                    ],
-                  })
-                }
-              >
-                + Активность
-              </Button>
-            ) : null}
-
-            {vision.extracurriculars.length === 0 ? (
-              <Card>
-                <CardBody>
-                  <p className="text-sm text-muted">
-                    Соревнования, стажировки, волонтёрство, клубы — пока пусто.
-                  </p>
-                </CardBody>
-              </Card>
-            ) : (
-              vision.extracurriculars.map((item) => (
-                <Card key={item.id}>
-                  <CardBody className="grid gap-3 sm:grid-cols-[1.4fr_0.8fr_0.7fr_auto]">
-                    {editable ? (
-                      <>
-                        <FieldBlock label="Цель">
-                          <Input
-                            value={item.goal}
-                            onChange={(e) =>
-                              updateExtra(item.id, { goal: e.target.value })
-                            }
-                          />
-                        </FieldBlock>
-                        <FieldBlock label="Планируемый срок">
-                          <Input
-                            value={item.plannedDate}
-                            onChange={(e) =>
-                              updateExtra(item.id, {
-                                plannedDate: e.target.value,
-                              })
-                            }
-                            placeholder="Ноябрь 2026"
-                          />
-                        </FieldBlock>
-                        <FieldBlock label="Статус">
-                          <Select
-                            value={item.status}
-                            onChange={(e) =>
-                              updateExtra(item.id, {
-                                status: e.target
-                                  .value as ExtracurricularStatus,
-                              })
-                            }
-                          >
-                            {EXTRACURRICULAR_STATUSES.map((status) => (
-                              <option key={status} value={status}>
-                                {status}
-                              </option>
-                            ))}
-                          </Select>
-                        </FieldBlock>
-                        <div className="flex items-end">
-                          <Button
-                            variant="secondary"
-                            onClick={() =>
-                              commit({
-                                extracurriculars: vision.extracurriculars.filter(
-                                  (row) => row.id !== item.id,
-                                ),
-                              })
-                            }
-                          >
-                            Удалить
-                          </Button>
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <p className="font-medium text-navy">
-                          {item.goal || "—"}
-                        </p>
-                        <p className="text-sm text-muted">
-                          {item.plannedDate || "—"}
-                        </p>
-                        <StatusBadge
-                          label={item.status}
-                          tone={extraBadgeTone(item.status)}
-                        />
-                      </>
-                    )}
-                  </CardBody>
-                </Card>
-              ))
-            )}
-          </div>
-        </Section>
-      </ZoneBand>
-
       {/* Future Review */}
       <ZoneBand tone="other">
         <Section
-          number="5"
+          number="3"
           title="Future Review"
           description="Цели на год: 5 академических и 5 остальных"
         >

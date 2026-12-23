@@ -4,7 +4,6 @@ import { HONOR_LEVEL_LABELS, kindOf, PORTFOLIO_CATEGORIES } from "./portfolio";
 import type { ReportType } from "./report-types";
 import { REPORT_LABELS } from "./report-types";
 import {
-  SOFT_SKILL_STAGE_LABELS,
   calculateYearlyProgress,
   getCurrentGpa,
   normalizeVisionMap,
@@ -514,39 +513,7 @@ function drawVisionMapPdf(
   }
 
   y += 3;
-  y = drawSectionTitle(doc, "4. Soft Skills", y);
-  if (vision.softSkills.length === 0) {
-    y = drawWrappedText(doc, "—", MARGIN, y, contentWidth);
-  } else {
-    for (const skill of vision.softSkills) {
-      y = drawWrappedText(
-        doc,
-        `• ${skill.name || "Навык"} — ${SOFT_SKILL_STAGE_LABELS[skill.stage]}, ★ ${skill.rating}/5`,
-        MARGIN,
-        y,
-        contentWidth,
-      );
-    }
-  }
-
-  y += 3;
-  y = drawSectionTitle(doc, "5. Extracurricular & Milestones", y);
-  if (vision.extracurriculars.length === 0) {
-    y = drawWrappedText(doc, "—", MARGIN, y, contentWidth);
-  } else {
-    for (const item of vision.extracurriculars) {
-      y = drawWrappedText(
-        doc,
-        `• ${item.goal || "Цель"} — ${item.plannedDate || "—"} [${item.status}]`,
-        MARGIN,
-        y,
-        contentWidth,
-      );
-    }
-  }
-
-  y += 3;
-  y = drawSectionTitle(doc, "6. Future Review", y);
+  y = drawSectionTitle(doc, "4. Future Review", y);
 
   doc.setFont(FONT, "bold");
   doc.setFontSize(9);

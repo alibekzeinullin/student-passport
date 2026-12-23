@@ -42,6 +42,39 @@ const STATUS_STYLE: Record<HwStatus, string> = {
   done: "border-emerald-400/50 bg-emerald-400/10 text-emerald-300",
 };
 
+const COLLAPSED_KEY = "sp-homework-collapsed";
+const HOMEWORK_HASH = "#sec-homework";
+
+/** Свёрнута ли «Домашка»: запоминается в этом браузере; по ссылке на домашку открывается всегда. */
+function useCollapsed(): [boolean, (v: boolean) => void] {
+  const [collapsed, setCollapsed] = useState(() => {
+    if (typeof window === "undefined" || window.location.hash === HOMEWORK_HASH) return false;
+    try {
+      return localStorage.getItem(COLLAPSED_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    // пункт «Просрочена домашка…» из «Что нужно сделать» ведёт сюда же — раскрываем
+    const onClick = (e: MouseEvent) => {
+      const link = e.target instanceof Element ? e.target.closest("a") : null;
+      if (link?.hash === HOMEWORK_HASH) setCollapsed(false);
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, []);
+  const change = (v: boolean) => {
+    setCollapsed(v);
+    try {
+      localStorage.setItem(COLLAPSED_KEY, v ? "1" : "0");
+    } catch {
+      /* без запоминания */
+    }
+  };
+  return [collapsed, change];
+}
+
 /**
  * «Домашка» ученика. Ученик отмечает, что сделал, и сдаёт ссылку / файл / ответ;
  * ментор видит сдачу, пишет комментарий и может дать задание только этому ученику.
@@ -51,14 +84,19 @@ const STATUS_STYLE: Record<HwStatus, string> = {
 export function HomeworkBlock({
   studentId,
   mode,
+  standalone = false,
 }: {
   studentId: string;
   mode: "student" | "admin";
+  /** На странице «Домашка» у ментора: блок открыт всегда, кнопок «Скрыть» и «Вся домашка» нет */
+  standalone?: boolean;
 }) {
   const [tasks, setTasks] = useState<HwTask[] | null>(null);
   const [error, setError] = useState("");
   const [showDone, setShowDone] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [savedCollapsed, setCollapsed] = useCollapsed();
+  const collapsed = savedCollapsed && !standalone;
   const today = todayLocal();
   const fetchTasks = useCallback(
     () =>
@@ -117,19 +155,35 @@ export function HomeworkBlock({
               : open.length === 0
                 ? "Открытых заданий нет"
                 : `${open.length} ${open.length === 1 ? "задание" : open.length < 5 ? "задания" : "заданий"}${overdue ? ` · ${overdue} просрочено` : ""}`}
-            {mode === "student" && open.length ? " · сделал — нажми «✓ Я сделал(а)», можно приложить ответ или файл" : ""}
+            {mode === "student" && open.length && !collapsed ? " · сделал — нажми «✓ Я сделал(а)», можно приложить ответ или файл" : ""}
           </p>
         </div>
-        {mode === "admin" ? (
-          <div className="flex flex-wrap gap-2">
-            <Link href="/admin/homework" className="rounded-full border border-white/15 px-4 py-1.5 text-sm text-navy hover:border-gold/60">
-              Вся домашка →
-            </Link>
-            <Button type="button" onClick={() => setAdding((v) => !v)} aria-expanded={adding}>
-              {adding ? "Отмена" : "+ Задание"}
-            </Button>
-          </div>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {mode === "admin" ? (
+            <>
+              {standalone ? null : (
+                <Link href="/admin/homework" className="rounded-full border border-white/15 px-4 py-1.5 text-sm text-navy hover:border-gold/60">
+                  Вся домашка →
+                </Link>
+              )}
+              <Button type="button" onClick={() => setAdding((v) => !v)} aria-expanded={adding}>
+                {adding ? "Отмена" : "+ Задание"}
+              </Button>
+            </>
+          ) : null}
+          {standalone ? null : (
+            <button
+              type="button"
+              onClick={() => setCollapsed(!collapsed)}
+              aria-expanded={!collapsed}
+              aria-controls="homework-body"
+              aria-label={collapsed ? "Раскрыть домашку" : "Скрыть домашку"}
+              className="min-h-9 rounded-full border border-white/15 px-4 py-1.5 text-sm text-navy transition hover:border-gold/60"
+            >
+              {collapsed ? "Раскрыть ▼" : "Скрыть ▲"}
+            </button>
+          )}
+        </div>
       </div>
 
       {error ? <p className="mt-3 text-sm text-burgundy">{error}</p> : null}
@@ -138,39 +192,42 @@ export function HomeworkBlock({
           studentId={studentId}
           onDone={async () => {
             setAdding(false);
+            setCollapsed(false);
             await reload();
           }}
         />
       ) : null}
 
-      {mode === "admin" && tasks?.length ? (
-        <AdminDays tasks={tasks} today={today} onChanged={reload} />
-      ) : open.length ? (
-        <ul className="mt-4 space-y-3">
-          {open.map((t) => (
-            <TaskCard key={t.id} task={t} mode={mode} today={today} onChanged={reload} />
-          ))}
-        </ul>
-      ) : tasks !== null && !adding && !(mode === "admin" && tasks.length) ? (
-        <p className="mt-4 rounded-2xl border border-emerald-400/25 bg-emerald-400/[0.06] px-4 py-3 text-sm text-navy">
-          {mode === "student" ? "Всё сдано — новых заданий пока нет." : "У ученика нет открытых заданий."}
-        </p>
-      ) : null}
+      <div id="homework-body" hidden={collapsed}>
+        {mode === "admin" && tasks?.length ? (
+          <AdminDays tasks={tasks} today={today} onChanged={reload} />
+        ) : open.length ? (
+          <ul className="mt-4 space-y-3">
+            {open.map((t) => (
+              <TaskCard key={t.id} task={t} mode={mode} today={today} onChanged={reload} />
+            ))}
+          </ul>
+        ) : tasks !== null && !adding && !(mode === "admin" && tasks.length) ? (
+          <p className="mt-4 rounded-2xl border border-emerald-400/25 bg-emerald-400/[0.06] px-4 py-3 text-sm text-navy">
+            {mode === "student" ? "Всё сдано — новых заданий пока нет." : "У ученика нет открытых заданий."}
+          </p>
+        ) : null}
 
-      {closed.length && mode === "student" ? (
-        <div className="mt-4">
-          <button type="button" onClick={() => setShowDone((v) => !v)} className="text-sm text-muted hover:text-navy" aria-expanded={showDone}>
-            {showDone ? "▲" : "▼"} Принятые задания ({closed.length})
-          </button>
-          {showDone ? (
-            <ul className="mt-2 space-y-2">
-              {closed.map((t) => (
-                <TaskCard key={t.id} task={t} mode={mode} today={today} onChanged={reload} compact />
-              ))}
-            </ul>
-          ) : null}
-        </div>
-      ) : null}
+        {closed.length && mode === "student" ? (
+          <div className="mt-4">
+            <button type="button" onClick={() => setShowDone((v) => !v)} className="text-sm text-muted hover:text-navy" aria-expanded={showDone}>
+              {showDone ? "▲" : "▼"} Принятые задания ({closed.length})
+            </button>
+            {showDone ? (
+              <ul className="mt-2 space-y-2">
+                {closed.map((t) => (
+                  <TaskCard key={t.id} task={t} mode={mode} today={today} onChanged={reload} compact />
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
     </section>
   );
 }

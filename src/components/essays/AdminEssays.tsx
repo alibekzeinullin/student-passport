@@ -30,10 +30,16 @@ import { StatusPill, WordCounter, formatScore } from "@/components/essays/EssayB
 type Tab = "review" | "done" | "rating" | "topics";
 
 export function AdminEssays() {
-  const { students } = useStudents();
+  const { students, loading } = useStudents();
   const [tab, setTab] = useState<Tab>("review");
   const [topics, setTopics] = useState<EssayTopic[]>(() => peekTopics() ?? []);
-  const [subs, setSubs] = useState<EssaySubmission[]>(() => peekSubmissions() ?? []);
+  const [allSubs, setSubs] = useState<EssaySubmission[]>(() => peekSubmissions() ?? []);
+  // эссе тех, кто ушёл из менторства, не показываем (в базе остаются)
+  const subs = useMemo(() => {
+    if (loading) return [];
+    const current = new Set(students.map((s) => s.id));
+    return allSubs.filter((s) => current.has(s.studentId));
+  }, [allSubs, students, loading]);
   const [error, setError] = useState("");
   // открыть проверенное эссе / эссе ученика во вкладке «Проверенные»
   const [doneFocus, setDoneFocus] = useState<{ id?: string; studentId?: string; nonce: number }>({ nonce: 0 });

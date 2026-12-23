@@ -281,23 +281,6 @@ export function gpaProgressPercent(
   return clampPercent((current / target) * 100);
 }
 
-function softSkillProgress(skill: VisionSoftSkillGoal): number {
-  const byStage: Record<SoftSkillStage, number> = {
-    starting: 20,
-    practicing: 60,
-    mastered: 100,
-  };
-  const stageScore = byStage[skill.stage];
-  const ratingScore = (skill.rating / 5) * 100;
-  return (stageScore + ratingScore) / 2;
-}
-
-function extracurricularProgress(status: ExtracurricularStatus): number {
-  if (status === "Achieved") return 100;
-  if (status === "Active") return 50;
-  return 0;
-}
-
 function futureGoalProgress(goal: VisionFutureGoal): number | null {
   if (!goal.text.trim()) return null;
   if (goal.status === "Done") return 100;
@@ -322,22 +305,7 @@ export function calculateYearlyProgress(
     );
   }
 
-  if (vision.softSkills.length > 0) {
-    parts.push(
-      vision.softSkills.reduce((sum, s) => sum + softSkillProgress(s), 0) /
-        vision.softSkills.length,
-    );
-  }
-
-  if (vision.extracurriculars.length > 0) {
-    parts.push(
-      vision.extracurriculars.reduce(
-        (sum, e) => sum + extracurricularProgress(e.status),
-        0,
-      ) / vision.extracurriculars.length,
-    );
-  }
-
+  // soft skills и внеклассные цели на странице не показываются (есть «Навыки» и Activities) — в прогресс не входят
   const futureScores = [
     ...vision.futureAcademicGoals,
     ...vision.futureOtherGoals,
