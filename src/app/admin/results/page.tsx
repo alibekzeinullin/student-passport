@@ -38,6 +38,7 @@ import { OfficialSatResults } from "@/components/OfficialSatResults";
 import { StudentDigestPanel } from "@/components/StudentDigestPanel";
 import { familyDraft, lastFamilyFeedback, loadStudentDigest, type Digest } from "@/lib/student-digest";
 import { useLive } from "@/lib/live";
+import { AttendanceHwGrid } from "@/components/sat/AttendanceHwGrid";
 import { StudentSatStats } from "@/components/sat/StudentSatStats";
 import { SAT_COLORS } from "@/lib/sat-colors";
 import { ageOf, loadStudentBasic, loadStudentsBasic, saveStudentBasic, saveStudentEntrance, telHref, waHref, type StudentBasic } from "@/lib/student-basic";
@@ -299,7 +300,7 @@ function Overview({
   const [openStudent, setOpenStudent] = useState<string | null>(null);
   const [allPractices, setAllPractices] = useState(false);
   // таблица по видам: полные моки / практисы / частичные моки
-  const [viewChoice, setView] = useState<"mock" | "practice" | "partial">("mock");
+  const [viewChoice, setView] = useState<"mock" | "practice" | "partial" | "attendance">("mock");
   const [contacts, setContacts] = useState(false);
   const group = groupsData.groups.find((g) => g.id === groupId);
   const roster = groupsData.roster.filter((r) => r.group_id === groupId);
@@ -399,6 +400,7 @@ function Overview({
             ["mock", "Mock Tests", fullMocks.length, SAT_COLORS.mock],
             ["practice", "Practice Tests", everyPractice.length, SAT_COLORS.practice],
             ["partial", "Partial Mock Tests", partialMocks.length, SAT_COLORS.partial],
+            ["attendance", "Attendance & HW", null, "#1f3a5f"],
           ] as const
         )
           // Partial Mock Tests — только у потока, где они уже есть (у остальных откроются позже)
@@ -416,16 +418,22 @@ function Overview({
               style={active ? { background: color, borderColor: color, color: "#ffffff" } : { borderColor: `${color}66`, color }}
             >
               {label}
-              <span
-                className="rounded-full px-2 text-xs tabular-nums"
-                style={active ? { background: "rgba(255,255,255,0.25)", color: "#ffffff" } : { background: `${color}1a`, color }}
-              >
-                {n}
-              </span>
+              {n !== null ? (
+                <span
+                  className="rounded-full px-2 text-xs tabular-nums"
+                  style={active ? { background: "rgba(255,255,255,0.25)", color: "#ffffff" } : { background: `${color}1a`, color }}
+                >
+                  {n}
+                </span>
+              ) : null}
             </button>
           );
         })}
       </div>
+      {view === "attendance" ? (
+        <AttendanceHwGrid groupId={groupId} roster={roster.map((r) => ({ student_id: r.student_id, full_name: r.full_name }))} today={today} />
+      ) : null}
+      {view === "attendance" ? null : (<>
       {(view === "mock" && !fullMocks.length) || (view === "practice" && !everyPractice.length) || (view === "partial" && !partialMocks.length) ? (
         <p className="text-sm text-muted">
           {view === "mock"
@@ -715,6 +723,7 @@ function Overview({
           onSaved={() => void run(async () => {}, "Практис сохранён")}
         />
       ) : null}
+      </>)}
     </>
   );
 }
