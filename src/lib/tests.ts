@@ -55,6 +55,8 @@ export interface AssignmentRow {
   opens_at: string;
   closes_at: string | null;
   review_open: boolean;
+  /** разбор откроется сам через 10 минут после конца времени ученика */
+  review_auto: boolean;
   created_at: string;
   /** только присутствующие на занятии и по коду учителя */
   gated: boolean;
@@ -106,7 +108,7 @@ export async function loadTests(): Promise<{ tests: TestRow[]; sections: Section
     supabase.from("online_tests").select("id, title, description, created_by, created_at, kind, teacher_note").neq("kind", "homework").order("created_at", { ascending: false }),
     supabase.from("test_sections").select("id, test_id, position, title, section, minutes, calculator").order("position"),
     supabase.from("test_questions").select("section_id"),
-    supabase.from("test_assignments").select("id, test_id, group_id, opens_at, closes_at, review_open, created_at, gated, access_code, code_until, mock_id"),
+    supabase.from("test_assignments").select("id, test_id, group_id, opens_at, closes_at, review_open, review_auto, created_at, gated, access_code, code_until, mock_id"),
   ]);
   fail(t.error);
   fail(s.error);
@@ -132,7 +134,7 @@ export async function loadTest(id: string): Promise<TestFull> {
   const [t, s, a] = await Promise.all([
     supabase.from("online_tests").select("id, title, description, created_by, created_at, kind, teacher_note").eq("id", id).single(),
     supabase.from("test_sections").select("id, test_id, position, title, section, minutes, calculator").eq("test_id", id).order("position"),
-    supabase.from("test_assignments").select("id, test_id, group_id, opens_at, closes_at, review_open, created_at, gated, access_code, code_until, mock_id").eq("test_id", id),
+    supabase.from("test_assignments").select("id, test_id, group_id, opens_at, closes_at, review_open, review_auto, created_at, gated, access_code, code_until, mock_id").eq("test_id", id),
   ]);
   fail(t.error);
   fail(s.error);
@@ -286,7 +288,7 @@ export async function publishTest(testId: string, groupIds: string[], opensAt: s
   fail(error);
 }
 
-export async function updateAssignment(id: string, patch: Partial<Pick<AssignmentRow, "opens_at" | "closes_at" | "review_open" | "gated" | "access_code" | "code_until">>) {
+export async function updateAssignment(id: string, patch: Partial<Pick<AssignmentRow, "opens_at" | "closes_at" | "review_open" | "review_auto" | "gated" | "access_code" | "code_until">>) {
   const { error } = await createClient().from("test_assignments").update(patch).eq("id", id);
   fail(error);
 }
@@ -469,6 +471,8 @@ export interface AttemptResult {
   max_score: number;
   finished_at: string;
   review_open: boolean;
+  /** когда разбор откроется сам; null — откроет учитель */
+  review_at?: string | null;
   sections: { title: string; section: "verbal" | "math"; score: number; max: number }[];
   topics: { topic: string; section: "verbal" | "math"; correct: number; total: number; pct: string }[];
   questions: {

@@ -39,6 +39,16 @@ export function TestResultView({ attemptId }: { attemptId: string }) {
     };
   }, [attemptId]);
 
+  // разбор откроется сам — подгружаем его в нужную минуту, страницу обновлять не надо
+  const reviewAt = r && !r.review_open && r.review_at ? r.review_at : null;
+  useEffect(() => {
+    if (!reviewAt) return;
+    const wait = Math.max(1000, new Date(reviewAt).getTime() - Date.now() + 2000);
+    if (wait > 6 * 3600000) return;
+    const t = window.setTimeout(() => void loadAttemptResult(attemptId).then(setR).catch(() => undefined), wait);
+    return () => window.clearTimeout(t);
+  }, [reviewAt, attemptId]);
+
   if (error) return <p className="px-4 py-16 text-center text-burgundy">{error}</p>;
   if (!r) return <p className="px-4 py-16 text-center text-muted">Считаем результат…</p>;
   const p = pctOf(Number(r.score), Number(r.max_score));
@@ -95,7 +105,12 @@ export function TestResultView({ attemptId }: { attemptId: string }) {
         </div>
         {!r.review_open ? (
           <>
-            <p className="mt-1 text-sm text-muted">Правильные ответы учитель откроет после того, как тест пройдёт вся группа. Пока видно, где были ошибки.</p>
+            <p className="mt-1 text-sm text-muted">
+              {reviewAt
+                ? `Правильные ответы откроются сами в ${new Date(reviewAt).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })} — через 10 минут после конца времени теста.`
+                : "Правильные ответы откроет учитель."}{" "}
+              Пока видно, где были ошибки.
+            </p>
             <div className="mt-3 flex flex-wrap gap-1.5">
               {r.questions.map((q, i) => (
                 <span

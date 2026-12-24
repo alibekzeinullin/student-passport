@@ -172,9 +172,24 @@ export function PublishPanel({
                         {sessionFor === a.id ? "Скрыть" : "Запустить в классе"}
                       </Button>
                     ) : null}
-                    <label className="flex items-center gap-2 text-xs text-navy" title="Ученики увидят правильные ответы и свои ошибки">
-                      <input type="checkbox" checked={a.review_open} onChange={(e) => void run(() => updateAssignment(a.id, { review_open: e.target.checked }), e.target.checked ? "Разбор открыт ученикам" : "Разбор скрыт")} />
-                      показать разбор ученикам
+                    <label className="flex items-center gap-2 text-xs text-navy" title="Разбор — правильные ответы и ошибки ученика">
+                      Разбор:
+                      <select
+                        aria-label="Когда открыть разбор"
+                        className="rounded-lg border border-navy/20 bg-[var(--card)] px-2 py-1 text-xs text-navy"
+                        value={a.review_open ? "open" : a.review_auto ? "auto" : "hidden"}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          void run(
+                            () => updateAssignment(a.id, { review_open: v === "open", review_auto: v === "auto" }),
+                            v === "open" ? "Разбор открыт ученикам" : v === "auto" ? "Разбор откроется сам через 10 минут после конца теста" : "Разбор скрыт",
+                          );
+                        }}
+                      >
+                        <option value="auto">сам, через 10 мин после теста</option>
+                        <option value="open">открыт сейчас</option>
+                        <option value="hidden">скрыт</option>
+                      </select>
                     </label>
                     {state !== "закрыт" ? (
                       <button type="button" className="text-xs text-navy hover:underline" onClick={() => void run(() => updateAssignment(a.id, { closes_at: new Date(Math.max(Date.now(), new Date(a.opens_at).getTime() + 60000)).toISOString() }), "Тест закрыт для группы")}>
