@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/Button";
 import { Input, Label, Select, Textarea } from "@/components/ui/Field";
 import { useAuth } from "@/context/AuthContext";
 import { isHead } from "@/lib/staff";
+import { usePathname } from "next/navigation";
+import { inSatSection } from "@/lib/admin-section";
 import { useLive } from "@/lib/live";
 import { isoDate } from "@/lib/lessons";
 import {
@@ -24,6 +26,7 @@ import {
   type StaffTask,
   type TaskBoard,
   type TaskPriority,
+  type TaskSection,
   type TaskStatus,
   type TeamMember,
 } from "@/lib/tasks";
@@ -47,9 +50,15 @@ function initials(name: string): string {
 /** Задачи команды: руководитель и сотрудники ставят задачи по сайту и не только; кто задал, кому, к какому сроку. */
 export default function TasksPage() {
   const { user } = useAuth();
-  const [tasks, setTasks] = useState<StaffTask[] | null>(null);
+  // доски менторства и SAT отдельно; команда SAT видит только свои (база другие и не отдаст)
+  const pathSat = inSatSection(usePathname());
+  const both = user?.role === "admin";
+  const section: TaskSection = pathSat || !both ? "sat" : "mentoring";
+  const [allTasks, setTasks] = useState<StaffTask[] | null>(null);
   const [team, setTeam] = useState<TeamMember[]>([]);
-  const [boards, setBoards] = useState<TaskBoard[]>([]);
+  const [allBoards, setBoards] = useState<TaskBoard[]>([]);
+  const boards = useMemo(() => allBoards.filter((b) => b.section === section), [allBoards, section]);
+  const tasks = useMemo(() => (allTasks ? allTasks.filter((t) => boards.some((b) => b.id === t.board_id)) : null), [allTasks, boards]);
   const [boardId, setBoardId] = useState<string>("mine"); // "mine" — мои задачи, "all" — все, иначе id доски
   const [boardForm, setBoardForm] = useState<"new" | "rename" | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
@@ -114,8 +123,8 @@ export default function TasksPage() {
     <RequireAuth role={["admin", "staff"]}>
       <div className="sp-rise mx-auto w-full min-w-0 max-w-[1920px] space-y-5 px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
         <div>
-          <p className="text-xs font-medium uppercase tracking-[0.16em] text-gold">Команда</p>
-          <h2 className="mt-1 text-3xl font-light tracking-tight text-navy sm:text-4xl">Задачи</h2>
+          <p className="text-xs font-medium uppercase tracking-[0.16em] text-gold">{section === "sat" ? "SAT" : "Менторство"}</p>
+          <h2 className="mt-1 text-3xl font-light tracking-tight text-navy sm:text-4xl">{section === "sat" ? "Задачи SAT" : "Задачи менторства"}</h2>
           <p className="mt-2 max-w-2xl text-sm text-muted">Кто задал, кому и к какому сроку. Ваши задачи стоят первыми. Менять и удалять задачу может тот, кто её задал, или руководитель; исполнитель двигает её по колонкам.</p>
         </div>
 
@@ -175,7 +184,7 @@ export default function TasksPage() {
               const done =
                 boardForm === "rename" && board
                   ? await run(() => renameBoard(board.id, name), "Доска переименована")
-                  : await run(async () => setBoardId(await createBoard(name)), `Доска «${name}» создана`);
+                  : await run(async () => setBoardId(await createBoard(name, section)), `Доска «${name}» создана`);
               if (done) setBoardForm(null);
             }}
           />
@@ -268,7 +277,7 @@ export default function TasksPage() {
                         onDragEnd={() => setDragId(null)}
                         onMove={(s) => move(t, s)}
                         team={team}
-                        boards={boards}
+                        boards={both ? allBoards : boards}
                         boardName={board ? "" : (boards.find((b) => b.id === t.board_id)?.name ?? "")}
                         mine={t.assignee === user?.id}
                         canEdit={canEdit(t)}
@@ -300,6 +309,9 @@ function TaskForm({ team, boards, defaultBoard = "", today, initial, submitLabel
   const [v, setV] = useState<FormValue>(initial ?? { board_id: defaultBoard, title: "", description: "", priority: "normal", assignee: null, due_on: null });
   const [busy, setBusy] = useState(false);
   const id = initial ? "edit" : "new";
+  // исполнитель — из команды того раздела, чья доска
+  const section = boards.find((b) => b.id === v.board_id)?.section;
+  const people = team.filter((m) => !section || m.sections.includes(section) || m.user_id === v.assignee);
   return (
     <form
       className="sp-glass grid gap-3 rounded-3xl border px-5 py-4 sm:grid-cols-6"
@@ -322,18 +334,30 @@ function TaskForm({ team, boards, defaultBoard = "", today, initial, submitLabel
       <div className="sm:col-span-3 xl:col-span-2">
         <Label htmlFor={`${id}-board`}>Доска</Label>
         <Select id={`${id}-board`} value={v.board_id} onChange={(e) => setV({ ...v, board_id: e.target.value })}>
-          {boards.map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.name}
-            </option>
-          ))}
+          {new Set(boards.map((b) => b.section)).size > 1
+            ? (["mentoring", "sat"] as const).map((sec) => (
+                <optgroup key={sec} label={sec === "sat" ? "SAT" : "Менторство"}>
+                  {boards
+                    .filter((b) => b.section === sec)
+                    .map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                </optgroup>
+              ))
+            : boards.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
         </Select>
       </div>
       <div className="sm:col-span-3 xl:col-span-2">
         <Label htmlFor={`${id}-who`}>Кто делает</Label>
         <Select id={`${id}-who`} value={v.assignee ?? ""} onChange={(e) => setV({ ...v, assignee: e.target.value || null })}>
           <option value="">Не назначено</option>
-          {team.map((m) => (
+          {people.map((m) => (
             <option key={m.user_id} value={m.user_id}>
               {m.full_name}
             </option>

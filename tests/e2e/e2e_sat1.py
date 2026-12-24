@@ -134,11 +134,17 @@ with sync_playwright() as p:
 
     # 7. Ученик только SAT через «Аккаунты» — не в менторском реестре
     page.goto(BASE + "/admin/accounts")
-    page.get_by_role("button", name="+ Создать аккаунт").click()
-    page.locator("#acc-name").fill("Дария Сатова")
-    page.locator("#acc-course").select_option("sat")
-    page.get_by_role("button", name="Создать и получить пароль").click()
-    expect(page.get_by_text("показывается один раз")).to_be_visible()
+    expect(page.get_by_text("Новых учеников создавайте в «Группы»", exact=False)).to_be_visible()
+    ok(page.get_by_role("button", name="+ Создать аккаунт").count() == 0, "в разделе SAT аккаунты создают через «Группы»")
+    created = page.evaluate("""async () => {
+        const raw = Object.keys(localStorage).filter((k) => k.includes('auth-token')).map((k) => localStorage.getItem(k))[0]
+          ?? decodeURIComponent(document.cookie.split('; ').filter((c) => c.includes('auth-token')).sort().map((c) => c.split('=').slice(1).join('=')).join(''));
+        const txt = raw.startsWith('base64-') ? new TextDecoder().decode(Uint8Array.from(atob(raw.slice(7).replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))) : raw;
+        const r = await fetch('/api/admin/accounts', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + JSON.parse(txt).access_token },
+          body: JSON.stringify({ fullName: 'Дария Сатова', login: 'dariya.satova', course: 'sat' }) });
+        return r.status;
+    }""")
+    ok(created == 200, f"аккаунт SAT создан ({created})")
     ok(sql("select count(*) from enrollments e join students s on s.id=e.student_id where s.first_name='Дария'") == "0", "SAT-ученик создан без менторского зачисления")
     page.goto(BASE + "/admin/groups")
     page.get_by_role("button", name=re.compile("SAT-3B")).click()

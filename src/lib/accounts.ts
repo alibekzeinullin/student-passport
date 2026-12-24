@@ -47,6 +47,10 @@ export interface AccountRow {
   mustChangePassword: boolean;
   /** Активные курсы ученика (mentoring, sat…) */
   courses: string[];
+  /** В чьём разделе показывать: активные курсы, у ушедших — прежние; старые ученики без зачислений — менторство */
+  sections: string[];
+  /** Все зачисления закрыты */
+  left: boolean;
 }
 
 export function inviteMessage(params: { name: string; login: string; password: string; url: string }): string {

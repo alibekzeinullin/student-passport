@@ -21,7 +21,7 @@ const ADMIN_EXTRA_MAIN: { href: string; label: string }[] = [
 const ADMIN_MORE: { href: string; label: string; show?: (u: AuthUser) => boolean; mentoringOnly?: boolean }[] = [
   { href: "/admin/books", label: "Книги", mentoringOnly: true },
   { href: "/admin/team", label: "Команда", show: isHead },
-  { href: "/admin/tasks", label: "Задачи команды" },
+  { href: "/admin/tasks", label: "Задачи" },
   { href: "/admin/accounts", label: "Аккаунты" },
   { href: "/admin/plan", label: "План года", mentoringOnly: true },
   { href: "/admin/links", label: "Полезные ссылки", mentoringOnly: true },

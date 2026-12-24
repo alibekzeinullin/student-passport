@@ -26,7 +26,8 @@ export function inSatSection(pathname: string): boolean {
   if (isSatPath(pathname)) return true;
   if (!isSharedPath(pathname) || typeof window === "undefined") return false;
   try {
-    return localStorage.getItem(SECTION_KEY) === "sat";
+    // у каждой вкладки браузера свой раздел; в новой вкладке — последний открытый
+    return (sessionStorage.getItem(SECTION_KEY) ?? localStorage.getItem(SECTION_KEY)) === "sat";
   } catch {
     return false;
   }
@@ -35,7 +36,9 @@ export function inSatSection(pathname: string): boolean {
 export function rememberSection(pathname: string) {
   if (isSharedPath(pathname)) return;
   try {
-    localStorage.setItem(SECTION_KEY, isSatPath(pathname) ? "sat" : "mentoring");
+    const section = isSatPath(pathname) ? "sat" : "mentoring";
+    sessionStorage.setItem(SECTION_KEY, section);
+    localStorage.setItem(SECTION_KEY, section);
   } catch {
     /* без запоминания */
   }

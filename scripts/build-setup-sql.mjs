@@ -71,6 +71,7 @@ const ORDER = [
   "migration-academic-to-honors.sql",
   "migration-late-min.sql",
   "migration-task-boards.sql",
+  "migration-board-sections.sql",
   "migration-review-auto.sql",
 ];
 

@@ -49,11 +49,13 @@ export async function GET(request: Request) {
     if (pErr) throw pErr;
     const { data: students, error: sErr } = await admin.from("students").select("*");
     if (sErr) throw sErr;
-    const { data: enrolls, error: eErr } = await admin.from("enrollments").select("student_id, course_id").is("ends_on", null);
+    const { data: enrolls, error: eErr } = await admin.from("enrollments").select("student_id, course_id, ends_on");
     if (eErr) throw eErr;
     const coursesByStudent = new Map<string, string[]>();
-    for (const e of (enrolls as { student_id: string; course_id: string }[]) ?? []) {
-      coursesByStudent.set(e.student_id, [...(coursesByStudent.get(e.student_id) ?? []), e.course_id]);
+    const everByStudent = new Map<string, string[]>();
+    for (const e of (enrolls as { student_id: string; course_id: string; ends_on: string | null }[]) ?? []) {
+      everByStudent.set(e.student_id, [...(everByStudent.get(e.student_id) ?? []), e.course_id]);
+      if (!e.ends_on) coursesByStudent.set(e.student_id, [...(coursesByStudent.get(e.student_id) ?? []), e.course_id]);
     }
 
     const seen = await loadLastSeen(admin);
@@ -80,6 +82,8 @@ export async function GET(request: Request) {
         createdAt: user?.created_at ?? null,
         mustChangePassword: Boolean(user?.user_metadata?.must_change_password),
         courses: coursesByStudent.get(s.id) ?? [],
+        sections: coursesByStudent.get(s.id) ?? everByStudent.get(s.id) ?? ["mentoring"],
+        left: everByStudent.has(s.id) && !coursesByStudent.has(s.id),
       };
     });
     rows.sort((a, b) => a.name.localeCompare(b.name, "ru"));

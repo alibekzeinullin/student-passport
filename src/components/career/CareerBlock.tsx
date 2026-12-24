@@ -422,7 +422,8 @@ function EntranceTests({
             <div className="rounded-2xl bg-field px-4 py-3.5">
               <p className="text-xs text-muted">MBTI</p>
               <p className="mt-1 text-3xl font-extrabold tracking-wider text-gold">{entrance.mbti}</p>
-              {MBTI_NAMES[entrance.mbti] ? <p className="mt-0.5 text-sm text-muted">«{MBTI_NAMES[entrance.mbti]}»</p> : null}
+              {/* «ISTJ-T» → «ISTJ»: буква -A/-T на название типа не влияет */}
+              {MBTI_NAMES[entrance.mbti.slice(0, 4)] ? <p className="mt-0.5 text-sm text-muted">«{MBTI_NAMES[entrance.mbti.slice(0, 4)]}»</p> : null}
             </div>
           ) : null}
 

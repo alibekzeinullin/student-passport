@@ -89,9 +89,11 @@ export default function AccountsPage() {
     };
   }, [load]);
 
+  // у каждого раздела — только свои ученики; кто ходит на оба курса, виден в обоих
+  const inSection = useMemo(() => rows.filter((r) => r.sections.includes(sat ? "sat" : "mentoring")), [rows, sat]);
   const visible = useMemo(
-    () => rows.filter((r) => (showPaused || r.status !== "paused") && (!sat || r.courses.includes("sat"))),
-    [rows, showPaused, sat],
+    () => inSection.filter((r) => showPaused || (r.status !== "paused" && !r.left)),
+    [inSection, showPaused],
   );
   const neverLogged = visible.filter((r) => r.userId && !r.lastSignInAt).length;
   const tempPasswords = visible.filter((r) => r.mustChangePassword).length;
@@ -117,13 +119,13 @@ export default function AccountsPage() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-xs font-medium uppercase tracking-[0.16em] text-gold">Аккаунты</p>
-            <h2 className="mt-1 text-3xl font-light tracking-tight text-navy sm:text-4xl">{sat ? "Входы учеников SAT" : "Входы учеников"}</h2>
+            <h2 className="mt-1 text-3xl font-light tracking-tight text-navy sm:text-4xl">{sat ? "Входы учеников SAT" : "Входы учеников менторства"}</h2>
             <p className="mt-2 max-w-2xl text-sm text-muted">
               Пароли нигде не хранятся: при создании или сбросе сайт один раз показывает временный пароль, а ученик при первом входе придумывает свой.
             </p>
           </div>
-          {!setupNeeded && !mentor ? <p className="max-w-xs text-xs text-muted">Новых учеников создавайте в «Группы» → «+ Новый ученик».</p> : null}
-          {!setupNeeded && mentor ? (
+          {!setupNeeded && sat ? <p className="max-w-xs text-xs text-muted">Новых учеников создавайте в «Группы» → «+ Новый ученик».</p> : null}
+          {!setupNeeded && !sat ? (
             <Button type="button" onClick={() => setCreating((v) => !v)}>
               {creating ? "Отмена" : "+ Создать аккаунт"}
             </Button>
@@ -138,9 +140,8 @@ export default function AccountsPage() {
 
         {issued ? <IssuedCard issued={issued} onClose={() => setIssued(null)} /> : null}
 
-        {creating ? (
+        {creating && !sat ? (
           <CreateForm
-            defaultCourse={sat ? "sat" : "mentoring"}
             onCreated={async (i) => {
               setCreating(false);
               setIssued(i);
@@ -172,7 +173,7 @@ export default function AccountsPage() {
                 </thead>
                 <tbody>
                   {visible.map((r) => (
-                    <tr key={r.studentId ?? r.userId} className={`border-b border-white/[0.04] ${r.status === "paused" ? "opacity-60" : ""}`}>
+                    <tr key={r.studentId ?? r.userId} className={`border-b border-white/[0.04] ${r.status === "paused" || r.left ? "opacity-60" : ""}`}>
                       <td className="px-5 py-3 text-navy">
                         {r.name}
                         <span className="block text-xs text-muted">{r.className}</span>
@@ -206,9 +207,9 @@ export default function AccountsPage() {
                 </tbody>
               </table>
             </div>
-            {rows.some((r) => r.status === "paused" && (!sat || r.courses.includes("sat"))) ? (
+            {inSection.some((r) => r.status === "paused" || r.left) ? (
               <button type="button" onClick={() => setShowPaused((v) => !v)} className="text-sm text-muted underline-offset-2 hover:text-navy hover:underline">
-                {showPaused ? "Скрыть учеников на паузе" : "Показать учеников на паузе"}
+                {showPaused ? "Скрыть учеников на паузе и ушедших" : "Показать учеников на паузе и ушедших"}
               </button>
             ) : null}
           </>
@@ -228,11 +229,9 @@ function Stat({ label, value, accent = false }: { label: string; value: string; 
 }
 
 function CreateForm({
-  defaultCourse,
   onCreated,
   onError,
 }: {
-  defaultCourse: "mentoring" | "sat";
   onCreated: (i: Issued) => Promise<void>;
   onError: (msg: string) => void;
 }) {
@@ -242,14 +241,13 @@ function CreateForm({
   const [className, setClassName] = useState("");
   const [school, setSchool] = useState("");
   const [educationSystem, setEducationSystem] = useState("Национальная");
-  const [course, setCourse] = useState<"mentoring" | "sat">(defaultCourse);
   const [busy, setBusy] = useState(false);
 
   const submit = async () => {
     setBusy(true);
     onError("");
     try {
-      const data = await api<{ login: string; password: string }>("POST", { fullName, login, className, school, educationSystem, course });
+      const data = await api<{ login: string; password: string }>("POST", { fullName, login, className, school, educationSystem, course: "mentoring" });
       await onCreated({ name: fullName, login: data.login, password: data.password });
     } catch (err) {
       onError((err as Error).message);
@@ -299,16 +297,6 @@ function CreateForm({
             <option key={s} value={s}>{s}</option>
           ))}
         </Select>
-      </div>
-      <div>
-        <Label htmlFor="acc-course">Курс</Label>
-        <Select id="acc-course" value={course} onChange={(e) => setCourse(e.target.value as "mentoring" | "sat")}>
-          <option value="mentoring">Менторство</option>
-          <option value="sat">Только SAT</option>
-        </Select>
-        {course === "sat" ? (
-          <p className="mt-1 text-xs text-muted">Добавьте ученика в группу на странице «SAT · группы». В менторском реестре его не будет.</p>
-        ) : null}
       </div>
       <div className="flex items-end">
         <Button type="button" disabled={busy || !fullName.trim() || !login.trim()} onClick={() => void submit()}>

@@ -7,7 +7,7 @@ import { loadMyOpenTasks, PRIORITY, updateTask, type StaffTask, type TaskStatus 
 
 const SHOW = 5;
 
-/** «Мои задачи» на первой странице сотрудника: что сделать, с канбана. Нет задач — блока нет. */
+/** «Мои задачи» на первой странице раздела SAT: что сделать, с канбана. Нет задач — блока нет. */
 export function MyTasks({ userId, today }: { userId: string; today: string }) {
   const [tasks, setTasks] = useState<StaffTask[]>([]);
   const [all, setAll] = useState(false);
@@ -15,7 +15,7 @@ export function MyTasks({ userId, today }: { userId: string; today: string }) {
 
   const load = useCallback(async () => {
     try {
-      setTasks(await loadMyOpenTasks(userId));
+      setTasks(await loadMyOpenTasks(userId, "sat"));
     } catch (e) {
       setError((e as Error).message);
     }

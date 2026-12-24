@@ -2,6 +2,8 @@ import { createClient } from "@/lib/supabase/client";
 
 /** Задачи команды (канбан): To do / In progress / Done */
 export type TaskStatus = "todo" | "doing" | "done";
+/** Доски менторства и SAT отдельно; команда SAT менторские не получает (правила в базе) */
+export type TaskSection = "mentoring" | "sat";
 export type TaskPriority = "urgent" | "normal" | "low";
 
 export interface StaffTask {
@@ -22,12 +24,15 @@ export interface StaffTask {
 export interface TaskBoard {
   id: string;
   name: string;
+  section: TaskSection;
   created_by: string | null;
 }
 
 export interface TeamMember {
   user_id: string;
   full_name: string;
+  /** в чьих задачах участвует */
+  sections: TaskSection[];
 }
 
 export const TASK_COLUMNS: { id: TaskStatus; label: string }[] = [
@@ -55,9 +60,21 @@ export async function loadTasks(): Promise<StaffTask[]> {
 }
 
 export async function loadTeam(): Promise<TeamMember[]> {
-  const { data, error } = await createClient().from("staff_members").select("user_id, full_name").eq("active", true).order("full_name");
-  fail(error);
-  return (data as TeamMember[]) ?? [];
+  const supabase = createClient();
+  const [members, roles] = await Promise.all([
+    supabase.from("staff_members").select("user_id, full_name").eq("active", true).order("full_name"),
+    supabase.from("staff_roles").select("user_id, role"),
+  ]);
+  fail(members.error);
+  fail(roles.error);
+  const of = (id: string) => ((roles.data as { user_id: string; role: string }[]) ?? []).filter((r) => r.user_id === id).map((r) => r.role);
+  return ((members.data as { user_id: string; full_name: string }[]) ?? []).map((m) => {
+    const r = of(m.user_id);
+    const sections: TaskSection[] = [];
+    if (r.includes("head") || r.includes("mentor")) sections.push("mentoring");
+    if (r.includes("head") || r.some((x) => x.startsWith("sat_"))) sections.push("sat");
+    return { ...m, sections };
+  });
 }
 
 export async function createTask(input: { board_id: string; title: string; description: string; priority: TaskPriority; assignee: string | null; due_on: string | null }) {
@@ -91,10 +108,15 @@ export function compareTasks(userId: string | undefined) {
       : RANK[a.priority] - RANK[b.priority] || (a.due_on ?? "9999").localeCompare(b.due_on ?? "9999") || b.created_at.localeCompare(a.created_at));
 }
 
-export async function loadMyOpenTasks(userId: string): Promise<StaffTask[]> {
-  const { data, error } = await createClient().from("staff_tasks").select(COLS).eq("assignee", userId).neq("status", "done");
+export async function loadMyOpenTasks(userId: string, section: TaskSection): Promise<StaffTask[]> {
+  const { data, error } = await createClient()
+    .from("staff_tasks")
+    .select(`${COLS}, task_boards!inner(section)`)
+    .eq("task_boards.section", section)
+    .eq("assignee", userId)
+    .neq("status", "done");
   fail(error);
-  return ((data as StaffTask[]) ?? []).sort(compareTasks(userId));
+  return ((data as unknown as StaffTask[]) ?? []).sort(compareTasks(userId));
 }
 
 // ---------------- Доски ----------------
@@ -107,13 +129,13 @@ function boardError(error: { message: string; code?: string } | null) {
 }
 
 export async function loadBoards(): Promise<TaskBoard[]> {
-  const { data, error } = await createClient().from("task_boards").select("id, name, created_by").order("created_at");
+  const { data, error } = await createClient().from("task_boards").select("id, name, section, created_by").order("created_at");
   fail(error);
   return (data as TaskBoard[]) ?? [];
 }
 
-export async function createBoard(name: string): Promise<string> {
-  const { data, error } = await createClient().from("task_boards").insert({ name: name.trim() }).select("id").single();
+export async function createBoard(name: string, section: TaskSection): Promise<string> {
+  const { data, error } = await createClient().from("task_boards").insert({ name: name.trim(), section }).select("id").single();
   boardError(error);
   return (data as { id: string }).id;
 }

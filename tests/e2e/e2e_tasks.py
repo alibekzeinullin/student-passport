@@ -78,6 +78,16 @@ def get(path: str, token: str) -> tuple[int, str]:
         return e.code, e.read().decode()
 
 
+def section(page, name: str, item: str):
+    """Как человек: переключатель раздела, потом пункт меню."""
+    page.get_by_role("tablist", name="Направление").get_by_role("tab", name=name).click()
+    page.wait_for_url(re.compile(r"/admin/lessons" if name == "SAT" else r"/admin$"))
+    link = page.get_by_role("navigation", name="Разделы").get_by_role("link", name=item, exact=True)
+    if not link.is_visible():
+        page.get_by_role("navigation", name="Разделы").locator("summary").click()
+    link.first.click()
+
+
 T = "E2E задача " + str(__import__("time").time_ns() % 100000)
 sql("delete from staff_tasks where title like 'E2E%'")
 sql("delete from task_boards where name like 'E2E%'")
@@ -93,8 +103,8 @@ with sync_playwright() as p:
     # 1. Руководитель ставит задачу учителю
     login(page, "alibek", "Admin-1234")
     page.wait_for_url(re.compile(r"/admin"))
-    page.goto(BASE + "/admin/tasks")
-    expect(page.get_by_role("heading", name="Задачи")).to_be_visible()
+    section(page, "SAT", "Задачи")
+    expect(page.get_by_role("heading", name="Задачи SAT")).to_be_visible()
     page.get_by_role("button", name="+ Задача").click()
     page.get_by_label("Что сделать").fill(T)
     page.get_by_label("Подробности").fill("Проверить вкладку Partial")
@@ -181,12 +191,59 @@ with sync_playwright() as p:
     # 4. Руководитель удаляет
     login(page, "alibek", "Admin-1234")
     page.wait_for_url(re.compile(r"/admin"))
-    page.goto(BASE + "/admin/tasks")
+    section(page, "SAT", "Задачи")
     page.get_by_role("button", name=re.compile("^Все задачи")).click()
     page.get_by_role("article", name=f"Задача: {T}").get_by_role("button", name=re.compile(T)).click()
     page.get_by_role("button", name="удалить задачу").click()
     expect(page.get_by_text("Задача удалена")).to_be_visible()
     ok(sql(f"select count(*) from staff_tasks where title='{T}'") == "0", "руководитель удалил задачу")
+
+    # 5. Доски менторства отдельно: SAT их не видит, и наоборот; задачу можно перенести
+    sql("insert into staff_tasks (title, board_id) select 'E2E про SAT', id from task_boards where name = 'Сайт'")
+    section(page, "Менторство", "Задачи")
+    expect(page.get_by_role("heading", name="Задачи менторства")).to_be_visible()
+    names = page.get_by_role("group", name="Доски").get_by_role("button")
+    expect(names.filter(has_text="Менторство")).to_be_visible()
+    ok(names.filter(has_text="Сайт").count() == 0, "в менторстве своя доска, досок SAT нет")
+    page.get_by_role("button", name=re.compile("^Все задачи")).click()
+    page.get_by_role("button", name="+ Задача").click()
+    who = page.get_by_label("Кто делает").locator("option").all_inner_texts()
+    ok("Алибек Зейнуллин" in who and "Ерлан Сапаров" not in who, f"в менторской задаче нет учителей SAT: {who}")
+    page.get_by_label("Что сделать").fill("E2E менторская")
+    page.get_by_role("button", name="Создать задачу").click()
+    expect(page.get_by_role("article", name="Задача: E2E менторская")).to_be_visible()
+    ok(page.get_by_text("E2E про SAT").count() == 0, "среди менторских нет задач SAT")
+    page.screenshot(path=E2E_DIR + "/shots/tasks-mentoring.png")
+    code, body = get("/rest/v1/staff_tasks?select=title", tok)
+    code2, body2 = get("/rest/v1/task_boards?select=name", tok)
+    ok("E2E про SAT" in body and "E2E менторская" not in body and "Сайт" in body2 and "Менторство" not in body2, "учитель SAT не получает менторские задачи и доски и через API")
+    mb = sql("select id from task_boards where section = 'mentoring'")
+    c1, _ = call("/rest/v1/staff_tasks", {"title": "E2E чужая 2", "board_id": mb}, tok)
+    c2, _ = call("/rest/v1/task_boards", {"name": "E2E чужая доска", "section": "mentoring"}, tok)
+    ok(c1 >= 400 and c2 >= 400, f"учитель SAT не создаёт задачи и доски в менторстве ({c1}, {c2})")
+    section(page, "SAT", "Задачи")
+    expect(page.get_by_role("heading", name="Задачи SAT")).to_be_visible()
+    page.get_by_role("button", name=re.compile("^Все задачи")).click()
+    card = page.get_by_role("article", name="Задача: E2E про SAT")
+    expect(card).to_be_visible()
+    ok(page.get_by_text("E2E менторская").count() == 0, "среди задач SAT нет менторских")
+    card.get_by_role("button", name=re.compile("E2E про SAT")).click()
+    card.get_by_label("Доска").select_option(label="Менторство")
+    card.get_by_role("button", name="Сохранить", exact=True).click()
+    expect(page.get_by_text("Задача сохранена")).to_be_visible()
+    expect(card).to_have_count(0)
+    ok(sql("select b.section from staff_tasks t join task_boards b on b.id = t.board_id where t.title='E2E про SAT'") == "mentoring", "руководитель перенёс задачу в менторство")
+
+    # 6. Аккаунты: в менторстве — свои, в SAT — свои, на двух курсах — в обоих
+    section(page, "Менторство", "Аккаунты")
+    expect(page.get_by_role("heading", name="Входы учеников менторства")).to_be_visible()
+    expect(page.get_by_text("Дуйсенова Айлин")).to_be_visible()
+    ok(page.get_by_text("Сатова Дария").count() == 0 and page.get_by_text("Ахметов Тимур").count() == 1, "в менторских аккаунтах нет учеников только SAT")
+    page.screenshot(path=E2E_DIR + "/shots/accounts-mentoring.png")
+    section(page, "SAT", "Аккаунты")
+    expect(page.get_by_role("heading", name="Входы учеников SAT")).to_be_visible()
+    expect(page.get_by_text("Сатова Дария")).to_be_visible()
+    ok(page.get_by_text("Дуйсенова Айлин").count() == 0 and page.get_by_text("Ахметов Тимур").count() == 1, "в аккаунтах SAT нет менторских учеников")
 
     sql("delete from staff_tasks where title like 'E2E%'")
     ok(not errors, "без ошибок на страницах" + (f": {errors[:2]}" if errors else ""))
