@@ -186,7 +186,7 @@ export function HomeworkPreview({ lessons, marks, limit = 3, titleOnly = false }
                 {fmtDay(l.lesson_date)}
               </span>
               <span className="min-w-0 flex-1 text-sm text-navy">
-                <span className={`block truncate ${now ? "font-medium" : ""}`}>{l.no_homework ? "Домашнего задания нет" : titleOnly ? homeworkTitle(l.homework ?? "") : plainHomework(l.homework ?? "")}</span>
+                <span className={`line-clamp-3 break-words sm:line-clamp-1 ${now ? "font-medium" : ""}`}>{l.no_homework ? "Домашнего задания нет" : titleOnly ? homeworkTitle(l.homework ?? "") : plainHomework(l.homework ?? "")}</span>
                 <span className={`block truncate text-xs ${now ? "text-gold" : hwTone(hw)}`}>
                   {now ? "к следующему занятию" : l.no_homework ? "" : hw ? HW_LABEL[hw] : "ещё не проверено"}
                 </span>

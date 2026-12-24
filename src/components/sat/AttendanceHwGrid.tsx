@@ -11,6 +11,7 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { addDays, lessonSubject, type Attendance, type Homework } from "@/lib/lessons";
 
@@ -27,6 +28,9 @@ const AMBER = "#f2c46b";
 const RED = "#ec8a8a";
 const NONE = "#cdd3dc"; // занятия или HW не было
 const TODO = "1.5px dashed #8a94a6"; // не отмечено — белая клетка с пунктиром
+// половины квадрата: диагональ из правого верхнего угла в левый нижний
+const LEFT_HALF = "polygon(0 0, 100% 0, 0 100%)";
+const RIGHT_HALF = "polygon(100% 0, 100% 100%, 0 100%)";
 const CELL = "relative inline-block h-[22px] w-[34px] overflow-hidden rounded-[5px] align-middle";
 const LOW_PCT = 80; // ниже — процент на почти прозрачной красной плашке, остальные без фона
 const WEEKS = 4;
@@ -134,6 +138,18 @@ export function AttendanceHwGrid({ groupId, roster, today }: { groupId: string; 
     return { days: [...days.values()].sort((x, y) => x.key.localeCompare(y.key)), mark };
   }, [data, from, groupId]);
 
+  // нажатие на клетку открывает занятие в «Расписании» — там ставят отметки
+  const lessonLink = (c: Cell | undefined, tip: string, half?: string) =>
+    c ? (
+      <Link
+        href={`/admin/lessons?lesson=${c.lesson.id}&date=${c.lesson.lesson_date}&from=${groupId}`}
+        title={`${tip}\nНажмите — открыть занятие ${c.lesson.title}`}
+        aria-label={`Открыть занятие: ${c.lesson.title || "занятие"}, ${dm(c.lesson.lesson_date)}`}
+        className="absolute inset-0 transition hover:bg-black/15"
+        style={half ? { clipPath: half } : undefined}
+      />
+    ) : null;
+
   const sorted = [...roster].sort((a, b) => a.full_name.localeCompare(b.full_name, "ru"));
   const pct = (vals: number[]) => (vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) : null);
   const attColor = (m: Mark | undefined) => (!m?.attendance ? "#ffffff" : m.attendance === "present" ? GREEN : m.attendance === "late" ? AMBER : RED);
@@ -155,6 +171,7 @@ export function AttendanceHwGrid({ groupId, roster, today }: { groupId: string; 
           <td key={d.key} className="px-0.5 py-[3px] text-center">
             <span className={CELL} style={{ background: attColor(mv), border: mv?.attendance ? "none" : TODO }} title={tip} aria-label={tip}>
               {mv?.attendance === "late" && mv.late_min ? <span className="text-[10px] font-bold leading-[22px] text-[#6b4e14]">{mv.late_min}</span> : null}
+              {lessonLink(d.o, tip)}
             </span>
           </td>
         );
@@ -191,6 +208,8 @@ export function AttendanceHwGrid({ groupId, roster, today }: { groupId: string; 
             {mm?.attendance === "late" && mm.late_min ? (
               <span className="absolute bottom-[1px] right-[3px] text-[10px] font-bold leading-none text-[#6b4e14]">{mm.late_min}</span>
             ) : null}
+            {lessonLink(d.v, tip, d.m ? LEFT_HALF : undefined)}
+            {lessonLink(d.m, tip, d.v ? RIGHT_HALF : undefined)}
           </span>
         </td>
       );
@@ -222,7 +241,9 @@ export function AttendanceHwGrid({ groupId, roster, today }: { groupId: string; 
         }
         return (
           <td key={d.key} className="px-0.5 py-[3px] text-center">
-            <span className={CELL} style={todo ? { background: "#ffffff", border: TODO } : { background: bg }} title={tip} aria-label={tip} />
+            <span className={CELL} style={todo ? { background: "#ffffff", border: TODO } : { background: bg }} title={tip} aria-label={tip}>
+              {lessonLink(c, tip)}
+            </span>
           </td>
         );
       });
@@ -327,6 +348,7 @@ export function AttendanceHwGrid({ groupId, roster, today }: { groupId: string; 
             <span className="inline-flex items-center gap-1.5">
               <i className="inline-block h-[14px] w-[18px] rounded-[3px] bg-white" style={{ border: TODO }} /> учитель ещё не отметил
             </span>
+            <span>· нажмите на клетку — откроется занятие, там ставят отметки</span>
           </div>
         </div>
       )}

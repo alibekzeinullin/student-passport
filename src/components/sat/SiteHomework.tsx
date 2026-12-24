@@ -38,8 +38,8 @@ export function SiteHomeworkRows({ items, compact = false }: { items: MyHomework
                 на сайте
               </span>
               <span className="min-w-0 flex-1 text-sm text-navy">
-                <span className="block truncate font-medium">{h.title}</span>
-                <span className={`block truncate text-xs ${st.tone}`}>{st.text}</span>
+                <span className="line-clamp-3 break-words font-medium sm:line-clamp-1">{h.title}</span>
+                <span className={`block text-xs sm:truncate ${st.tone}`}>{st.text}</span>
               </span>
               {st.open && !h.tries ? (
                 <span className="shrink-0 rounded-full bg-gold px-3 py-1 text-xs font-semibold text-gold-ink">{h.in_progress ? "Продолжить" : "Решить"}</span>

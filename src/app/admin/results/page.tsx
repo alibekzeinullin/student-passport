@@ -127,7 +127,7 @@ function Results() {
   const [stats, setStats] = useState<Map<string, RosterStat>>(() => new Map());
   const [groupChoice, setGroupChoice] = useState<string | null>(() => query.get("group"));
   const [openStudent, setOpenStudent] = useState<string | null>(() => query.get("student"));
-  const [view, setView] = useState<View>("mock");
+  const [view, setView] = useState<View>(() => (query.get("view") === "attendance" ? "attendance" : "mock"));
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -502,7 +502,22 @@ function Overview({
   const avgAtt = avgOf(roster.map((r) => stats.get(r.student_id)?.attendance_pct));
   const avgSat = avgOf(roster.map((r) => bestOfficial(r.student_id)));
   const avgAim = avgOf(roster.map((r) => r.target_score));
-  const pctBadge = (v: number | null | undefined) =>
+  // нажатие на процент — таблица «Attendance & HW» по дням
+  const pctBadge = (v: number | null | undefined) => (
+    <button
+      type="button"
+      title="Открыть по дням"
+      aria-label={`${v == null ? "нет данных" : `${v}%`} — открыть Attendance & HW по дням`}
+      className="rounded-md hover:underline"
+      onClick={(e) => {
+        e.stopPropagation();
+        setView("attendance");
+      }}
+    >
+      {pctValue(v)}
+    </button>
+  );
+  const pctValue = (v: number | null | undefined) =>
     v == null ? <span className="text-muted">—</span> : v < 90 ? <Chip tone="down">{v}%</Chip> : <span className="text-sm tabular-nums text-navy">{v}%</span>;
 
   const heading = stacked ? <h3 className="text-xl text-navy">{group?.name}</h3> : null;

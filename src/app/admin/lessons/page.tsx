@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { MyTasks } from "@/components/tasks/MyTasks";
 import { RequireAuth } from "@/components/RequireAuth";
 import { Button } from "@/components/ui/Button";
@@ -55,15 +57,27 @@ type Run = (fn: () => Promise<void>, done?: string) => Promise<boolean>;
 const TEACHER_COLORS = ["#1e3a8a", "#0f766e", "#a21caf", "#334155", "#4d7c0f"];
 
 export default function LessonsPage() {
+  return (
+    <Suspense fallback={null}>
+      <Lessons />
+    </Suspense>
+  );
+}
+
+function Lessons() {
   const { user } = useAuth();
+  // ссылка из таблицы «Attendance & HW»: сразу нужное занятие с отметками
+  const query = useSearchParams();
+  const linked = query.get("lesson");
+  const fromGroup = query.get("from");
   const today = isoDate(new Date());
   const manager = canManageSat(user);
-  const [weekStart, setWeekStart] = useState(() => mondayOf(today));
+  const [weekStart, setWeekStart] = useState(() => mondayOf(/^\d{4}-\d{2}-\d{2}$/.test(query.get("date") ?? "") ? (query.get("date") as string) : today));
   const [data, setData] = useState<WeekData | null>(null);
   // Пока не выбрано вручную: руководителю и старшему учителю — все группы, остальным — свои
   const [scopeChoice, setScope] = useState<"mine" | "all" | null>(null);
   const scope = scopeChoice ?? (manager ? "all" : "mine");
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(linked);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [extraOpen, setExtraOpen] = useState(false);
@@ -395,6 +409,12 @@ export default function LessonsPage() {
           ) : null}
         </section>
 
+        {open && open.id === linked ? <ScrollHere key={open.id} /> : null}
+        {open && open.id === linked && fromGroup ? (
+          <Link href={`/admin/results?group=${fromGroup}&view=attendance`} className="inline-block text-sm text-gold hover:underline">
+            ← Вернуться к таблице Attendance & HW
+          </Link>
+        ) : null}
         {open && data ? (
           <LessonPanel
             key={open.id}
@@ -409,6 +429,19 @@ export default function LessonsPage() {
       </div>
     </RequireAuth>
   );
+}
+
+/** Прокрутить к занятию, открытому по ссылке */
+function ScrollHere() {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    // блоки сверху (задачи, «требует внимания») догружаются — прокручиваем ещё раз
+    const go = () => ref.current?.scrollIntoView({ block: "start" });
+    go();
+    const t = [400, 1200].map((ms) => window.setTimeout(go, ms));
+    return () => t.forEach((x) => window.clearTimeout(x));
+  }, []);
+  return <span ref={ref} className="block scroll-mt-24" />;
 }
 
 function Chips<T extends string>({

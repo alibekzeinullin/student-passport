@@ -294,3 +294,30 @@ export function linkParts(text: string): { text: string; href?: string }[] {
   if (last < text.length) parts.push({ text: text.slice(last) });
   return parts;
 }
+
+export interface MyAttendance {
+  lesson_id: string;
+  lesson_date: string;
+  starts_at: string;
+  title: string;
+  topic: string;
+  attendance: "present" | "late" | "absent";
+  late_min: number | null;
+}
+
+/** Посещаемость ученика по занятиям SAT, новые сверху. */
+export async function loadMyAttendance(studentId: string): Promise<MyAttendance[]> {
+  const { data, error } = await createClient()
+    .from("lesson_marks")
+    .select("lesson_id, attendance, late_min, lessons!inner(lesson_date, starts_at, title, topic, status, kind, groups!inner(course_id))")
+    .eq("student_id", studentId)
+    .not("attendance", "is", null);
+  if (error) throw new Error(error.message);
+  type Row = Pick<MyAttendance, "lesson_id" | "attendance" | "late_min"> & {
+    lessons: Pick<MyAttendance, "lesson_date" | "starts_at" | "title" | "topic"> & { status: string; kind?: string; groups: { course_id: string } };
+  };
+  return ((data as unknown as Row[]) ?? [])
+    .filter((r) => r.lessons.status === "planned" && (r.lessons.kind ?? "lesson") === "lesson" && r.lessons.groups?.course_id === "sat")
+    .map(({ lessons: l, ...m }) => ({ ...m, lesson_date: l.lesson_date, starts_at: l.starts_at, title: l.title, topic: l.topic }))
+    .sort((a, b) => `${b.lesson_date}${b.starts_at}`.localeCompare(`${a.lesson_date}${a.starts_at}`));
+}

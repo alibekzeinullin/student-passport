@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
 import type { StudentCourse } from "@/lib/courses";
 import { useSatTheme } from "@/lib/sat-theme";
 import {
@@ -233,6 +234,12 @@ export function SatCourseTab({
     }
   };
 
+  // баллы и официальный SAT ведут в «Всю статистику»
+  const openStats = () => {
+    setStatsOpen(true);
+    window.setTimeout(() => document.getElementById("sat-stats")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+  };
+
   const first = mockPoints[0] ?? null;
   // Главный балл — лучший за всё время; последний мок — рядом, мельче
   const best = mockPoints.length ? mockPoints.reduce((a, b) => (b.total > a.total ? b : a)) : null;
@@ -270,7 +277,7 @@ export function SatCourseTab({
           {/* окошки: следующий мок и следующий SAT с днями до него */}
           <div className="mt-4 grid gap-2">
             {/* ближайший мок — выделен, чтобы ученик точно видел дату */}
-            <div className="rounded-2xl border px-4 py-3" style={{ borderColor: `${SAT_COLORS.mock}55`, background: `${SAT_COLORS.mock}0f` }} aria-label="Следующий мок">
+            <Link href="/dashboard/schedule" className="block rounded-2xl border px-4 py-3 transition hover:shadow-md" style={{ borderColor: `${SAT_COLORS.mock}55`, background: `${SAT_COLORS.mock}0f` }} aria-label="Следующий мок">
               <p className="text-[11px] uppercase tracking-[0.12em]" style={{ color: SAT_COLORS.mock }}>
                 Следующий мок
               </p>
@@ -292,7 +299,7 @@ export function SatCourseTab({
               ) : (
                 <p className="mt-1 text-sm text-muted">Дата пока не назначена</p>
               )}
-            </div>
+            </Link>
             <div className="rounded-2xl border border-gold/30 bg-gold/[0.06] px-4 py-3" aria-label="Следующий SAT">
               <p className="text-[11px] uppercase tracking-[0.12em] text-muted">Следующий SAT</p>
               {upcomingSat ? (
@@ -342,6 +349,7 @@ export function SatCourseTab({
                   return (
                     <div className="mt-2">
                       <ResultHalf
+                        onOpen={openStats}
                         title="Лучший и последний"
                         point={last}
                         notes={[
@@ -355,8 +363,8 @@ export function SatCourseTab({
                 }
                 return (
                   <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                    <ResultHalf title="Лучший" point={best} note={fromStart} good />
-                    <ResultHalf title="Последний" point={last} note={toPrev} good={lastGood} />
+                    <ResultHalf onOpen={openStats} title="Лучший" point={best} note={fromStart} good />
+                    <ResultHalf onOpen={openStats} title="Последний" point={last} note={toPrev} good={lastGood} />
                   </div>
                 );
               })()}
@@ -374,8 +382,11 @@ export function SatCourseTab({
 
         {/* официальный SAT сверху, под ним 2×2: посещаемость, домашки, практисы, награды */}
         <div className="flex flex-col border-t border-navy/10 lg:border-l lg:border-t-0">
-          <div className="flex flex-1 flex-col justify-center border-b border-navy/10 px-5 py-4" aria-label="Официальный SAT">
-            <p className="text-[11px] uppercase tracking-[0.12em] text-muted">Официальный SAT</p>
+          <div className={`relative flex flex-1 flex-col justify-center border-b border-navy/10 px-5 py-4 ${lastOfficial ? "transition hover:bg-gold/[0.06]" : ""}`} aria-label="Официальный SAT">
+            {lastOfficial ? <button type="button" onClick={openStats} aria-label="Официальный SAT: открыть статистику" className="absolute inset-0 cursor-pointer" /> : null}
+            <p className="text-[11px] uppercase tracking-[0.12em] text-muted">
+              Официальный SAT{lastOfficial ? <Arrow /> : null}
+            </p>
             {lastOfficial ? (
               <>
                 <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
@@ -399,24 +410,30 @@ export function SatCourseTab({
             )}
           </div>
           <div className="grid grid-cols-2">
-          {[
-            <Ring key="att" label="Посещаемость" pct={info?.attendance_pct ?? null} />,
-            <Ring key="hw" label="Домашки" pct={info?.homework_pct ?? null} />,
-            <Ring key="pr" label="Practice Tests" pct={practiceAvg} />,
-            <Ring
-              key="ach"
-              label="Achievements"
-              pct={achievements.length ? Math.round((100 * earnedCount) / achievements.length) : null}
-              text={achievements.length ? `${earnedCount}/${achievements.length}` : "—"}
-              good
-            />,
-          ].map((ring, i) => (
-            <div
-              key={i}
-              className={`flex items-center justify-center px-2 py-3 ${i % 2 === 0 ? "border-r border-navy/10" : ""} ${i < 2 ? "border-b border-navy/10" : ""}`}
+          {(
+            [
+              ["/dashboard/attendance", <Ring key="att" label="Посещаемость" pct={info?.attendance_pct ?? null} />],
+              ["/dashboard/homework", <Ring key="hw" label="Домашки" pct={info?.homework_pct ?? null} />],
+              ["/dashboard/tests", <Ring key="pr" label="Practice Tests" pct={practiceAvg} />],
+              [
+                "/dashboard/achievements",
+                <Ring
+                  key="ach"
+                  label="Achievements"
+                  pct={achievements.length ? Math.round((100 * earnedCount) / achievements.length) : null}
+                  text={achievements.length ? `${earnedCount}/${achievements.length}` : "—"}
+                  good
+                />,
+              ],
+            ] as [string, ReactNode][]
+          ).map(([href, ring], i) => (
+            <Link
+              key={href}
+              href={href}
+              className={`flex items-center justify-center px-2 py-3 transition hover:bg-gold/[0.06] ${i % 2 === 0 ? "border-r border-navy/10" : ""} ${i < 2 ? "border-b border-navy/10" : ""}`}
             >
               {ring}
-            </div>
+            </Link>
           ))}
           </div>
         </div>
@@ -424,7 +441,7 @@ export function SatCourseTab({
 
       {/* Вся статистика — во всю ширину под шапкой, колонки ниже не перестраиваются */}
       {statsOpen && results ? (
-        <section className="sp-rise sp-glass rounded-3xl border border-gold/50 px-5 py-5 sm:px-6" aria-label="Вся статистика">
+        <section id="sat-stats" className="sp-rise sp-glass scroll-mt-28 rounded-3xl border border-gold/50 px-5 py-5 sm:px-6" aria-label="Вся статистика">
           <div className="mb-3 flex items-center justify-between">
             <h3 className="text-lg text-navy">Вся статистика</h3>
             <button type="button" onClick={() => setStatsOpen(false)} className="text-sm text-muted hover:text-navy">
@@ -437,8 +454,8 @@ export function SatCourseTab({
       ) : null}
 
       {/* 2. Домашка · сильные стороны и точки роста — две равные карточки на всю ширину */}
-      <div className="grid gap-3 lg:grid-cols-2">
-        <section className="flex flex-col rounded-3xl border border-gold/35 bg-gold/[0.05] px-5 py-4" aria-label="Домашнее задание">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <section className="flex min-w-0 flex-col rounded-3xl border border-gold/35 bg-gold/[0.05] px-5 py-4" aria-label="Домашнее задание">
           <CardHead title="Домашнее задание" href="/dashboard/homework" more="Вся домашка" />
           <SiteHomeworkRows items={openSiteHw.slice(0, HW_LIMIT)} compact />
           {openSiteHw.length < HW_LIMIT ? <HomeworkPreview lessons={homework} marks={marks} limit={HW_LIMIT - openSiteHw.length} titleOnly /> : null}
@@ -447,7 +464,7 @@ export function SatCourseTab({
       </div>
 
       {/* 3. Слева: тесты, что перерешать, динамика. Справа: расписание на 7 дней, награды */}
-      <div className="grid items-start gap-3 lg:grid-cols-5">
+      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-5">
         <div className="min-w-0 space-y-3 lg:col-span-3">
           <MyTests limit={3} />
           <Redo practices={practices} results={results} limit={5} />
@@ -504,7 +521,7 @@ function FeedbackCard({ feedback, commentsCount }: { feedback: SatFeedback[]; co
     const list = rows(key);
     return (
       <div>
-        <h4 className="text-sm font-semibold text-navy">{title}</h4>
+        <h4 className="text-base font-semibold text-navy">{title}</h4>
         {list.length ? (
           <ul className="mt-1.5 space-y-1.5">
             {list.map((r) => (
@@ -526,12 +543,16 @@ function FeedbackCard({ feedback, commentsCount }: { feedback: SatFeedback[]; co
     );
   };
   return (
-    <section className="flex flex-col rounded-3xl border border-burgundy/20 bg-burgundy/[0.04] px-5 py-4" aria-label="Сильные стороны и точки роста">
-      <CardHead title="От учителей" href={commentsCount ? "/dashboard/comments" : undefined} more={`Все комментарии (${commentsCount})`} />
-      <div className="mt-3 grid gap-4 sm:grid-cols-2">
+    <section className="flex min-w-0 flex-col rounded-3xl border border-burgundy/20 bg-burgundy/[0.04] px-5 py-4" aria-label="Сильные стороны и точки роста">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {block("Мои сильные стороны", "strengths", "✓", "#2f9e5b")}
         {block("Мои точки роста", "growth", "↗", "#c0392b")}
       </div>
+      {commentsCount ? (
+        <Link href="/dashboard/comments" className="mt-auto pt-3 text-sm text-gold hover:underline">
+          Все комментарии ({commentsCount}) →
+        </Link>
+      ) : null}
     </section>
   );
 }
@@ -553,6 +574,7 @@ function ResultHalf({
   good = true,
   notes,
   wide = false,
+  onOpen,
 }: {
   title: string;
   point: Point;
@@ -560,13 +582,15 @@ function ResultHalf({
   good?: boolean;
   notes?: { text: string | null; good: boolean }[];
   wide?: boolean;
+  onOpen?: () => void;
 }) {
   const pills = (notes ?? [{ text: note, good }]).filter((n): n is { text: string; good: boolean } => !!n.text);
   return (
     <div
-      className={`rounded-2xl border border-navy/10 bg-white/70 px-4 py-3 ${wide ? "grid items-center gap-x-8 gap-y-4 py-6 sm:grid-cols-2" : ""}`}
+      className={`relative rounded-2xl border border-navy/10 bg-white/70 px-4 py-3 transition hover:border-gold/60 ${wide ? "grid items-center gap-x-8 gap-y-4 py-6 sm:grid-cols-2" : ""}`}
       aria-label={`${title} результат`}
     >
+      {onOpen ? <button type="button" onClick={onOpen} aria-label={`${title}: открыть статистику`} className="absolute inset-0 cursor-pointer rounded-2xl" /> : null}
       <div>
         <p className="text-[11px] uppercase tracking-[0.12em] text-muted">{title}</p>
         <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
@@ -611,6 +635,15 @@ function ResultHalf({
   );
 }
 
+/** Знак «сюда можно нажать» — на телефоне нет наведения */
+function Arrow() {
+  return (
+    <span aria-hidden="true" className="ml-1 text-gold">
+      ›
+    </span>
+  );
+}
+
 /** Кольцо: меньше 80% — красное, 100% — зелёное (для наград — всегда зелёное). */
 function Ring({ label, pct, text, good = false }: { label: string; pct: number | null; text?: string; good?: boolean }) {
   const r = 26;
@@ -637,7 +670,10 @@ function Ring({ label, pct, text, good = false }: { label: string; pct: number |
           {text ?? (pct === null ? "—" : `${pct}%`)}
         </text>
       </svg>
-      <span className="block max-w-[9rem] leading-tight">{label}</span>
+      <span className="block max-w-[9rem] leading-tight">
+        {label}
+        <Arrow />
+      </span>
     </div>
   );
 }
