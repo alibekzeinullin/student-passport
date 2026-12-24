@@ -141,7 +141,7 @@ export default function TasksPage() {
                   setBoardId(b.id);
                   setBoardForm(null);
                 }}
-                className={`rounded-xl border px-4 py-2 text-sm font-semibold transition ${on ? "border-navy bg-navy text-white" : "border-navy/15 bg-[var(--card)] text-navy hover:border-navy/40"}`}
+                className={`rounded-xl border px-4 py-2 text-sm font-semibold transition ${on ? "border-gold bg-gold text-gold-ink" : "border-navy/15 bg-[var(--card)] text-navy hover:border-navy/40"}`}
               >
                 {b.name}
                 {tasks ? <span className="ml-1.5 text-xs opacity-70">{n}</span> : null}
