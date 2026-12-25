@@ -20,6 +20,7 @@ const ADMIN_EXTRA_MAIN: { href: string; label: string }[] = [
 /** Реже нужные разделы — под «Ещё». */
 const ADMIN_MORE: { href: string; label: string; show?: (u: AuthUser) => boolean; mentoringOnly?: boolean }[] = [
   { href: "/admin/books", label: "Книги", mentoringOnly: true },
+  { href: "/admin/demo", label: "Пример для родителей", mentoringOnly: true },
   { href: "/admin/team", label: "Команда", show: isHead },
   { href: "/admin/tasks", label: "Задачи" },
   { href: "/admin/accounts", label: "Аккаунты" },

@@ -70,7 +70,7 @@ async function mentoringStudents(admin: SupabaseClient, onlyStudent?: string): P
     if (!e.ends_on) c.add(e.course_id);
     courses.set(e.student_id, c);
   });
-  return students.filter((s) => s.status !== "paused" && (!courses.has(s.id) || courses.get(s.id)?.has("mentoring")));
+  return students.filter((s) => (onlyStudent || !s.is_demo) && s.status !== "paused" && (!courses.has(s.id) || courses.get(s.id)?.has("mentoring")));
 }
 
 /** Все строки выборки порциями по 1000 (у Supabase лимит на ответ). */

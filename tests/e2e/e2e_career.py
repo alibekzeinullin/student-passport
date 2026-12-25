@@ -116,7 +116,7 @@ with sync_playwright() as p:
     career.get_by_label("Ценности — топ-5 через запятую, по порядку").fill("Развитие, Свобода, Семья, Достижения, Помощь людям")
     career.get_by_label("Комментарий ментора").fill("Исследовательский склад, интерес к системам.")
     career.get_by_role("button", name="Сохранить").click()
-    expect(career.get_by_text("INTJ")).to_be_visible()
+    expect(career.get_by_text("INTJ", exact=True)).to_be_visible()
     expect(career.get_by_text("«Стратег»")).to_be_visible()
     expect(career.get_by_text("IRA", exact=True)).to_be_visible()
     page.wait_for_timeout(800)

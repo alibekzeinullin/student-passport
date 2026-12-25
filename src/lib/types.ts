@@ -226,8 +226,10 @@ export interface StudentProfile {
   termSystem: TermSystem;
   status: StudentStatus;
   pausedAt: string | null;
-  /** Закреплён первым в списках (демо-ученик) */
+  /** Закреплён первым в списках */
   pinned: boolean;
+  /** Пробный (вымышленный) ученик для показа родителям — ни в каких списках его нет */
+  isDemo?: boolean;
   /** Сколько возможностей ученик может держать в работе одновременно (по умолчанию 5) */
   opportunityLimit?: number;
   /** Неделя индивидуальной встречи (чётность недели), null — не задана */

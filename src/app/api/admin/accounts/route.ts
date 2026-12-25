@@ -66,7 +66,7 @@ export async function GET(request: Request) {
         .map((p) => [p.student_id as string, p]),
     );
 
-    const rows: AccountRow[] = ((students as StudentRow[]) ?? []).map((s) => {
+    const rows: AccountRow[] = ((students as (StudentRow & { is_demo?: boolean })[]) ?? []).filter((s) => !s.is_demo).map((s) => {
       const profile = profileByStudent.get(s.id);
       const user = profile ? userById.get(profile.id) : undefined;
       const email = user?.email ?? "";

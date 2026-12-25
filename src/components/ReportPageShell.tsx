@@ -1,5 +1,6 @@
 "use client";
 
+import { DemoNote } from "@/components/DemoNote";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import type { StudentProfile } from "@/lib/types";
@@ -32,6 +33,7 @@ export function ReportPageShell({
 }: ReportPageShellProps) {
   return (
     <div className="min-w-0 space-y-5">
+      <DemoNote student={student} />
       {readOnly ? (
         <div className="rounded-2xl border border-gold/30 bg-gold/10 px-4 py-3 text-sm text-navy">
           Режим родителя: все разделы доступны только для просмотра. Изменения

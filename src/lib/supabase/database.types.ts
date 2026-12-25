@@ -20,6 +20,7 @@ export interface DbStudent {
   status?: string | null;
   paused_at?: string | null;
   pinned?: boolean | null;
+  is_demo?: boolean | null;
   opportunity_limit?: number | null;
   career?: unknown;
   ind_parity?: number | null;

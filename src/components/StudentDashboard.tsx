@@ -29,6 +29,7 @@ import { HomeworkBlock } from "@/components/homework/HomeworkBlock";
 import { ParentHomework } from "@/components/homework/ParentHomework";
 import { ParentPlanSection } from "@/components/ParentPlanSection";
 import { OpportunityLimitControl } from "@/components/OpportunityLimitControl";
+import { DemoNote } from "@/components/DemoNote";
 import { ParentAccessLinkButton } from "@/components/ParentAccessLinkButton";
 
 interface StudentDashboardProps {
@@ -216,6 +217,7 @@ function DashboardTabs({ student, mode, parentToken }: { student: StudentProfile
 
   return (
     <div className="min-w-0 space-y-5">
+      <DemoNote student={student} />
       {/* на «Обзоре» имя уже есть в шапке профиля */}
       <div className={`flex-wrap items-baseline gap-x-3 print:hidden ${tab === "overview" ? "hidden" : "flex"}`}>
         <h2 className="text-2xl font-light tracking-tight text-navy sm:text-3xl">

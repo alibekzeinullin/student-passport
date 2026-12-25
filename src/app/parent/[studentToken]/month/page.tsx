@@ -2,6 +2,7 @@
 
 import { use, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { DemoNote } from "@/components/DemoNote";
 import { useStudents } from "@/context/StudentsContext";
 import type { StudentProfile } from "@/lib/types";
 import { fetchMeetingsByParentToken, type Meeting } from "@/lib/meetings";
@@ -89,6 +90,7 @@ export default function ParentMonthPage({ params }: { params: Promise<{ studentT
         </button>
       </div>
 
+      <DemoNote student={student} />
       <div className="text-center">
         <p className="text-xs font-medium uppercase tracking-[0.16em] text-gold">Итоги месяца</p>
         <h2 className="mt-2 text-3xl font-light tracking-tight text-navy sm:text-4xl">
@@ -123,7 +125,7 @@ export default function ParentMonthPage({ params }: { params: Promise<{ studentT
         <Tile
           label="Домашние задания"
           value={facts.homeworkAverage === null ? "—" : `${facts.homeworkAverage.toFixed(1).replace(".0", "")}/5`}
-          tone={facts.homeworkAverage !== null && facts.homeworkAverage < 6 ? "warn" : "ok"}
+          tone={facts.homeworkAverage !== null && facts.homeworkAverage < 3 ? "warn" : "ok"}
         />
         <Tile label="Эссе за месяц" value={String(facts.essaysAccepted.length)} sub={`всего ${facts.essaysTotalAccepted} из 100`} />
       </div>

@@ -48,6 +48,7 @@ export function mapDbStudentToProfile(row: DbStudent): StudentProfile {
     status: (row.status as StudentStatus) || "active",
     pausedAt: row.paused_at ?? null,
     pinned: Boolean(row.pinned),
+    isDemo: Boolean(row.is_demo),
     opportunityLimit: row.opportunity_limit ?? OPPORTUNITY_LIMIT_DEFAULT,
     indParity: row.ind_parity === 0 || row.ind_parity === 1 ? row.ind_parity : null,
     avatarUrl: row.avatar_url ?? undefined,

@@ -27,6 +27,8 @@ import type {
 
 interface StudentsContextValue {
   students: StudentProfile[];
+  /** Пробный ученик для показа родителям; в students его у ментора нет */
+  demoStudent: StudentProfile | null;
   loading: boolean;
   getStudent: (id: string) => StudentProfile | undefined;
   fetchStudentByToken: (token: string) => Promise<StudentProfile | null>;
@@ -49,11 +51,14 @@ const StudentsContext = createContext<StudentsContextValue | null>(null);
 
 export function StudentsProvider({ children }: { children: ReactNode }) {
   const { user, loading: authLoading } = useAuth();
-  const [students, setStudents] = useState<StudentProfile[]>([]);
+  const [allStudents, setStudents] = useState<StudentProfile[]>([]);
   const [loading, setLoading] = useState(true);
 
   const userId = user?.id;
   const userRole = user?.role;
+  // во всех списках ментора — только настоящие ученики
+  const students = useMemo(() => (userRole === "admin" ? allStudents.filter((s) => !s.isDemo) : allStudents), [allStudents, userRole]);
+  const demoStudent = useMemo(() => allStudents.find((s) => s.isDemo) ?? null, [allStudents]);
   const userStudentId = user?.studentId;
   const loadedOnce = useRef<string | null>(null);
 
@@ -128,8 +133,8 @@ export function StudentsProvider({ children }: { children: ReactNode }) {
   }, [authLoading, refreshStudents]);
 
   const getStudent = useCallback(
-    (id: string) => students.find((s) => s.id === id),
-    [students],
+    (id: string) => allStudents.find((s) => s.id === id),
+    [allStudents],
   );
 
   const fetchStudentByToken = useCallback(async (token: string) => {
@@ -238,7 +243,7 @@ export function StudentsProvider({ children }: { children: ReactNode }) {
         throw new Error("Supabase не настроен");
       }
 
-      const previous = students;
+      const previous = allStudents;
       setStudents((prev) => prev.filter((s) => s.id !== studentId));
 
       const supabase = createClient();
@@ -260,12 +265,13 @@ export function StudentsProvider({ children }: { children: ReactNode }) {
         throw error;
       }
     },
-    [students],
+    [allStudents],
   );
 
   const value = useMemo(
     () => ({
       students,
+      demoStudent,
       loading,
       getStudent,
       fetchStudentByToken,
@@ -279,6 +285,7 @@ export function StudentsProvider({ children }: { children: ReactNode }) {
     }),
     [
       students,
+      demoStudent,
       loading,
       getStudent,
       fetchStudentByToken,

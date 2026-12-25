@@ -6,6 +6,8 @@ import { CAREER_MAX_DIRECTIONS, MBTI_NAMES, withHistorySnapshot } from "@/lib/ca
 import { HOLLAND_NAMES, HOLLAND_ORDER, clusterById, topHolland } from "@/lib/career-catalog";
 import { fetchOpportunities, type Opportunity } from "@/lib/opportunities";
 import { CareerCatalog, type CatalogPick } from "@/components/career/CareerCatalog";
+import { TestInsight } from "@/components/career/TestInsight";
+import { HOLLAND_ABOUT, hasHolland, mbtiInsight } from "@/lib/test-insight";
 
 type Mode = "admin" | "student" | "parent";
 
@@ -224,6 +226,10 @@ export function CareerBlock({
           ) : null}
         </div>
 
+        {career.entrance ? (
+          <TestInsight entrance={career.entrance} chosen={career.directions.map((d) => d.specialty)} onPick={editable && free > 0 ? add : undefined} />
+        ) : null}
+
         {mode !== "parent" ? <DirectionOpportunities career={career} /> : null}
       </div>
 
@@ -308,6 +314,7 @@ function EntranceTests({
     () => entrance ?? { date: "", mbti: "", holland: {}, values: [], comment: "" },
   );
   const top = topHolland(entrance?.holland);
+  const about = entrance ? mbtiInsight(entrance.mbti) : null;
   const max = Math.max(100, ...Object.values(entrance?.holland ?? {}).map((v) => v ?? 0));
 
   if (editing) {
@@ -424,6 +431,21 @@ function EntranceTests({
               <p className="mt-1 text-3xl font-extrabold tracking-wider text-gold">{entrance.mbti}</p>
               {/* «ISTJ-T» → «ISTJ»: буква -A/-T на название типа не влияет */}
               {MBTI_NAMES[entrance.mbti.slice(0, 4)] ? <p className="mt-0.5 text-sm text-muted">«{MBTI_NAMES[entrance.mbti.slice(0, 4)]}»</p> : null}
+              {about ? (
+                <>
+                  <p className="mt-2.5 text-sm leading-relaxed text-navy">{about.about}</p>
+                  <dl className="mt-2.5 space-y-1.5 text-sm">
+                    <div>
+                      <dt className="text-xs text-gold">Лучше всего получается</dt>
+                      <dd className="text-navy">{about.works}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-gold">Над чем работать</dt>
+                      <dd className="text-navy">{about.watch}</dd>
+                    </div>
+                  </dl>
+                </>
+              ) : null}
             </div>
           ) : null}
 
@@ -433,6 +455,9 @@ function EntranceTests({
                 <p className="text-xs text-muted">Holland Code</p>
                 <p className="text-xl font-extrabold tracking-[0.12em] text-gold">{top.join("")}</p>
               </div>
+              {hasHolland(entrance) ? (
+                <p className="mt-1 text-sm leading-relaxed text-navy">Больше всего интересно {top.slice(0, 2).map((l) => HOLLAND_ABOUT[l]).join(", а ещё ")}.</p>
+              ) : null}
               <ul className="mt-2 space-y-1.5">
                 {HOLLAND_ORDER.filter((l) => typeof entrance.holland[l] === "number")
                   .sort((a, b) => (entrance.holland[b] ?? 0) - (entrance.holland[a] ?? 0))

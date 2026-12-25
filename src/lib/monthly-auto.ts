@@ -66,7 +66,7 @@ export async function buildAllMonthlyDrafts(admin: SupabaseClient, prefix: strin
   const result: AutoDraftResult = { month: prefix, created: 0, updated: 0, skipped: 0 };
 
   for (const row of studentsRaw) {
-    if (row.status === "paused") {
+    if (row.status === "paused" || row.is_demo) {
       result.skipped += 1;
       continue;
     }
