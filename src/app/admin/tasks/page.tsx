@@ -32,7 +32,9 @@ import {
   type TeamMember,
 } from "@/lib/tasks";
 
-type Filter = "all" | "set";
+/** «Я задал»: чьи задачи показать — все, без исполнителя или человек */
+const ANYONE = "";
+const NOBODY = "none";
 
 function fmtShort(iso: string): string {
   return new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
@@ -60,9 +62,9 @@ export default function TasksPage() {
   const [allBoards, setBoards] = useState<TaskBoard[]>([]);
   const boards = useMemo(() => allBoards.filter((b) => b.section === section), [allBoards, section]);
   const tasks = useMemo(() => (allTasks ? allTasks.filter((t) => boards.some((b) => b.id === t.board_id)) : null), [allTasks, boards]);
-  const [boardId, setBoardId] = useDraft<string>("tasks:board", "mine"); // "mine" — мои задачи, "all" — все, иначе id доски
+  const [boardId, setBoardId] = useDraft<string>("tasks:board", "mine"); // "mine" — мои задачи, "set" — я задал другим, "all" — все, иначе id доски
   const [boardForm, setBoardForm] = useState<"new" | "rename" | null>(null);
-  const [filter, setFilter] = useDraft<Filter>("tasks:filter", "all");
+  const [person, setPerson] = useDraft<string>("tasks:person", ANYONE);
   const [adding, setAdding] = useDraft("tasks:adding", false);
   const [openId, setOpenId] = useDraft<string | null>("tasks:open", null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -101,15 +103,31 @@ export default function TasksPage() {
 
   const board = boards.find((b) => b.id === boardId) ?? null;
   const onlyMine = boardId === "mine";
+  const onlySet = boardId === "set";
+  const setByMe = useCallback((t: StaffTask) => t.created_by === user?.id && t.assignee !== user?.id, [user?.id]);
   const onBoard = useMemo(
-    () => (tasks ?? []).filter((t) => (onlyMine ? t.assignee === user?.id : !board || t.board_id === board.id)),
-    [tasks, board, onlyMine, user?.id],
+    () => (tasks ?? []).filter((t) => (onlyMine ? t.assignee === user?.id : onlySet ? setByMe(t) : !board || t.board_id === board.id)),
+    [tasks, board, onlyMine, onlySet, setByMe, user?.id],
   );
   const shown = useMemo(() => {
-    const list = onBoard;
-    if (filter === "set" && !onlyMine) return list.filter((t) => t.created_by === user?.id);
-    return list;
-  }, [onBoard, filter, onlyMine, user?.id]);
+    if (!onlySet || person === ANYONE) return onBoard;
+    const list = onBoard.filter((t) => (t.assignee ?? NOBODY) === person);
+    return list.length ? list : onBoard; // у человека задач больше нет — показываем все
+  }, [onBoard, onlySet, person]);
+  // «Я задал»: по каждому человеку — сколько осталось, просрочено и сделано
+  const people = useMemo(() => {
+    if (!onlySet) return [];
+    const by = new Map<string, { id: string; open: number; late: number; done: number }>();
+    onBoard.forEach((t) => {
+      const id = t.assignee ?? NOBODY;
+      const p = by.get(id) ?? { id, open: 0, late: 0, done: 0 };
+      if (t.status === "done") p.done++;
+      else p.open++;
+      if (t.status !== "done" && t.due_on && t.due_on < today) p.late++;
+      by.set(id, p);
+    });
+    return [...by.values()].sort((a, b) => b.late - a.late || b.open - a.open);
+  }, [onlySet, onBoard, today]);
   const column = (s: TaskStatus) => shown.filter((t) => t.status === s).sort(compareTasks(user?.id));
   const canEdit = (t: StaffTask) => t.created_by === user?.id || (!t.assignee && isHead(user));
   const canMove = (t: StaffTask) => canEdit(t) || t.assignee === user?.id;
@@ -126,13 +144,13 @@ export default function TasksPage() {
         <div>
           <p className="text-xs font-medium uppercase tracking-[0.16em] text-gold">{section === "sat" ? "SAT" : "Менторство"}</p>
           <h2 className="mt-1 text-3xl font-light tracking-tight text-navy sm:text-4xl">{section === "sat" ? "Задачи SAT" : "Задачи менторства"}</h2>
-          <p className="mt-2 max-w-2xl text-sm text-muted">Задачу видят только двое: кто её задал и кому дали. Задачу без исполнителя видит вся команда. Менять и удалять может тот, кто задал; исполнитель двигает её по колонкам.</p>
+          <p className="mt-2 max-w-2xl text-sm text-muted">Задачу видят только двое: кто её задал и кому дали. Задачу без исполнителя видит вся команда. Кто что сделал из того, что задали вы, — во вкладке «Я задал». Менять и удалять может тот, кто задал; исполнитель двигает её по колонкам.</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Доски">
-          {[{ id: "mine", name: "Мои задачи" }, { id: "all", name: "Все задачи" }, ...boards].map((b) => {
-            const on = (board?.id ?? (onlyMine ? "mine" : "all")) === b.id;
-            const n = (tasks ?? []).filter((t) => t.status !== "done" && (b.id === "all" || (b.id === "mine" ? t.assignee === user?.id : t.board_id === b.id))).length;
+          {[{ id: "mine", name: "Мои задачи" }, { id: "set", name: "Я задал" }, { id: "all", name: "Все задачи" }, ...boards].map((b) => {
+            const on = (board?.id ?? (onlyMine ? "mine" : onlySet ? "set" : "all")) === b.id;
+            const n = (tasks ?? []).filter((t) => t.status !== "done" && (b.id === "all" || (b.id === "mine" ? t.assignee === user?.id : b.id === "set" ? setByMe(t) : t.board_id === b.id))).length;
             return (
               <button
                 key={b.id}
@@ -192,28 +210,6 @@ export default function TasksPage() {
         ) : null}
 
         <div className="flex flex-wrap items-center gap-2">
-          {(onlyMine
-            ? []
-            : ([
-                ["all", "Все"],
-                ["set", "Задал я"],
-              ] as const)
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={filter === id}
-              onClick={() => setFilter(id)}
-              className={`rounded-full border px-4 py-1.5 text-sm font-semibold transition ${filter === id ? "border-gold bg-gold text-gold-ink" : "border-navy/15 text-navy hover:border-gold"}`}
-            >
-              {label}
-              {tasks ? (
-                <span className="ml-1.5 text-xs opacity-70">
-                  {id === "all" ? onBoard.filter((t) => t.status !== "done").length : onBoard.filter((t) => t.status !== "done" && t.created_by === user?.id).length}
-                </span>
-              ) : null}
-            </button>
-          ))}
           <Button type="button" className="ml-auto" onClick={() => setAdding((v) => !v)}>
             {adding ? "Отмена" : "+ Задача"}
           </Button>
@@ -238,11 +234,47 @@ export default function TasksPage() {
               if (ok) {
                 setAdding(false);
                 // поставил задачу другому — показываем её, в «Мои задачи» она не попадёт
-                if (onlyMine && v.assignee !== user?.id) setBoardId("all");
+                if (onlyMine && v.assignee !== user?.id) {
+                  setBoardId("set");
+                  setPerson(ANYONE);
+                }
               }
               return ok;
             }}
           />
+        ) : null}
+
+        {tasks && onlySet && people.length ? (
+          <div role="group" aria-label="Кому задал" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {people.map((p) => {
+              const on = person === p.id;
+              const total = p.open + p.done;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setPerson(on ? ANYONE : p.id)}
+                  title={on ? "Показать всех" : "Показать только эти задачи"}
+                  className={`rounded-2xl border bg-[var(--card)] px-4 py-3 text-left transition ${on ? "border-gold ring-2 ring-gold/40" : "border-navy/10 hover:border-gold"}`}
+                >
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="truncate font-semibold text-navy">{p.id === NOBODY ? "Не назначено" : nameOf(p.id)}</span>
+                    <span className="shrink-0 text-xs text-muted">
+                      сделано {p.done} из {total}
+                    </span>
+                  </span>
+                  <span aria-hidden="true" className="mt-2 block h-1.5 overflow-hidden rounded-full bg-navy/10">
+                    <span className="block h-full rounded-full" style={{ width: `${Math.round((100 * p.done) / total)}%`, background: "#2f855a" }} />
+                  </span>
+                  <span className="mt-1.5 block text-xs text-muted">
+                    {p.open ? `осталось ${p.open}` : "всё сделано"}
+                    {p.late ? <span className="font-semibold text-burgundy"> · просрочено {p.late}</span> : null}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         ) : null}
 
         {!tasks ? (

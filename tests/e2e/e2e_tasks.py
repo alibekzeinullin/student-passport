@@ -147,7 +147,7 @@ with sync_playwright() as p:
     expect(boards.nth(0)).to_have_attribute("aria-pressed", "true")
     expect(page.get_by_role("article", name=f"Задача: {T}")).to_be_visible()
     ok(page.get_by_role("article", name="Задача: E2E чужая").count() == 0, "первой открыта вкладка «Мои задачи», чужих там нет")
-    boards.nth(1).click()
+    page.get_by_role("button", name=re.compile("^Все задачи")).click()
     first = page.get_by_role("region", name="To do").get_by_role("article").first
     expect(first.get_by_text("моя", exact=True)).to_be_visible()
     ok(True, "мои задачи стоят первыми")
@@ -191,10 +191,20 @@ with sync_playwright() as p:
     code, body = get("/rest/v1/staff_tasks?select=title", tt)
     ok(code == 200 and T not in body, "ученик задачи команды не видит")
 
-    # 4. Руководитель удаляет
+    # 4. Руководитель следит, кто что сделал, и удаляет
     login(page, "alibek", "Admin-1234")
     page.wait_for_url(re.compile(r"/admin"))
+    sql(f"insert into staff_tasks (title, created_by, assignee, due_on) select 'E2E просрочена', user_id, '{ER}', current_date - 2 from staff_members where full_name = 'Алибек Зейнуллин'")
     section(page, "SAT", "Задачи")
+    page.get_by_role("button", name=re.compile("^Я задал")).click()
+    who = page.get_by_role("group", name="Кому задал").get_by_role("button", name=re.compile("Ерлан Сапаров"))
+    expect(who).to_contain_text("сделано 1 из 2")
+    expect(who).to_contain_text("осталось 1 · просрочено 1")
+    expect(page.get_by_role("article", name="Задача: E2E ничья")).to_be_visible()
+    who.click()
+    ok(page.get_by_role("article", name="Задача: E2E ничья").count() == 0 and page.get_by_role("article", name=f"Задача: {T}").count() == 1, "«Я задал»: сводка по человеку и только его задачи")
+    ok(page.get_by_role("article", name="Задача: E2E чужая").count() == 0, "заданное самому себе туда не попадает")
+    page.screenshot(path=E2E_DIR + "/shots/tasks-set.png", full_page=True)
     page.get_by_role("button", name=re.compile("^Все задачи")).click()
     page.get_by_role("article", name=f"Задача: {T}").get_by_role("button", name=re.compile(T)).click()
     page.get_by_role("button", name="удалить задачу").click()
