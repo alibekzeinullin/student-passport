@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -72,13 +73,19 @@ function writeCachedUser(u: AuthUser | null) {
 
 /** Сессия из браузера — без запроса к серверу (токен всё равно проверяет база при каждом запросе). */
 async function sessionUser() {
-  const { data } = await createClient().auth.getSession();
+  const { data, error } = await createClient().auth.getSession();
+  // Токен не продлился из-за связи — это не выход из аккаунта
+  if (!data.session && error?.name === "AuthRetryableFetchError") throw error;
   return data.session?.user ?? null;
 }
 
 let inflight: Promise<AuthUser | null> | null = null;
 
-/** Один запрос на всех: при старте его могут вызвать сразу несколько мест. */
+/** Возврат на вкладку Supabase тоже считает входом — чаще этого профиль не перезапрашиваем. */
+const REFRESH_EVERY_MS = 5 * 60_000;
+const RETRY_DELAYS_MS = [1500, 4000];
+
+/** Один запрос на всех: при старте его могут вызвать сразу несколько мест. null — не вошёл, ошибка — нет связи. */
 function loadAuthUser(): Promise<AuthUser | null> {
   inflight ??= loadAuthUserRaw().finally(() => {
     inflight = null;
@@ -100,10 +107,8 @@ async function loadAuthUserRaw(): Promise<AuthUser | null> {
     supabase.from("staff_roles").select("role").eq("user_id", user.id).setHeader("x-no-preview", "1"),
   ]);
 
-  if (error || !profile) {
-    console.error("Failed to load profile", error);
-    return null;
-  }
+  if (error) throw error;
+  if (!profile) return null;
 
   const typed = profile as DbProfile;
   const staffRoles = typed.role !== "student" ? ((roles as { role: string }[] | null) ?? []).map((r) => r.role).sort() : [];
@@ -206,38 +211,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return was?.back ?? "/admin";
   }, []);
 
+  const lastLoad = useRef<{ id: string; at: number } | null>(null);
   const refreshUser = useCallback(async () => {
-    try {
-      const next = await Promise.race([
-        loadAuthUser(),
-        new Promise<null>((resolve) => {
-          window.setTimeout(() => resolve(null), 8000);
-        }),
-      ]);
-      // Тот же пользователь — не создаём новый объект, чтобы страницы не перезагружались
-      setUser((prev) => {
-        if (
-          prev &&
-          next &&
-          prev.id === next.id &&
-          prev.role === next.role &&
-          prev.studentId === next.studentId &&
-          prev.name === next.name &&
-          prev.hasMentoring === next.hasMentoring &&
-          (prev.staffRoles ?? []).join() === (next.staffRoles ?? []).join() &&
-          prev.mustChangePassword === next.mustChangePassword
-        ) {
-          return prev;
+    let next: AuthUser | null = null;
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        next = await loadAuthUser();
+        break;
+      } catch (error) {
+        console.error("Failed to load profile", error);
+        const delay = RETRY_DELAYS_MS[attempt];
+        if (delay === undefined) {
+          // Связи нет: оставляем того, кто уже вошёл, — страница работает на загруженных данных
+          setLoading(false);
+          return;
         }
-        return next;
-      });
-      writeCachedUser(next);
-    } catch (error) {
-      console.error(error);
-      setUser(null);
-    } finally {
-      setLoading(false);
+        await new Promise((resolve) => window.setTimeout(resolve, delay));
+      }
     }
+    lastLoad.current = next ? { id: next.id, at: Date.now() } : null;
+    // Тот же пользователь — не создаём новый объект, чтобы страницы не перезагружались
+    setUser((prev) => {
+      if (
+        prev &&
+        next &&
+        prev.id === next.id &&
+        prev.role === next.role &&
+        prev.studentId === next.studentId &&
+        prev.name === next.name &&
+        prev.hasMentoring === next.hasMentoring &&
+        (prev.staffRoles ?? []).join() === (next.staffRoles ?? []).join() &&
+        prev.mustChangePassword === next.mustChangePassword
+      ) {
+        return prev;
+      }
+      return next;
+    });
+    writeCachedUser(next);
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -259,14 +270,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const supabase = createClient();
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((event) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
       // Обновление токена и первичная сессия не меняют пользователя
       if (event === "TOKEN_REFRESHED" || event === "INITIAL_SESSION") return;
       if (event === "SIGNED_OUT") {
         clearCache();
         writeCachedUser(null);
+        lastLoad.current = null;
         setUser(null);
         return;
+      }
+      if (event === "SIGNED_IN") {
+        // вход уже грузит профиль сам или он только что загружен
+        const last = lastLoad.current;
+        if (inflight || (last && last.id === session?.user.id && Date.now() - last.at < REFRESH_EVERY_MS)) return;
       }
       void refreshUser();
     });
@@ -314,7 +331,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: error.message };
       }
 
-      const next = await loadAuthUser();
+      let next: AuthUser | null;
+      try {
+        next = await loadAuthUser();
+      } catch {
+        return { ok: false, error: "Связь прервалась. Проверьте интернет и попробуйте ещё раз." };
+      }
       if (!next) {
         return {
           ok: false,
@@ -398,7 +420,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Триггер создаёт student+profile — небольшая пауза и повтор
       let next: AuthUser | null = null;
       for (let i = 0; i < 5; i += 1) {
-        next = await loadAuthUser();
+        next = await loadAuthUser().catch(() => null);
         if (next?.studentId) break;
         await new Promise((r) => setTimeout(r, 300));
       }
