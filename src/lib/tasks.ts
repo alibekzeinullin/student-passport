@@ -87,13 +87,13 @@ export async function createTask(input: { board_id: string; title: string; descr
 export async function updateTask(id: string, patch: Partial<Pick<StaffTask, "board_id" | "title" | "description" | "status" | "priority" | "assignee" | "due_on">>) {
   const { error, count } = await createClient().from("staff_tasks").update(patch, { count: "exact" }).eq("id", id);
   fail(error);
-  if (!count) throw new Error("Это чужая задача: менять её может тот, кто задал, исполнитель или руководитель");
+  if (!count) throw new Error("Это чужая задача: менять её может тот, кто задал, или исполнитель");
 }
 
 export async function deleteTask(id: string) {
   const { error, count } = await createClient().from("staff_tasks").delete({ count: "exact" }).eq("id", id);
   fail(error);
-  if (!count) throw new Error("Удалить задачу может тот, кто её задал, или руководитель");
+  if (!count) throw new Error("Удалить задачу может тот, кто её задал");
 }
 
 const RANK: Record<TaskPriority, number> = { urgent: 0, normal: 1, low: 2 };
@@ -124,7 +124,7 @@ export async function loadMyOpenTasks(userId: string, section: TaskSection): Pro
 function boardError(error: { message: string; code?: string } | null) {
   if (!error) return;
   if (error.code === "23505") throw new Error("Доска с таким названием уже есть");
-  if (error.code === "23503") throw new Error("На доске есть задачи — сначала перенесите или удалите их");
+  if (error.code === "23503") throw new Error("На доске есть задачи (возможно, личные — их видят только автор и исполнитель), поэтому удалить её нельзя");
   throw new Error(error.message);
 }
 

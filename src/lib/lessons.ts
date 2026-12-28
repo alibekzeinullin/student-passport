@@ -343,6 +343,9 @@ export interface RosterStat {
   homework_pct: number | null;
   /** среднее по словам (1–3), если ставили */
   words_avg?: number | null;
+  /** домашка отдельно по предметам */
+  homework_verbal_pct?: number | null;
+  homework_math_pct?: number | null;
 }
 
 export async function loadRosterStats(): Promise<Map<string, RosterStat>> {

@@ -39,6 +39,7 @@ import { OfficialSatResults } from "@/components/OfficialSatResults";
 import { StudentDigestPanel } from "@/components/StudentDigestPanel";
 import { familyDraft, lastFamilyFeedback, loadStudentDigest, type Digest } from "@/lib/student-digest";
 import { useLive } from "@/lib/live";
+import { useDraft } from "@/lib/draft";
 import { AttendanceHwGrid } from "@/components/sat/AttendanceHwGrid";
 import { StudentSatStats } from "@/components/sat/StudentSatStats";
 import { SAT_COLORS } from "@/lib/sat-colors";
@@ -121,13 +122,13 @@ function Results() {
   const query = useSearchParams();
   const manager = canManageSat(user);
   const today = isoDate(new Date());
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useDraft<Tab>("results:tab", "overview", query.get("group") ? "overview" : undefined);
   const [groupsData, setGroupsData] = useState<GroupsData | null>(null);
   const [results, setResults] = useState<ResultsData | null>(null);
   const [stats, setStats] = useState<Map<string, RosterStat>>(() => new Map());
-  const [groupChoice, setGroupChoice] = useState<string | null>(() => query.get("group"));
-  const [openStudent, setOpenStudent] = useState<string | null>(() => query.get("student"));
-  const [view, setView] = useState<View>(() => (query.get("view") === "attendance" ? "attendance" : "mock"));
+  const [groupChoice, setGroupChoice] = useDraft<string | null>("results:group", null, query.get("group") ?? undefined);
+  const [openStudent, setOpenStudent] = useDraft<string | null>("results:student", null, query.get("group") ? query.get("student") : undefined);
+  const [view, setView] = useDraft<View>("results:view", "mock", query.get("view") === "attendance" ? "attendance" : query.get("group") ? "mock" : undefined);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -445,7 +446,8 @@ function Overview({
   const roster = groupsData.roster.filter((r) => r.group_id === groupId);
   const allStreamMocks = results.mocks.filter((m) => m.stream_id === group?.stream_id);
   const fullMocks = allStreamMocks.filter((m) => (m.kind ?? "full") === "full");
-  const partialMocks = allStreamMocks.filter((m) => m.kind === "partial");
+  // от старых к новым — балл сравниваем с прошлым частичным моком
+  const partialMocks = allStreamMocks.filter((m) => m.kind === "partial").sort((a, b) => (a.mock_date ?? "9999").localeCompare(b.mock_date ?? "9999"));
   // у группы без частичных моков вкладки Partial нет — показываем Mock Tests
   const view = viewChoice === "partial" && !partialMocks.length && !stacked ? "mock" : viewChoice;
   const streamMocks = view === "mock" ? fullMocks : [];
@@ -464,10 +466,19 @@ function Overview({
   /** частичный мок: сумма, если сданы обе части, иначе — сданная часть */
   const partialScore = (r: { verbal: number | null; math: number | null } | undefined): number | null =>
     !r ? null : r.verbal !== null && r.math !== null ? r.verbal + r.math : (r.verbal ?? r.math);
-  const partialGroupAvg = (mockId: string): number | null => {
+  /** частичный мок к прошлому, где был тот же предмет; best — лучший балл ученика по предмету */
+  const partialProgress = (sid: string, mockId: string, s: "verbal" | "math"): { delta: number | null; best: boolean } => {
+    const line = partialMocks
+      .map((m) => ({ id: m.id, v: results.mockResults.find((x) => x.mock_id === m.id && x.student_id === sid)?.[s] ?? null }))
+      .filter((x): x is { id: string; v: number } => x.v !== null);
+    const i = line.findIndex((x) => x.id === mockId);
+    if (i < 0) return { delta: null, best: false };
+    return { delta: i > 0 ? line[i].v - line[i - 1].v : null, best: line.length > 1 && line[i].v === Math.max(...line.map((x) => x.v)) };
+  };
+  const partialGroupAvg = (mockId: string, s: "verbal" | "math"): number | null => {
     const ts = results.mockResults
       .filter((x) => x.mock_id === mockId && groupIds.has(x.student_id))
-      .map((x) => partialScore(x))
+      .map((x) => x[s])
       .filter((x): x is number => x !== null);
     return ts.length ? Math.round(ts.reduce((a, b) => a + b, 0) / ts.length) : null;
   };
@@ -498,7 +509,8 @@ function Overview({
     const ok = xs.filter((x): x is number => typeof x === "number");
     return ok.length ? Math.round(ok.reduce((a, b) => a + b, 0) / ok.length) : null;
   };
-  const avgHw = avgOf(roster.map((r) => stats.get(r.student_id)?.homework_pct));
+  const avgHwV = avgOf(roster.map((r) => stats.get(r.student_id)?.homework_verbal_pct));
+  const avgHwM = avgOf(roster.map((r) => stats.get(r.student_id)?.homework_math_pct));
   const avgAtt = avgOf(roster.map((r) => stats.get(r.student_id)?.attendance_pct));
   const avgSat = avgOf(roster.map((r) => bestOfficial(r.student_id)));
   const avgAim = avgOf(roster.map((r) => r.target_score));
@@ -580,8 +592,11 @@ function Overview({
               <th rowSpan={2} className="sticky left-0 z-10 w-60 min-w-[15rem] bg-[var(--card)] px-4 py-2 align-bottom font-normal">
                 Student
               </th>
-              <th rowSpan={2} className="w-20 min-w-[5rem] px-3 py-2 text-center align-bottom font-bold text-navy" title="Домашние задания: процент сделанных">
-                HW
+              <th rowSpan={2} className="w-20 min-w-[5rem] px-2 py-2 text-center align-bottom font-bold" style={{ color: SAT_COLORS.verbal }} title="Домашка по Verbal: процент сделанной">
+                HW Verbal
+              </th>
+              <th rowSpan={2} className="w-20 min-w-[5rem] px-2 py-2 text-center align-bottom font-bold" style={{ color: SAT_COLORS.math }} title="Домашка по Math: процент сделанной">
+                HW Math
               </th>
               <th rowSpan={2} className="w-28 min-w-[7rem] px-3 py-2 text-center align-bottom font-bold text-navy" title="Посещаемость">
                 Attendance
@@ -699,7 +714,8 @@ function Overview({
                     </button>
                     {classSchool(r) ? <span className="block pl-4 text-xs leading-4 text-muted">{classSchool(r)}</span> : null}
                   </td>
-                  <td className="px-3 py-2.5 text-center">{pctBadge(st?.homework_pct)}</td>
+                  <td className="px-2 py-2.5 text-center">{pctBadge(st?.homework_verbal_pct)}</td>
+                  <td className="px-2 py-2.5 text-center">{pctBadge(st?.homework_math_pct)}</td>
                   <td className="px-3 py-2.5 text-center">{pctBadge(st?.attendance_pct)}</td>
                   {streamMocks.map((m) => {
                     const i = mocks.findIndex((x) => x.mock.id === m.id);
@@ -737,13 +753,35 @@ function Overview({
                         </td>
                       );
                     }
-                    const parts = [pr.verbal !== null ? `V ${pr.verbal}` : "", pr.math !== null ? `M ${pr.math}` : ""].filter(Boolean).join(" · ");
                     return (
                       <td key={m.id} className="px-3 py-2.5 text-center">
-                        <Chip tone="first" title={parts}>
-                          {sc}
-                        </Chip>
-                        <span className="block whitespace-nowrap text-[11px] leading-4 text-muted">{parts}</span>
+                        <span className="inline-flex gap-3">
+                          {(["verbal", "math"] as const)
+                            .filter((s) => pr[s] !== null)
+                            .map((s) => {
+                              const { delta, best } = partialProgress(r.student_id, m.id, s);
+                              return (
+                                <span key={s} className="inline-block" data-partial={s}>
+                                  <Chip
+                                    tone={mockTone(delta)}
+                                    bold={best}
+                                    title={`${SECTION_LABELS[s]}: ${delta === null ? "первый частичный мок" : `к прошлому: ${delta > 0 ? "+" : ""}${delta}`}${best ? " · лучший результат" : ""}`}
+                                  >
+                                    {pr[s]}
+                                  </Chip>
+                                  <span className="block whitespace-nowrap text-[11px] font-medium leading-4 tabular-nums">
+                                    <span className="font-normal text-muted">{SECTION_LABELS[s]}</span>
+                                    {delta === null ? null : (
+                                      <span className="ml-1" style={{ color: TONE[mockTone(delta)].fg }}>
+                                        {delta > 0 ? "+" : delta < 0 ? "−" : "±"}
+                                        {Math.abs(delta)}
+                                      </span>
+                                    )}
+                                  </span>
+                                </span>
+                              );
+                            })}
+                        </span>
                       </td>
                     );
                   })}
@@ -804,7 +842,11 @@ function Overview({
               <th scope="row" className="sticky left-0 z-10 bg-[var(--card)] px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-[0.1em] text-muted">
                 Среднее по группе
               </th>
-              <td className="px-3 py-2.5 text-center font-semibold tabular-nums">{avgHw === null ? <span className="font-normal text-muted">—</span> : `${avgHw}%`}</td>
+              {[avgHwV, avgHwM].map((a, i) => (
+                <td key={i} className="px-2 py-2.5 text-center font-semibold tabular-nums">
+                  {a === null ? <span className="font-normal text-muted">—</span> : `${a}%`}
+                </td>
+              ))}
               <td className="px-3 py-2.5 text-center font-semibold tabular-nums">{avgAtt === null ? <span className="font-normal text-muted">—</span> : `${avgAtt}%`}</td>
               {streamMocks.map((m) => (
                 <td key={m.id} className="px-3 py-2.5 text-center font-semibold tabular-nums">
@@ -813,7 +855,14 @@ function Overview({
               ))}
               {shownPartials.map((m) => (
                 <td key={m.id} className="px-3 py-2.5 text-center font-semibold tabular-nums">
-                  {partialGroupAvg(m.id) ?? <span className="font-normal text-muted">—</span>}
+                  <span className="inline-flex gap-6">
+                    {(["verbal", "math"] as const)
+                      .map((sec) => partialGroupAvg(m.id, sec))
+                      .filter((x) => x !== null)
+                      .map((x, i) => (
+                        <span key={i}>{x}</span>
+                      ))}
+                  </span>
                 </td>
               ))}
               {view === "mock" ? (
@@ -839,9 +888,9 @@ function Overview({
       {stacked ? null : (
       <p className="text-xs text-muted">
         Практисы попадают в таблицу сами, когда ученики решают практис на сайте. Видны последние 10{hiddenPractices > 0 ? `, ещё ${hiddenPractices} — по кнопке «показать все»` : ""};
-        в последней строке — средний результат группы: HW, Attendance, каждый мок и практис (практис — по первой попытке), лучший официальный SAT и цель (AIM). Моки: зелёный — выше прошлого мока ученика больше чем на 20, красный — ниже больше чем на 20, синий — примерно так же (±20), серый — первый мок;
-        под плашкой — разница, с обводкой — лучший мок ученика. Практисы: 75%+ — зелёный, 50–74% — жёлтый, ниже 50% — красный.
-        Красная точка у имени — зона риска (посещаемость ниже 75%, ДЗ ниже 60% или балл упал). HW и Attendance ниже 90% — красной плашкой. SAT — лучший официальный результат и дата экзамена (наведите — все даты). Под AIM — когда ученик сдаёт SAT. Нажмите на ученика — вся информация.
+        в последней строке — средний результат группы: HW Verbal, HW Math, Attendance, каждый мок и практис (практис — по первой попытке), лучший официальный SAT и цель (AIM). Моки: зелёный — выше прошлого мока ученика больше чем на 20, красный — ниже больше чем на 20, синий — примерно так же (±20), серый — первый мок;
+        под плашкой — разница, с обводкой — лучший мок ученика. Partial — так же, но по каждому предмету отдельно: Verbal с прошлым Verbal, Math с прошлым Math. Практисы: 75%+ — зелёный, 50–74% — жёлтый, ниже 50% — красный.
+        Красная точка у имени — зона риска (посещаемость ниже 75%, ДЗ в среднем ниже 60% или балл упал). HW и Attendance ниже 90% — красной плашкой. SAT — лучший официальный результат и дата экзамена (наведите — все даты). Под AIM — когда ученик сдаёт SAT. Нажмите на ученика — вся информация.
       </p>
       )}
       {open ? (
@@ -902,8 +951,9 @@ function StudentPanel({
   }, [student.student_id]);
   const { user } = useAuth();
   const [comments, setComments] = useState<CommentRow[] | null>(null);
-  const [body, setBody] = useState("");
-  const [visibility, setVisibility] = useState<"team" | "family" | "office_hours">("team");
+  // недописанный комментарий не пропадает при переходе на другую страницу
+  const [body, setBody] = useDraft(`comment:${student.student_id}`, "");
+  const [visibility, setVisibility] = useDraft<"team" | "family" | "office_hours">(`comment-to:${student.student_id}`, "team");
   const [version, setVersion] = useState(0);
   const mocks = studentMocks(student.student_id, results);
   const weak = weakTopics(studentPractices(student.student_id, results)).filter((t) => t.pct < 80).slice(0, 3);
@@ -992,7 +1042,10 @@ function StudentPanel({
           basic={basic}
           canEdit={canEdit}
           today={today}
-          onSave={(b) => run(() => saveStudentBasic(b), "Данные ученика сохранены").then((ok) => (ok ? setBasicRev((v) => v + 1) : undefined))}
+          onSave={(b) => run(() => saveStudentBasic(b), "Данные ученика сохранены").then((ok) => {
+            if (ok) setBasicRev((v) => v + 1);
+            return ok;
+          })}
         />
       ) : null}
 
@@ -1176,10 +1229,10 @@ function Mocks({
   today: string;
 }) {
   const streams = groupsData.streams;
-  const [streamChoice, setStreamChoice] = useState<string | null>(null);
+  const [streamChoice, setStreamChoice] = useDraft<string | null>("mocks:stream", null);
   const streamId = streamChoice ?? streams.at(-1)?.id ?? "";
-  const [openMock, setOpenMock] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [openMock, setOpenMock] = useDraft<string | null>("mocks:open", null);
+  const [creating, setCreating] = useDraft("mocks:creating", false);
   const mocks = results.mocks.filter((m) => m.stream_id === streamId);
   const streamGroups = new Set(groupsData.groups.filter((g) => g.stream_id === streamId).map((g) => g.id));
   const roster = groupsData.roster.filter((r) => r.group_id && streamGroups.has(r.group_id));
@@ -1214,7 +1267,9 @@ function Mocks({
           defaultPartialTitle={`Partial ${mocks.filter((m) => m.kind === "partial").length + 1}`}
           today={today}
           onSubmit={async (title, date, note, kind) => {
-            if (await run(() => createMock({ streamId, title, date, note, kind }), `${title} добавлен`)) setCreating(false);
+            const ok = await run(() => createMock({ streamId, title, date, note, kind }), `${title} добавлен`);
+            if (ok) setCreating(false);
+            return ok;
           }}
         />
       ) : null}
@@ -1253,6 +1308,7 @@ function Mocks({
       {open ? (
         <ScoreEditor
           key={open.id}
+          draftKey={`scores:${open.id}`}
           title={`${open.title} · ${fmtDay(open.mock_date)}`}
           roster={roster}
           groupName={groupName}
@@ -1301,12 +1357,12 @@ function NewMockForm({
   defaultTitle: string;
   defaultPartialTitle: string;
   today: string;
-  onSubmit: (title: string, date: string | null, note: string, kind: MockKind) => Promise<void>;
+  onSubmit: (title: string, date: string | null, note: string, kind: MockKind) => Promise<boolean>;
 }) {
-  const [kind, setKind] = useState<MockKind>("full");
-  const [title, setTitle] = useState(defaultTitle);
-  const [date, setDate] = useState(today);
-  const [note, setNote] = useState("");
+  const [kind, setKind, forgetKind] = useDraft<MockKind>("newmock:kind", "full");
+  const [title, setTitle, forgetTitle] = useDraft("newmock:title", defaultTitle);
+  const [date, setDate, forgetDate] = useDraft("newmock:date", today);
+  const [note, setNote, forgetNote] = useDraft("newmock:note", "");
   const [busy, setBusy] = useState(false);
   return (
     <section className="sp-rise flex flex-wrap items-end gap-3 rounded-3xl border border-gold/25 bg-[#162030] px-5 py-5 sm:px-6">
@@ -1343,7 +1399,7 @@ function NewMockForm({
         disabled={busy || !title.trim()}
         onClick={async () => {
           setBusy(true);
-          await onSubmit(title, date || null, note, kind);
+          if (await onSubmit(title, date || null, note, kind)) [forgetKind, forgetTitle, forgetDate, forgetNote].forEach((f) => f());
           setBusy(false);
         }}
       >
@@ -1385,6 +1441,7 @@ function MockMeta({ mock, run }: { mock: ResultsData["mocks"][number]; run: Run 
 }
 
 function ScoreEditor({
+  draftKey,
   title,
   roster,
   groupName,
@@ -1399,6 +1456,7 @@ function ScoreEditor({
   onDelete,
   pasteHint,
 }: {
+  draftKey: string;
   title: string;
   roster: RosterRow[];
   groupName: (id: string | null) => string;
@@ -1413,10 +1471,13 @@ function ScoreEditor({
   onDelete?: () => void;
   pasteHint: string;
 }) {
-  const [values, setValues] = useState<Record<string, string[]>>(() =>
+  const [saved] = useState<Record<string, string[]>>(() =>
     Object.fromEntries(roster.map((r) => [r.student_id, initial(r.student_id).map((v) => (v === null ? "" : String(v)))])),
   );
-  const [paste, setPaste] = useState("");
+  // черновик — только исправленные строки, остальное из базы
+  const [edits, setEdits, forgetEdits] = useDraft<Record<string, string[]>>(draftKey, {});
+  const values = { ...saved, ...edits };
+  const [paste, setPaste] = useDraft(`${draftKey}:paste`, "");
   const [pasteOpen, setPasteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const editable = roster.filter(canEdit);
@@ -1463,7 +1524,7 @@ function ScoreEditor({
             variant="secondary"
             disabled={!parsed.some((p) => !p.problem)}
             onClick={() => {
-              setValues((prev) => {
+              setEdits((prev) => {
                 const next = { ...prev };
                 parsed.filter((p) => !p.problem && p.studentId).forEach((p) => (next[p.studentId as string] = p.values.map(String)));
                 return next;
@@ -1511,8 +1572,8 @@ function ScoreEditor({
                           inputMode="numeric"
                           aria-label={`${c}: ${r.full_name}`}
                           onChange={(e) =>
-                            setValues((prev) => {
-                              const row = [...(prev[r.student_id] ?? columns.map(() => ""))];
+                            setEdits((prev) => {
+                              const row = [...(prev[r.student_id] ?? saved[r.student_id] ?? columns.map(() => ""))];
                               row[i] = e.target.value.replace(/\D/g, "").slice(0, 3);
                               return { ...prev, [r.student_id]: row };
                             })
@@ -1537,7 +1598,8 @@ function ScoreEditor({
           disabled={busy || invalid}
           onClick={async () => {
             setBusy(true);
-            await onSave(editable.map((r) => ({ studentId: r.student_id, values: (values[r.student_id] ?? []).map((v) => (v === "" ? null : toInt(v))) })));
+            const ok = await onSave(editable.map((r) => ({ studentId: r.student_id, values: (values[r.student_id] ?? []).map((v) => (v === "" ? null : toInt(v))) })));
+            if (ok) forgetEdits();
             setBusy(false);
           }}
         >
@@ -1552,8 +1614,8 @@ function ScoreEditor({
 
 /** Базовая информация об ученике — сверху карточки: школа, класс, день рождения, контакты, важное. */
 function BasicInfo({ basic, canEdit, today, onSave }: { basic: StudentBasic; canEdit: boolean; today: string; onSave: (b: StudentBasic) => Promise<unknown> }) {
-  const [edit, setEdit] = useState(false);
-  const [b, setB] = useState(basic);
+  const [edit, setEdit] = useDraft(`basic-edit:${basic.id}`, false);
+  const [b, setB, forgetB] = useDraft(`basic:${basic.id}`, basic);
   const age = ageOf(basic.birth_date, today);
   const set = (k: keyof StudentBasic) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setB((x) => ({ ...x, [k]: e.target.value }));
   if (!edit) {
@@ -1623,13 +1685,14 @@ function BasicInfo({ basic, canEdit, today, onSave }: { basic: StudentBasic; can
         <Button
           type="button"
           onClick={async () => {
-            await onSave(b);
+            if (!(await onSave(b))) return;
+            forgetB();
             setEdit(false);
           }}
         >
           Сохранить
         </Button>
-        <Button type="button" variant="ghost" onClick={() => setEdit(false)}>
+        <Button type="button" variant="ghost" onClick={() => { setB(basic); setEdit(false); }}>
           Отмена
         </Button>
       </div>

@@ -46,6 +46,7 @@ import { ExtraRequests } from "@/components/sat/ExtraRequests";
 import { loadHwMarksForLesson } from "@/lib/hw-site";
 import { SatAttention } from "@/components/SatAttention";
 import { useLive } from "@/lib/live";
+import { useDraft } from "@/lib/draft";
 import { lessonEventType, SAT_COLORS, SAT_EVENT_LABELS } from "@/lib/sat-colors";
 import { StudentDigestPanel } from "@/components/StudentDigestPanel";
 import { endTime } from "@/components/sat/StudentSchedule";
@@ -72,15 +73,15 @@ function Lessons() {
   const fromGroup = query.get("from");
   const today = isoDate(new Date());
   const manager = canManageSat(user);
-  const [weekStart, setWeekStart] = useState(() => mondayOf(/^\d{4}-\d{2}-\d{2}$/.test(query.get("date") ?? "") ? (query.get("date") as string) : today));
+  const [weekStart, setWeekStart] = useDraft("lessons:week", mondayOf(today), /^\d{4}-\d{2}-\d{2}$/.test(query.get("date") ?? "") ? mondayOf(query.get("date") as string) : undefined);
   const [data, setData] = useState<WeekData | null>(null);
   // Пока не выбрано вручную: руководителю и старшему учителю — все группы, остальным — свои
-  const [scopeChoice, setScope] = useState<"mine" | "all" | null>(null);
+  const [scopeChoice, setScope] = useDraft<"mine" | "all" | null>("lessons:scope", null);
   const scope = scopeChoice ?? (manager ? "all" : "mine");
-  const [openId, setOpenId] = useState<string | null>(linked);
+  const [openId, setOpenId] = useDraft<string | null>("lessons:open", null, linked ?? undefined);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [extraOpen, setExtraOpen] = useState(false);
+  const [extraOpen, setExtraOpen] = useDraft("lessons:adding", false);
   const [attentionKey, setAttentionKey] = useState(0);
 
   const weekEnd = addDays(weekStart, 6);
@@ -228,12 +229,11 @@ function Lessons() {
             onSubmit={async (input) => {
               const label = input.kind === "office_hours" ? "Office hours добавлены" : `${LESSON_KIND_LABELS[input.kind]} — добавлено`;
               const groupsText = input.groupIds.length > 1 ? ` · групп: ${input.groupIds.length}` : "";
-              if (
-                await run(async () => {
-                  for (const groupId of input.groupIds) await addExtraLesson({ ...input, groupId });
-                }, `${label}: ${fmtDay(input.date)}, ${input.time}${groupsText}`)
-              )
-                setExtraOpen(false);
+              const ok = await run(async () => {
+                for (const groupId of input.groupIds) await addExtraLesson({ ...input, groupId });
+              }, `${label}: ${fmtDay(input.date)}, ${input.time}${groupsText}`);
+              if (ok) setExtraOpen(false);
+              return ok;
             }}
           />
         ) : null}
@@ -495,10 +495,13 @@ function LessonPanel({
   run: Run;
   onClose: () => void;
 }) {
-  const [roster, setRoster] = useState<RosterMark[] | null>(null);
-  const [topic, setTopic] = useState(lesson.topic);
-  const [homework, setHomework] = useState(lesson.homework ?? "");
-  const [noHomework, setNoHomework] = useState(Boolean(lesson.no_homework));
+  const [loaded, setRoster] = useState<RosterMark[] | null>(null);
+  // несохранённые тема, домашка и отметки остаются, если уйти на другую страницу и вернуться
+  const [topic, setTopic, forgetTopic] = useDraft(`lesson:${lesson.id}:topic`, lesson.topic);
+  const [homework, setHomework, forgetHomework] = useDraft(`lesson:${lesson.id}:hw`, lesson.homework ?? "");
+  const [noHomework, setNoHomework, forgetNoHomework] = useDraft(`lesson:${lesson.id}:nohw`, Boolean(lesson.no_homework));
+  const [marksDraft, setMarksDraft, forgetMarks] = useDraft<Record<string, Partial<RosterMark>>>(`lesson:${lesson.id}:marks`, {});
+  const unsaved = Object.keys(marksDraft).length > 0 || topic !== lesson.topic || homework !== (lesson.homework ?? "") || noHomework !== Boolean(lesson.no_homework);
   // на прошлом занятии ДЗ не задавали — колонку «ДЗ прошлого занятия» не заполняем
   const [prevNoHw, setPrevNoHw] = useState(false);
   const officeHours = lesson.kind === "office_hours";
@@ -546,8 +549,8 @@ function LessonPanel({
   const verbal = lessonSubject(`${lesson.title ?? ""} ${topic}`) === "verbal";
   const cancelled = lesson.status === "cancelled";
   const canMark = !future && !cancelled;
-  const set = (id: string, patch: Partial<RosterMark>) =>
-    setRoster((prev) => (prev ? prev.map((r) => (r.student_id === id ? { ...r, ...patch } : r)) : prev));
+  const roster = useMemo(() => loaded?.map((r) => ({ ...r, ...marksDraft[r.student_id] })) ?? null, [loaded, marksDraft]);
+  const set = (id: string, patch: Partial<RosterMark>) => setMarksDraft((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
   const candidates = data.staff.filter((s) => s.active && s.roles.some((r) => r.startsWith("sat_") || r === "head"));
 
   return (
@@ -631,7 +634,7 @@ function LessonPanel({
             {canMark ? (
               <button
                 type="button"
-                onClick={() => setRoster((prev) => prev?.map((r) => ({ ...r, attendance: r.attendance ?? "present" })) ?? prev)}
+                onClick={() => roster.forEach((r) => (r.attendance ? undefined : set(r.student_id, { attendance: "present" })))}
                 className="mt-4 rounded-full border border-white/15 px-3 py-1.5 text-xs text-navy hover:border-gold/60"
               >
                 Всем без отметки — «был»
@@ -708,18 +711,24 @@ function LessonPanel({
               </table>
             </div>
             {canMark ? (
+              <div className="mt-4 flex flex-wrap items-center gap-3">
               <Button
                 type="button"
-                className="mt-4"
                 disabled={busy}
                 onClick={async () => {
                   setBusy(true);
-                  await run(() => saveMarks(lesson.id, topic, roster, homework, noHomework), `Отметки сохранены: ${lesson.groups?.name}, ${fmtDay(lesson.lesson_date)}`);
+                  if (await run(() => saveMarks(lesson.id, topic, roster, homework, noHomework), `Отметки сохранены: ${lesson.groups?.name}, ${fmtDay(lesson.lesson_date)}`)) {
+                    setRoster(roster);
+                    setMarksDraft({});
+                    [forgetTopic, forgetHomework, forgetNoHomework, forgetMarks].forEach((f) => f());
+                  }
                   setBusy(false);
                 }}
               >
                 {busy ? "Сохраняю…" : "Сохранить отметки"}
               </Button>
+              {unsaved && !busy ? <span className="text-xs text-burgundy">Есть несохранённые изменения</span> : null}
+              </div>
             ) : null}
           </>
         )
@@ -844,8 +853,10 @@ function OfficeHoursNotes({
   run: Run;
   label: string;
 }) {
-  const [rows, setRows] = useState<{ student_id: string; full_name: string; class_name: string; attended: boolean; comment: string }[] | null>(null);
-  const [homework, setHomework] = useState(initialHomework);
+  const [loaded, setRows] = useState<{ student_id: string; full_name: string; class_name: string; attended: boolean; comment: string }[] | null>(null);
+  const [draft, setDraft] = useDraft<Record<string, Partial<{ attended: boolean; comment: string }>>>(`oh-notes:${lessonId}`, {});
+  const rows = loaded?.map((r) => ({ ...r, ...draft[r.student_id] })) ?? null;
+  const [homework, setHomework, forgetHomework] = useDraft(`oh-notes:${lessonId}:hw`, initialHomework);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -870,8 +881,7 @@ function OfficeHoursNotes({
 
   if (future) return <p className="mt-4 text-sm text-muted">Отметить, кто пришёл, можно в день office hours.</p>;
   if (!rows) return <p className="mt-4 text-sm text-muted">Загрузка…</p>;
-  const set = (id: string, patch: Partial<{ attended: boolean; comment: string }>) =>
-    setRows((prev) => (prev ? prev.map((r) => (r.student_id === id ? { ...r, ...patch } : r)) : prev));
+  const set = (id: string, patch: Partial<{ attended: boolean; comment: string }>) => setDraft((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
   const came = rows.filter((r) => r.attended).length;
 
   return (
@@ -912,7 +922,11 @@ function OfficeHoursNotes({
         disabled={busy}
         onClick={async () => {
           setBusy(true);
-          await run(() => saveOhNotes(lessonId, rows, homework), `Office hours сохранены: ${label}`);
+          if (await run(() => saveOhNotes(lessonId, rows, homework), `Office hours сохранены: ${label}`)) {
+            setRows(rows);
+            setDraft({});
+            forgetHomework();
+          }
           setBusy(false);
         }}
       >
@@ -950,21 +964,25 @@ function ExtraForm({
   today: string;
   /** кто проводит мок/инфосессию в группе — куратор */
   curatorOf: (groupId: string) => string;
-  onSubmit: (input: { groupIds: string[]; date: string; time: string; duration: number; title: string; kind: LessonKind; studentIds: string[] | null }) => Promise<void>;
+  onSubmit: (input: { groupIds: string[]; date: string; time: string; duration: number; title: string; kind: LessonKind; studentIds: string[] | null }) => Promise<boolean>;
 }) {
   // обычное доп. занятие теперь — заявка куратору (блок «Доп. занятия»), здесь — office hours, инфосессии и моки
-  const [kind, setKind] = useState<LessonKind>("office_hours");
-  const [forWhom, setForWhom] = useState<"all" | "some">("all");
+  const [kind, setKind, f1] = useDraft<LessonKind>("addlesson:kind", "office_hours");
+  const [forWhom, setForWhom, f2] = useDraft<"all" | "some">("addlesson:for", "all");
   const [members, setMembers] = useState<{ student_id: string; full_name: string }[]>([]);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [groupId, setGroupId] = useState(groups[0]?.id ?? "");
+  const [pickedIds, setPickedIds, f3] = useDraft<string[]>("addlesson:picked", []);
+  const picked = new Set(pickedIds);
+  const setPicked = (s: Set<string>) => setPickedIds([...s]);
+  const [groupId, setGroupId, f4] = useDraft("addlesson:group", groups[0]?.id ?? "");
   // мок и инфосессия — сразу для нескольких групп (по умолчанию для всех)
-  const [groupIds, setGroupIds] = useState<Set<string>>(() => new Set(groups.map((g) => g.id)));
+  const [groupList, setGroupList, f5] = useDraft<string[]>("addlesson:groups", groups.map((g) => g.id));
+  const groupIds = new Set(groupList);
+  const setGroupIds = (s: Set<string>) => setGroupList([...s]);
   const multi = kind !== "office_hours";
-  const [date, setDate] = useState(today);
-  const [time, setTime] = useState("17:00");
-  const [duration, setDuration] = useState("90");
-  const [title, setTitle] = useState("");
+  const [date, setDate, f6] = useDraft("addlesson:date", today);
+  const [time, setTime, f7] = useDraft("addlesson:time", "17:00");
+  const [duration, setDuration, f8] = useDraft("addlesson:dur", "90");
+  const [title, setTitle, f9] = useDraft("addlesson:title", "");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (kind !== "office_hours" || !groupId) return;
@@ -972,7 +990,6 @@ function ExtraForm({
     void loadGroupRoster(groupId).then((r) => {
       if (cancelled) return;
       setMembers(r);
-      setPicked(new Set());
     });
     return () => {
       cancelled = true;
@@ -1026,7 +1043,7 @@ function ExtraForm({
       ) : (
         <div className="sm:col-span-2">
           <Label htmlFor="ex-group">Группа</Label>
-          <Select id="ex-group" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+          <Select id="ex-group" value={groupId} onChange={(e) => { setGroupId(e.target.value); setPickedIds([]); }}>
             {groups.map((g) => (
               <option key={g.id} value={g.id}>
                 {g.name}
@@ -1078,7 +1095,7 @@ function ExtraForm({
           disabled={busy || (multi ? !groupIds.size : !groupId) || !date || !time || Number(duration) < 15 || (kind === "office_hours" && forWhom === "some" && !picked.size)}
           onClick={async () => {
             setBusy(true);
-            await onSubmit({
+            const ok = await onSubmit({
               groupIds: multi ? groups.filter((g) => groupIds.has(g.id)).map((g) => g.id) : [groupId],
               date,
               time,
@@ -1087,6 +1104,7 @@ function ExtraForm({
               kind,
               studentIds: kind === "office_hours" && forWhom === "some" ? Array.from(picked) : null,
             });
+            if (ok) [f1, f2, f3, f4, f5, f6, f7, f8, f9].forEach((f) => f());
             setBusy(false);
           }}
         >

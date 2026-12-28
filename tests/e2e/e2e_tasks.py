@@ -151,11 +151,14 @@ with sync_playwright() as p:
     first = page.get_by_role("region", name="To do").get_by_role("article").first
     expect(first.get_by_text("моя", exact=True)).to_be_visible()
     ok(True, "мои задачи стоят первыми")
-    other = page.get_by_role("article", name="Задача: E2E чужая")
-    ok(other.get_by_role("button", name=re.compile("^В «")).count() == 0, "у чужой задачи нет кнопок переноса")
-    other.get_by_role("button", name=re.compile("E2E чужая")).click()
-    expect(other.get_by_text("Изменить или удалить может Алибек Зейнуллин или руководитель")).to_be_visible()
-    ok(other.get_by_role("button", name="Сохранить").count() == 0, "чужая задача открывается только для чтения")
+    # личное: чужую задачу не видит ни учитель, ни руководитель — ни на сайте, ни запросом; без исполнителя — видят все
+    ok(page.get_by_role("article", name="Задача: E2E чужая").count() == 0, "чужой задачи нет и во «Все задачи»")
+    sql(f"insert into staff_tasks (title, created_by, assignee) select 'E2E личная', user_id, user_id from staff_members where full_name = 'Ерлан Сапаров'")
+    sql("insert into staff_tasks (title, created_by) select 'E2E ничья', user_id from staff_members where full_name = 'Алибек Зейнуллин'")
+    head = json.loads(call("/auth/v1/token?grant_type=password", {"email": sql("select email from auth.users u join staff_members m on m.user_id = u.id where full_name = 'Алибек Зейнуллин'"), "password": "Admin-1234"})[1])["access_token"]
+    seen_t, seen_h = (get("/rest/v1/staff_tasks?select=title", x)[1] for x in (tok, head))
+    ok("E2E чужая" not in seen_t and T in seen_t and "E2E личная" in seen_t and "E2E ничья" in seen_t, "через API учитель получает только свои и ничьи")
+    ok("E2E личная" not in seen_h and "E2E чужая" in seen_h and T in seen_h, "руководитель тоже не видит чужих личных задач")
 
     # учитель создаёт свою доску
     page.get_by_role("button", name="+ Новая доска").click()

@@ -74,6 +74,7 @@ const ORDER = [
   "migration-board-sections.sql",
   "migration-demo-student.sql",
   "migration-review-auto.sql",
+  "migration-staff-privacy.sql",
 ];
 
 const header = `-- TODAY Scholars — ВСЯ база одним файлом

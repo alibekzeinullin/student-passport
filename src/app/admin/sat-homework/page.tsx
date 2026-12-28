@@ -8,6 +8,7 @@ import { canOpenGroups } from "@/lib/staff";
 import { Button } from "@/components/ui/Button";
 import { Input, Label, Select } from "@/components/ui/Field";
 import { MathText } from "@/components/tests/MathText";
+import { useDraft } from "@/lib/draft";
 import { createClient } from "@/lib/supabase/client";
 import { loadResults, type TopicRow } from "@/lib/results";
 import type { ImportResult } from "@/lib/test-import";
@@ -31,7 +32,7 @@ export default function SatHomeworkPage() {
   const [groups, setGroups] = useState<GroupOpt[]>([]);
   const [topics, setTopics] = useState<TopicRow[]>([]);
   const [error, setError] = useState("");
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useDraft("sathw:creating", false);
 
   const reload = useCallback(async () => {
     try {
@@ -83,7 +84,10 @@ export default function SatHomeworkPage() {
             groups={groups}
             topics={topics}
             onCancel={() => setCreating(false)}
-            onCreated={(id) => router.push(`/admin/sat-homework/${id}`)}
+            onCreated={(id) => {
+              setCreating(false);
+              router.push(`/admin/sat-homework/${id}`);
+            }}
           />
         ) : null}
 
@@ -131,13 +135,15 @@ function NewHomework({
   onCreated: (testId: string) => void;
 }) {
   const dl = defaultDeadline();
-  const [title, setTitle] = useState("");
-  const [section, setSection] = useState<"verbal" | "math">("verbal");
-  const [picked, setPicked] = useState<string[]>([]);
-  const [date, setDate] = useState(dl.date);
-  const [time, setTime] = useState(dl.time);
-  const [pass, setPass] = useState(60);
-  const [parsed, setParsed] = useState<ImportResult | null>(null);
+  // набранное и разобранное ИИ остаётся, если уйти на другую страницу и вернуться
+  const [title, setTitle, f1] = useDraft("sathw:title", "");
+  const [section, setSection, f2] = useDraft<"verbal" | "math">("sathw:section", "verbal");
+  const [picked, setPicked, f3] = useDraft<string[]>("sathw:groups", []);
+  const [date, setDate, f4] = useDraft("sathw:date", dl.date);
+  const [time, setTime, f5] = useDraft("sathw:time", dl.time);
+  const [pass, setPass, f6] = useDraft("sathw:pass", 60);
+  const [parsed, setParsed, f7] = useDraft<ImportResult | null>("sathw:parsed", null);
+  const forget = () => [f1, f2, f3, f4, f5, f6, f7].forEach((f) => f());
   const [step, setStep] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -149,7 +155,7 @@ function NewHomework({
     try {
       const r = await aiImport(files, { kind: "practice", topics, onProgress: setStep });
       setParsed(r);
-      if (!title.trim()) setTitle(r.title);
+      setTitle((t) => (t.trim() ? t : r.title));
       const firstSection = r.sections[0]?.section;
       if (firstSection) setSection(firstSection);
     } catch (err) {
@@ -166,7 +172,13 @@ function NewHomework({
     <section className="sp-glass space-y-4 rounded-3xl border border-gold/40 px-5 py-5 sm:px-6" aria-label="Новая домашка">
       <div className="flex items-center justify-between">
         <h3 className="text-lg text-navy">Новая домашка</h3>
-        <button type="button" onClick={onCancel} className="text-sm text-muted hover:text-navy">
+        <button
+          type="button"
+          onClick={() => {
+            forget();
+            onCancel();
+          }}
+          className="text-sm text-muted hover:text-navy">
           Отмена
         </button>
       </div>
@@ -280,6 +292,7 @@ function NewHomework({
               closesAt: `${date}T${time}:00+05:00`,
               passPct: pass,
             });
+            forget();
             onCreated(id);
           } catch (err) {
             setError((err as Error).message);

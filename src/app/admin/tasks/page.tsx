@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Input, Label, Select, Textarea } from "@/components/ui/Field";
 import { useAuth } from "@/context/AuthContext";
 import { isHead } from "@/lib/staff";
+import { useDraft } from "@/lib/draft";
 import { usePathname } from "next/navigation";
 import { inSatSection } from "@/lib/admin-section";
 import { useLive } from "@/lib/live";
@@ -59,11 +60,11 @@ export default function TasksPage() {
   const [allBoards, setBoards] = useState<TaskBoard[]>([]);
   const boards = useMemo(() => allBoards.filter((b) => b.section === section), [allBoards, section]);
   const tasks = useMemo(() => (allTasks ? allTasks.filter((t) => boards.some((b) => b.id === t.board_id)) : null), [allTasks, boards]);
-  const [boardId, setBoardId] = useState<string>("mine"); // "mine" — мои задачи, "all" — все, иначе id доски
+  const [boardId, setBoardId] = useDraft<string>("tasks:board", "mine"); // "mine" — мои задачи, "all" — все, иначе id доски
   const [boardForm, setBoardForm] = useState<"new" | "rename" | null>(null);
-  const [filter, setFilter] = useState<Filter>("all");
-  const [adding, setAdding] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [filter, setFilter] = useDraft<Filter>("tasks:filter", "all");
+  const [adding, setAdding] = useDraft("tasks:adding", false);
+  const [openId, setOpenId] = useDraft<string | null>("tasks:open", null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const today = isoDate(new Date());
@@ -110,7 +111,7 @@ export default function TasksPage() {
     return list;
   }, [onBoard, filter, onlyMine, user?.id]);
   const column = (s: TaskStatus) => shown.filter((t) => t.status === s).sort(compareTasks(user?.id));
-  const canEdit = (t: StaffTask) => t.created_by === user?.id || isHead(user);
+  const canEdit = (t: StaffTask) => t.created_by === user?.id || (!t.assignee && isHead(user));
   const canMove = (t: StaffTask) => canEdit(t) || t.assignee === user?.id;
   const move = (t: StaffTask, status: TaskStatus) => {
     if (t.status === status || !canMove(t)) return;
@@ -125,7 +126,7 @@ export default function TasksPage() {
         <div>
           <p className="text-xs font-medium uppercase tracking-[0.16em] text-gold">{section === "sat" ? "SAT" : "Менторство"}</p>
           <h2 className="mt-1 text-3xl font-light tracking-tight text-navy sm:text-4xl">{section === "sat" ? "Задачи SAT" : "Задачи менторства"}</h2>
-          <p className="mt-2 max-w-2xl text-sm text-muted">Кто задал, кому и к какому сроку. Ваши задачи стоят первыми. Менять и удалять задачу может тот, кто её задал, или руководитель; исполнитель двигает её по колонкам.</p>
+          <p className="mt-2 max-w-2xl text-sm text-muted">Задачу видят только двое: кто её задал и кому дали. Задачу без исполнителя видит вся команда. Менять и удалять может тот, кто задал; исполнитель двигает её по колонкам.</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Доски">
@@ -226,18 +227,20 @@ export default function TasksPage() {
 
         {adding ? (
           <TaskForm
-            key={board?.id ?? "all"}
+            draftKey={`task:new:${section}`}
             team={team}
             boards={boards}
             defaultBoard={board?.id ?? boards[0]?.id ?? ""}
             today={today}
             submitLabel="Создать задачу"
             onSubmit={async (v) => {
-              if (await run(() => createTask(v), "Задача создана")) {
+              const ok = await run(() => createTask(v), "Задача создана");
+              if (ok) {
                 setAdding(false);
                 // поставил задачу другому — показываем её, в «Мои задачи» она не попадёт
                 if (onlyMine && v.assignee !== user?.id) setBoardId("all");
               }
+              return ok;
             }}
           />
         ) : null}
@@ -283,7 +286,9 @@ export default function TasksPage() {
                         canEdit={canEdit(t)}
                         canMove={canMove(t)}
                         onSave={async (v) => {
-                          if (await run(() => updateTask(t.id, v), "Задача сохранена")) setOpenId(null);
+                          const ok = await run(() => updateTask(t.id, v), "Задача сохранена");
+                          if (ok) setOpenId(null);
+                          return ok;
                         }}
                         onDelete={async () => {
                           if (!window.confirm(`Удалить задачу «${t.title}»?`)) return;
@@ -305,8 +310,9 @@ export default function TasksPage() {
 
 type FormValue = { board_id: string; title: string; description: string; priority: TaskPriority; assignee: string | null; due_on: string | null };
 
-function TaskForm({ team, boards, defaultBoard = "", today, initial, submitLabel, onSubmit }: { team: TeamMember[]; boards: TaskBoard[]; defaultBoard?: string; today: string; initial?: FormValue; submitLabel: string; onSubmit: (v: FormValue) => Promise<void> }) {
-  const [v, setV] = useState<FormValue>(initial ?? { board_id: defaultBoard, title: "", description: "", priority: "normal", assignee: null, due_on: null });
+function TaskForm({ team, boards, defaultBoard = "", today, initial, draftKey, submitLabel, onSubmit }: { team: TeamMember[]; boards: TaskBoard[]; defaultBoard?: string; today: string; initial?: FormValue; draftKey: string; submitLabel: string; onSubmit: (v: FormValue) => Promise<boolean> }) {
+  // недописанная задача не пропадает, если уйти на другую страницу
+  const [v, setV, forget] = useDraft<FormValue>(draftKey, initial ?? { board_id: defaultBoard, title: "", description: "", priority: "normal", assignee: null, due_on: null });
   const [busy, setBusy] = useState(false);
   const id = initial ? "edit" : "new";
   // исполнитель — из команды того раздела, чья доска
@@ -319,7 +325,7 @@ function TaskForm({ team, boards, defaultBoard = "", today, initial, submitLabel
         e.preventDefault();
         if (!v.title.trim()) return;
         setBusy(true);
-        await onSubmit(v);
+        if (await onSubmit(v)) forget();
         setBusy(false);
       }}
     >
@@ -356,13 +362,14 @@ function TaskForm({ team, boards, defaultBoard = "", today, initial, submitLabel
       <div className="sm:col-span-3 xl:col-span-2">
         <Label htmlFor={`${id}-who`}>Кто делает</Label>
         <Select id={`${id}-who`} value={v.assignee ?? ""} onChange={(e) => setV({ ...v, assignee: e.target.value || null })}>
-          <option value="">Не назначено</option>
+          <option value="">Не назначено — увидит вся команда</option>
           {people.map((m) => (
             <option key={m.user_id} value={m.user_id}>
               {m.full_name}
             </option>
           ))}
         </Select>
+        <p className="mt-1 text-xs text-muted">{v.assignee ? "Увидите только вы и исполнитель." : "Без исполнителя задачу увидят все."}</p>
       </div>
       <div className="sm:col-span-3 xl:col-span-1">
         <Label htmlFor={`${id}-due`}>Срок</Label>
@@ -443,7 +450,7 @@ function TaskCard({
   mine: boolean;
   canEdit: boolean;
   canMove: boolean;
-  onSave: (v: FormValue) => Promise<void>;
+  onSave: (v: FormValue) => Promise<boolean>;
   onDelete: () => Promise<void>;
 }) {
   const color = PRIORITY[t.priority].color;
@@ -515,13 +522,14 @@ function TaskCard({
             boards={boards}
             today={today}
             submitLabel="Сохранить"
+            draftKey={`task:${t.id}`}
             initial={{ board_id: t.board_id, title: t.title, description: t.description, priority: t.priority, assignee: t.assignee, due_on: t.due_on }}
             onSubmit={onSave}
           />
           ) : (
             <>
               {t.description ? <p className="whitespace-pre-wrap text-sm text-navy">{t.description}</p> : null}
-              <p className="text-xs text-muted">Изменить или удалить может {author} или руководитель.</p>
+              <p className="text-xs text-muted">Изменить или удалить может {author}.</p>
             </>
           )}
           {canEdit ? (

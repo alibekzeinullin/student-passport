@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { useDraft } from "@/lib/draft";
 import { SAT_COLORS } from "@/lib/sat-colors";
 import { canWriteSatFeedback, FEEDBACK_MAX, loadSatFeedback, saveSatFeedback, type SatFeedback } from "@/lib/sat-feedback";
 
@@ -22,8 +23,8 @@ export function FeedbackEditor({ studentId }: { studentId: string }) {
   const [list, setList] = useState<SatFeedback[] | null>(null);
   const [can, setCan] = useState<Record<Subject, boolean>>({ verbal: false, math: false });
   const [subject, setSubject] = useState<Subject>("verbal");
-  const [strengths, setStrengths] = useState<string[]>(fill([]));
-  const [growth, setGrowth] = useState<string[]>(fill([]));
+  // правки до сохранения: «ученик и предмет» → списки; без правок показываем то, что в базе
+  const [drafts, setDrafts] = useDraft<Partial<Record<Subject, { strengths: string[]; growth: string[] }>>>(`feedback:${studentId}`, {});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
 
@@ -35,9 +36,6 @@ export function FeedbackEditor({ studentId }: { studentId: string }) {
       setCan({ verbal: v, math: m });
       const first: Subject = v ? "verbal" : m ? "math" : "verbal";
       setSubject(first);
-      const cur = fb.find((f) => f.subject === first);
-      setStrengths(fill(cur?.strengths));
-      setGrowth(fill(cur?.growth));
     });
     return () => {
       cancelled = true;
@@ -46,15 +44,16 @@ export function FeedbackEditor({ studentId }: { studentId: string }) {
 
   const pick = (s: Subject) => {
     setSubject(s);
-    const cur = list?.find((f) => f.subject === s);
-    setStrengths(fill(cur?.strengths));
-    setGrowth(fill(cur?.growth));
     setMsg("");
   };
 
   if (!list) return null;
   const editable = can[subject];
   const cur = list.find((f) => f.subject === subject);
+  const strengths = drafts[subject]?.strengths ?? fill(cur?.strengths);
+  const growth = drafts[subject]?.growth ?? fill(cur?.growth);
+  const setStrengths = (v: string[]) => setDrafts((d) => ({ ...d, [subject]: { strengths: v, growth } }));
+  const setGrowth = (v: string[]) => setDrafts((d) => ({ ...d, [subject]: { strengths, growth: v } }));
 
   const save = async () => {
     setBusy(true);
@@ -63,6 +62,7 @@ export function FeedbackEditor({ studentId }: { studentId: string }) {
       await saveSatFeedback(studentId, subject, strengths, growth);
       const fb = await loadSatFeedback(studentId);
       setList(fb);
+      setDrafts((d) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== subject)));
       setMsg("Сохранено — ученик видит в кабинете");
     } catch (e) {
       setMsg((e as Error).message);

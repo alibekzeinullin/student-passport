@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useDraft } from "@/lib/draft";
 import { useRouter } from "next/navigation";
 import { RequireAuth } from "@/components/RequireAuth";
 import { canOpenGroups } from "@/lib/staff";
@@ -44,16 +45,17 @@ export default function TestsPage() {
   const [loadedAt, setLoadedAt] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [parsed, setParsed] = useState<ImportResult | null>(null);
-  const [pasteOpen, setPasteOpen] = useState(false);
+  // разобранный файл и набранное остаются, если уйти на другую страницу и вернуться
+  const [parsed, setParsed] = useDraft<ImportResult | null>("newtest:parsed", null);
+  const [pasteOpen, setPasteOpen] = useDraft("newtest:paste-open", false);
   // загрузка через ИИ: что сейчас делается
   const [aiStep, setAiStep] = useState("");
-  const [paste, setPaste] = useState("");
-  const [kind, setKind] = useState<TestKind>("full_mock");
-  const [note, setNote] = useState("");
+  const [paste, setPaste] = useDraft("newtest:paste", "");
+  const [kind, setKind] = useDraft<TestKind>("newtest:kind", "full_mock");
+  const [note, setNote] = useDraft("newtest:note", "");
   // практис: одна или две секции (накопительная + текущая тема) и раздел
-  const [pSections, setPSections] = useState<1 | 2>(2);
-  const [pSubject, setPSubject] = useState<"verbal" | "math">("verbal");
+  const [pSections, setPSections] = useDraft<1 | 2>("newtest:sections", 2);
+  const [pSubject, setPSubject] = useDraft<"verbal" | "math">("newtest:subject", "verbal");
 
   const load = useCallback(async () => {
     try {
@@ -118,6 +120,10 @@ export default function TestsPage() {
     try {
       const id = await createTestFromImport(parsed, topics);
       await updateTest(id, { kind, teacher_note: note.trim() });
+      setParsed(null);
+      setNote("");
+      setPaste("");
+      setPasteOpen(false);
       router.push(`/admin/tests/${id}`);
     } catch (err) {
       setError((err as Error).message);

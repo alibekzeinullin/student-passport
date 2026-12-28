@@ -6,6 +6,7 @@ export const SAT_MAIN: { href: string; label: string }[] = [
   { href: "/admin/results", label: "Результаты" },
   { href: "/admin/tests", label: "Тесты" },
   { href: "/admin/sat-homework", label: "Домашки" },
+  { href: "/admin/office-hours", label: "Office hours" },
   { href: "/admin/groups", label: "Группы" },
   { href: "/admin/sat-links", label: "Ссылки" },
 ];

@@ -68,7 +68,7 @@ with sync_playwright() as p:
     # 2. Результаты: HW / Attendance / SAT / AIM, средние
     page.goto(BASE + "/admin/results")
     table = page.locator("table").first
-    for h in ["HW", "Attendance", "SAT", "AIM"]:
+    for h in ["HW Verbal", "HW Math", "Attendance", "SAT", "AIM"]:
         expect(table.locator("th", has_text=re.compile(f"^{h}$"))).to_be_visible()
     ok(True, "заголовки HW, Attendance, SAT, AIM")
     trow = table.locator("tr", has_text="Ахметов Тимур")

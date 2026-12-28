@@ -5,7 +5,10 @@ import { Button } from "@/components/ui/Button";
 import { Input, Label, Select, Textarea } from "@/components/ui/Field";
 import { useAuth } from "@/context/AuthContext";
 import { useLive } from "@/lib/live";
-import { loadGroupRoster } from "@/lib/lessons";
+import { fmtDay, loadGroupRoster } from "@/lib/lessons";
+import { useDraft } from "@/lib/draft";
+import { SessionReportForm } from "@/components/sat/SessionReportForm";
+import { fmtDuration, loadSessionReports, saveSessionReport, type SessionReport } from "@/lib/session-reports";
 import {
   astanaIso,
   astanaParts,
@@ -40,12 +43,15 @@ export function ExtraRequests({
   const me = user?.id ?? "";
   const [rows, setRows] = useState<ExtraRequest[] | null>(null);
   const [error, setError] = useState("");
-  const [formOpen, setFormOpen] = useState(false);
+  const [reports, setReports] = useState<Map<string, SessionReport>>(new Map());
+  const [formOpen, setFormOpen] = useDraft("extra:open", false);
   const [showDone, setShowDone] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      setRows(await loadExtraRequests());
+      const [list, reps] = await Promise.all([loadExtraRequests(), loadSessionReports().catch(() => [])]);
+      setRows(list);
+      setReports(new Map(reps.filter((r) => r.extra_id).map((r) => [r.extra_id as string, r])));
       setError("");
     } catch (err) {
       setError((err as Error).message);
@@ -54,7 +60,7 @@ export function ExtraRequests({
   useEffect(() => {
     void Promise.resolve().then(load);
   }, [load]);
-  useLive(["sat_extra_requests"], () => void load());
+  useLive(["sat_extra_requests", "sat_session_reports"], () => void load());
 
   const act: Run = async (fn, done) => {
     const ok = await run(fn, done);
@@ -78,7 +84,7 @@ export function ExtraRequests({
           </h3>
           <p className="mt-1 max-w-2xl text-sm text-muted">
             {canRun
-              ? "Заявки учителей: кого подтянуть и по какой теме. Назначьте время, проведите и отметьте «Проведено» — учитель увидит."
+              ? "Заявки учителей: кого подтянуть и по какой теме. Назначьте время, проведите и нажмите «Проведено»: напишите, что проходили, сколько длилось и обратную связь — учитель увидит."
               : "Выберите учеников и напишите проблемную тему — заявка уйдёт куратору. Куратор назначит время и проведёт занятие, здесь появится отметка."}
           </p>
         </div>
@@ -95,7 +101,9 @@ export function ExtraRequests({
         <RequestForm
           groups={groups}
           onSubmit={async (input) => {
-            if (await act(() => createExtraRequest(input), `Заявка отправлена куратору: ${input.studentIds.length} уч.`)) setFormOpen(false);
+            const ok = await act(() => createExtraRequest(input), `Заявка отправлена куратору: ${input.studentIds.length} уч.`);
+            if (ok) setFormOpen(false);
+            return ok;
           }}
         />
       ) : null}
@@ -103,7 +111,7 @@ export function ExtraRequests({
       {open.length ? (
         <ul className="mt-4 space-y-2">
           {open.map((r) => (
-            <RequestRow key={r.id} r={r} canRun={canRun} mine={r.created_by === me} today={today} run={act} />
+            <RequestRow key={r.id} r={r} report={reports.get(r.id)} canRun={canRun} mine={r.created_by === me} today={today} run={act} />
           ))}
         </ul>
       ) : rows ? (
@@ -118,7 +126,7 @@ export function ExtraRequests({
           {showDone ? (
             <ul className="mt-2 space-y-2">
               {done.map((r) => (
-                <RequestRow key={r.id} r={r} canRun={canRun} mine={r.created_by === me} today={today} run={act} />
+                <RequestRow key={r.id} r={r} report={reports.get(r.id)} canRun={canRun} mine={r.created_by === me} today={today} run={act} />
               ))}
             </ul>
           ) : null}
@@ -128,11 +136,13 @@ export function ExtraRequests({
   );
 }
 
-function RequestRow({ r, canRun, mine, today, run }: { r: ExtraRequest; canRun: boolean; mine: boolean; today: string; run: Run }) {
+function RequestRow({ r, report, canRun, mine, today, run }: { r: ExtraRequest; report?: SessionReport; canRun: boolean; mine: boolean; today: string; run: Run }) {
   const at = r.scheduled_at ? astanaParts(r.scheduled_at) : null;
   const [date, setDate] = useState(at?.date ?? today);
   const [time, setTime] = useState(at?.time ?? "17:00");
   const [editing, setEditing] = useState(false);
+  // отчёт о проведённом занятии
+  const [reporting, setReporting] = useDraft(`extra:report:${r.id}`, false);
   const isDone = r.status === "done";
   const who = r.student_names.join(", ");
 
@@ -164,7 +174,49 @@ function RequestRow({ r, canRun, mine, today, run }: { r: ExtraRequest; canRun: 
 
       {isDone && r.done_by_name ? <p className="mt-1 text-xs text-muted">провёл(а): {r.done_by_name}</p> : null}
 
-      {canRun ? (
+      {report && !reporting ? (
+        <div className="mt-2 rounded-xl bg-navy/[0.04] px-3 py-2 text-sm text-navy" aria-label="Отчёт о занятии">
+          <p>
+            <b>Проходили:</b> {report.topic}
+            <span className="text-muted">
+              {" "}
+              · {fmtDay(report.held_on)} · {fmtDuration(report.duration_min)}
+            </span>
+          </p>
+          {report.feedback ? (
+            <p className="mt-1 whitespace-pre-wrap">
+              <b>Обратная связь:</b> {report.feedback}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {canRun && reporting ? (
+        <div className="mt-3">
+          <SessionReportForm
+            draftKey={`xr-${r.id}`}
+            today={today}
+            submitLabel={isDone ? "Сохранить отчёт" : "Проведено, сохранить"}
+            initial={{
+              held_on: report?.held_on ?? (at && at.date <= today ? at.date : today),
+              topic: report?.topic ?? "",
+              duration: String(report?.duration_min ?? 60),
+              feedback: report?.feedback ?? "",
+            }}
+            onCancel={() => setReporting(false)}
+            onSubmit={async (v) => {
+              const ok = await run(
+                () => saveSessionReport({ id: report?.id, kind: "extra", ...v, group_id: r.group_id, student_ids: r.student_ids, extra_id: r.id, lesson_id: null }),
+                `Доп. занятие проведено, отчёт сохранён (${who})`,
+              );
+              if (ok) setReporting(false);
+              return ok;
+            }}
+          />
+        </div>
+      ) : null}
+
+      {canRun && !reporting ? (
         <div className="mt-3 flex flex-wrap items-end gap-2">
           {!isDone && (editing || !at) ? (
             <>
@@ -191,11 +243,16 @@ function RequestRow({ r, canRun, mine, today, run }: { r: ExtraRequest; canRun: 
             <SmallBtn onClick={() => setEditing(true)}>Изменить время</SmallBtn>
           ) : null}
           {!isDone ? (
-            <SmallBtn strong onClick={() => void run(() => setExtraDone(r.id, true, r.scheduled_at), `Отмечено: доп. занятие проведено (${who})`)}>
+            <SmallBtn strong onClick={() => setReporting(true)}>
               ✓ Проведено
             </SmallBtn>
           ) : (
+            <>
+            <SmallBtn strong={!report} onClick={() => setReporting(true)}>
+              {report ? "Изменить отчёт" : "Написать отчёт"}
+            </SmallBtn>
             <SmallBtn onClick={() => void run(() => setExtraDone(r.id, false, r.scheduled_at), "Отметка «проведено» снята")}>Отменить «проведено»</SmallBtn>
+            </>
           )}
           <SmallBtn
             danger
@@ -206,7 +263,7 @@ function RequestRow({ r, canRun, mine, today, run }: { r: ExtraRequest; canRun: 
             Удалить
           </SmallBtn>
         </div>
-      ) : mine && !isDone ? (
+      ) : !canRun && mine && !isDone ? (
         <div className="mt-2">
           <SmallBtn
             danger
@@ -245,12 +302,14 @@ function RequestForm({
   onSubmit,
 }: {
   groups: { id: string; name: string }[];
-  onSubmit: (input: { groupId: string; studentIds: string[]; comment: string }) => Promise<void>;
+  onSubmit: (input: { groupId: string; studentIds: string[]; comment: string }) => Promise<boolean>;
 }) {
-  const [groupId, setGroupId] = useState(groups[0]?.id ?? "");
+  const [groupId, setGroupId, forgetGroup] = useDraft("extra:group", groups[0]?.id ?? "");
   const [members, setMembers] = useState<{ student_id: string; full_name: string }[] | null>(null);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [comment, setComment] = useState("");
+  const [pickedIds, setPickedIds, forgetPicked] = useDraft<string[]>("extra:picked", []);
+  const picked = new Set(pickedIds);
+  const setPicked = (s: Set<string>) => setPickedIds([...s]);
+  const [comment, setComment, forgetComment] = useDraft("extra:comment", "");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -259,7 +318,6 @@ function RequestForm({
     void loadGroupRoster(groupId).then((r) => {
       if (cancelled) return;
       setMembers(r);
-      setPicked(new Set());
     });
     return () => {
       cancelled = true;
@@ -274,7 +332,7 @@ function RequestForm({
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <Label htmlFor="xr-group">Группа</Label>
-          <Select id="xr-group" value={groupId} onChange={(e) => setGroupId(e.target.value)} className="!w-56">
+          <Select id="xr-group" value={groupId} onChange={(e) => { setGroupId(e.target.value); setPickedIds([]); }} className="!w-56">
             {groups.map((g) => (
               <option key={g.id} value={g.id}>
                 {g.name}
@@ -337,7 +395,11 @@ function RequestForm({
           disabled={busy || !groupId || !picked.size || !comment.trim()}
           onClick={async () => {
             setBusy(true);
-            await onSubmit({ groupId, studentIds: all.filter((m) => picked.has(m.student_id)).map((m) => m.student_id), comment });
+            if (await onSubmit({ groupId, studentIds: all.filter((m) => picked.has(m.student_id)).map((m) => m.student_id), comment })) {
+              forgetGroup();
+              forgetPicked();
+              forgetComment();
+            }
             setBusy(false);
           }}
         >

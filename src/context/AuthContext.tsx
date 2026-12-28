@@ -13,6 +13,7 @@ import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { splitFullName } from "@/lib/supabase/mappers";
 import { loginToEmail } from "@/lib/accounts";
 import { clearCache } from "@/lib/cache";
+import { clearDrafts } from "@/lib/draft";
 import { getPreview, startPreview, stopPreview, type PreviewState } from "@/lib/preview";
 import type { DbProfile } from "@/lib/supabase/database.types";
 import type {
@@ -422,6 +423,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await supabase.auth.signOut();
     }
     clearCache();
+    clearDrafts();
     stopPreview();
     setPreview(null);
     writeCachedUser(null);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useDraft } from "@/lib/draft";
 import { Button } from "@/components/ui/Button";
 import { Input, Label, Select } from "@/components/ui/Field";
 import { RichField } from "@/components/tests/RichField";
@@ -41,7 +42,7 @@ function topicName(q: QuestionRow, topics: TopicRow[]): string {
 }
 
 export function QuestionsEditor({ full, topics, canEdit, run, hasAttempts }: { full: TestFull; topics: TopicRow[]; canEdit: boolean; run: Run; hasAttempts: boolean }) {
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useDraft<string | null>(`test:${full.test.id}:open`, null);
   const [title, setTitle] = useState(full.test.title);
 
   return (
@@ -212,7 +213,7 @@ function QuestionForm({
   next: QuestionRow | null;
   onClose: () => void;
 }) {
-  const [d, setD] = useState<QuestionRow>({ ...q, options: [...q.options] });
+  const [d, setD, forget] = useDraft<QuestionRow>(`question:${q.id}`, { ...q, options: [...q.options] });
   const [busy, setBusy] = useState(false);
   const sectionTopics = topics.filter((t) => t.section === section.section);
   const issues = questionIssues(d);
@@ -383,12 +384,15 @@ function QuestionForm({
                 `Вопрос ${q.position} сохранён`,
               );
               setBusy(false);
-              if (ok) onClose();
+              if (ok) {
+                forget();
+                onClose();
+              }
             }}
           >
             Сохранить вопрос
           </Button>
-          <Button type="button" variant="ghost" onClick={onClose}>
+          <Button type="button" variant="ghost" onClick={() => { forget(); onClose(); }}>
             Отмена
           </Button>
           {prev ? (

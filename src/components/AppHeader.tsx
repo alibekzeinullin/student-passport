@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode, useRef } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/Button";
-import { canManageRoster, canOpenGroups, homeForRole, isHead, STAFF_ROLE_LABELS, type StaffRole } from "@/lib/staff";
+import { canManageRoster, canOpenGroups, canRunExtra, homeForRole, isHead, STAFF_ROLE_LABELS, type StaffRole } from "@/lib/staff";
 import type { AuthUser } from "@/lib/types";
 import { setThemeUser, useSatTheme, useSatThemeReady } from "@/lib/sat-theme";
 import { inSatSection, rememberSection, SAT_MAIN } from "@/lib/admin-section";
@@ -128,7 +128,8 @@ export function AppHeader() {
             <nav aria-label="Разделы" className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
               {user.role === "staff" || (user.role === "admin" && sat) ? (
                 <>
-                  {SAT_MAIN.map((item) => (
+                  {/* отчёты об office hours — куратору и руководителю */}
+                  {SAT_MAIN.filter((item) => item.href !== "/admin/office-hours" || canRunExtra(user)).map((item) => (
                     <NavLink key={item.href} href={item.href} active={pathname.startsWith(item.href)}>
                       {item.label}
                     </NavLink>
