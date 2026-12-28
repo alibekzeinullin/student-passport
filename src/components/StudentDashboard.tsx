@@ -29,6 +29,7 @@ import { HomeworkBlock } from "@/components/homework/HomeworkBlock";
 import { ParentHomework } from "@/components/homework/ParentHomework";
 import { ParentPlanSection } from "@/components/ParentPlanSection";
 import { OpportunityLimitControl } from "@/components/OpportunityLimitControl";
+import { PrivateNotes } from "@/components/PrivateNotes";
 import { DemoNote } from "@/components/DemoNote";
 import { ParentAccessLinkButton } from "@/components/ParentAccessLinkButton";
 
@@ -75,7 +76,7 @@ function Block({ id, title, hint, children }: { id: string; title: string; hint?
 function DashboardTabs({ student, mode, parentToken }: { student: StudentProfile; mode: AccessMode; parentToken?: string }) {
   const { updateStudent, refreshStudents } = useStudents();
   const perms = getDashboardPermissions(mode);
-  const allowed = STUDENT_TABS.map((t) => t.id).filter((id) => id !== "reports" || mode !== "student");
+  const allowed = STUDENT_TABS.map((t) => t.id).filter((id) => (id === "notes" ? mode === "admin" : id !== "reports" || mode !== "student"));
   const tab = useStudentTab(allowed);
   // открытые вкладки остаются в памяти: недописанный текст не пропадает при переключении
   const [visited, setVisited] = useState<StudentTab[]>([tab]);
@@ -213,6 +214,7 @@ function DashboardTabs({ student, mode, parentToken }: { student: StudentProfile
         </>
       ),
     reports: () => <ReportsTab base={mode === "parent" ? `/parent/${token}` : `/admin/students/${student.id}`} monthHref={`/parent/${token}/month`} />,
+    notes: () => <PrivateNotes studentId={student.id} />,
   };
 
   return (

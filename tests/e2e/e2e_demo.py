@@ -110,7 +110,7 @@ with sync_playwright() as p:
     expect(guest.get_by_role("note")).to_be_visible()
     guest.wait_for_timeout(800)
     guest.screenshot(path=f"{SHOTS}/demo-month.png", full_page=True)
-    ok("text-burgundy" not in (guest.get_by_text("4.4/5", exact=True).first.get_attribute("class") or ""), "хорошая оценка за домашку в итогах месяца не красная")
+    ok("text-burgundy" not in (guest.get_by_text(re.compile(r"^[45]\.\d/5$")).first.get_attribute("class") or ""), "хорошая оценка за домашку в итогах месяца не красная")
     ok(sql(f"select count(*) from activity_log where student_id='{sid}'") == "0", "просмотр родителем в историю не попал")
 
     # 4. Карточка ментора, правка и возврат исходных данных

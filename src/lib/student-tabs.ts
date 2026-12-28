@@ -1,5 +1,5 @@
 /** Вкладки карточки ученика — одни и те же у ментора, ученика и родителя. Открытая вкладка живёт в адресе: ?tab=… */
-export type StudentTab = "overview" | "meetings" | "study" | "future" | "portfolio" | "essays" | "reports";
+export type StudentTab = "overview" | "meetings" | "study" | "future" | "portfolio" | "essays" | "reports" | "notes";
 
 export const STUDENT_TABS: { id: StudentTab; label: string }[] = [
   { id: "overview", label: "Обзор" },
@@ -9,6 +9,8 @@ export const STUDENT_TABS: { id: StudentTab; label: string }[] = [
   { id: "portfolio", label: "Портфолио" },
   { id: "essays", label: "Эссе" },
   { id: "reports", label: "Отчёты" },
+  // личные заметки ментора — только у него
+  { id: "notes", label: "Мои заметки" },
 ];
 
 /** На какой вкладке лежит блок: по якорю из ссылки (в том числе из старых сообщений в Telegram). */
