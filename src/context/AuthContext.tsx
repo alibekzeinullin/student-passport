@@ -113,6 +113,7 @@ async function loadAuthUserRaw(): Promise<AuthUser | null> {
   const typed = profile as DbProfile;
   const staffRoles = typed.role !== "student" ? ((roles as { role: string }[] | null) ?? []).map((r) => r.role).sort() : [];
   let hasMentoring = true;
+  let hasSat = false;
   if (typed.role === "student" && typed.student_id) {
     // Таблица зачислений появляется с migration-sat-1.sql; без неё — все ученики менторские
     const { data: enr, error: enrErr } = await supabase
@@ -123,6 +124,7 @@ async function loadAuthUserRaw(): Promise<AuthUser | null> {
     // Были зачисления — менторство только при активном зачислении на него (ушедшим со всех курсов — нет)
     if (!enrErr && enr && enr.length > 0) {
       hasMentoring = (enr as { course_id: string; ends_on: string | null }[]).some((e) => e.course_id === "mentoring" && !e.ends_on);
+      hasSat = (enr as { course_id: string; ends_on: string | null }[]).some((e) => e.course_id === "sat" && !e.ends_on);
     }
   }
   return {
@@ -133,6 +135,7 @@ async function loadAuthUserRaw(): Promise<AuthUser | null> {
     studentId: typed.student_id ?? undefined,
     staffRoles,
     hasMentoring,
+    hasSat,
     mustChangePassword: Boolean(user.user_metadata?.must_change_password),
   };
 }

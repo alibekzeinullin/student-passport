@@ -34,6 +34,8 @@ export interface MyHomework {
   best_score: number | null;
   max_score: number | null;
   in_progress: boolean;
+  /** сдана после срока */
+  late?: boolean;
 }
 
 export async function loadMyHomework(): Promise<MyHomework[]> {
@@ -65,7 +67,7 @@ export interface HwView {
   after_deadline: boolean;
   tries: number;
   attempt_id: string | null;
-  best: { score: number; max: number; finished_at: string } | null;
+  best: { score: number; max: number; finished_at: string; late?: boolean } | null;
   questions: HwQuestion[];
 }
 
@@ -141,12 +143,8 @@ export async function loadHomeworkTests(): Promise<HwTestRow[]> {
   }));
 }
 
-/** Создать домашку из разобранного файла: все модули — в один список заданий, назначить группам. */
-export async function createHomework(
-  parsed: ImportResult,
-  topics: TopicRow[],
-  opts: { title: string; section: "verbal" | "math"; groupIds: string[]; closesAt: string; passPct: number },
-): Promise<string> {
+/** Домашка из разобранного файла, никому не назначенная: все модули — в один список заданий. */
+export async function createHomeworkTest(parsed: ImportResult, topics: TopicRow[], opts: { title: string; section: "verbal" | "math" }): Promise<string> {
   const questions = parsed.sections.flatMap((s) => s.questions);
   if (!questions.length) throw new Error("В домашке нет заданий");
   const one: ImportResult = {
@@ -161,6 +159,16 @@ export async function createHomework(
     await supabase.from("online_tests").delete().eq("id", testId);
     fail(error);
   }
+  return testId;
+}
+
+/** Создать домашку и сразу назначить группам. */
+export async function createHomework(
+  parsed: ImportResult,
+  topics: TopicRow[],
+  opts: { title: string; section: "verbal" | "math"; groupIds: string[]; closesAt: string; passPct: number },
+): Promise<string> {
+  const testId = await createHomeworkTest(parsed, topics, opts);
   await assignHomework(testId, opts.groupIds, opts.closesAt, opts.passPct);
   return testId;
 }
@@ -181,7 +189,7 @@ export async function assignHomework(testId: string, groupIds: string[], closesA
 }
 
 export async function updateHomeworkAssignment(id: string, patch: { closes_at?: string; pass_pct?: number }) {
-  const { error } = await createClient().from("test_assignments").update(patch).eq("id", id);
+  const { error } = await createClient().from("test_assignments").update(patch.closes_at ? { ...patch, deadline_manual: true } : patch).eq("id", id);
   fail(error);
 }
 
@@ -213,6 +221,8 @@ export interface HwResultRow {
   active_sec: number | null;
   /** с «Начать» до «Сдать», сек */
   wall_sec: number | null;
+  /** сдал после срока */
+  late?: boolean;
 }
 
 export async function loadHwResults(testId: string): Promise<HwResultRow[]> {

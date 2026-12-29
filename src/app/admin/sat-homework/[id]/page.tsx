@@ -144,6 +144,7 @@ export default function HomeworkDetailPage({ params }: { params: Promise<{ id: s
                             <td className="px-4 py-2.5 text-navy">
                               {pct != null ? `${Number(r.best_score)}/${Number(r.max_score)} · ${pct}%` : "—"}
                               {r.in_progress ? <span className="ml-2 text-xs text-muted">решает сейчас</span> : null}
+                              {r.late ? <span className="ml-2 rounded-full bg-burgundy/10 px-2 py-0.5 text-xs text-burgundy">поздно</span> : null}
                             </td>
                             <td className="px-4 py-2.5 text-navy" title={r.wall_sec != null ? `С «Начать» до «Сдать»: ${fmtDuration(r.wall_sec)}` : undefined}>
                               {r.active_sec != null ? fmtDuration(r.active_sec) : "—"}

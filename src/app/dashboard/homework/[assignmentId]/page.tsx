@@ -128,7 +128,7 @@ function Solver({ assignmentId }: { assignmentId: string }) {
   return (
     <div className="sp-rise mx-auto w-full min-w-0 max-w-[1920px] space-y-5 px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
       <Link href="/dashboard/homework" className="text-sm text-muted hover:text-navy">
-        ← Домашние задания
+        ← Все домашки
       </Link>
       <div className="rounded-3xl border-l-4 bg-white/70 px-5 py-4" style={{ borderLeftColor: color }}>
         <p className="text-xs font-semibold uppercase tracking-[0.12em]" style={{ color }}>
@@ -142,6 +142,7 @@ function Solver({ assignmentId }: { assignmentId: string }) {
         {view.best ? (
           <p className="mt-2 text-sm text-navy">
             Результат: <span className="font-semibold">{Number(view.best.score)}/{Number(view.best.max)}</span> ({bestPct}%)
+            {view.best.late ? <span className="ml-2 text-burgundy">сдано поздно</span> : null}
           </p>
         ) : null}
       </div>
@@ -153,18 +154,19 @@ function Solver({ assignmentId }: { assignmentId: string }) {
         </p>
       ) : null}
 
-      {!solving && open && !view.tries ? (
+      {!solving && !view.tries ? (
         <div className="flex flex-wrap items-center gap-3">
           <Button type="button" onClick={() => void start()} disabled={busy}>
             Начать
           </Button>
-          <span className="text-sm text-muted">Попытка одна: после «Сдать» ответы изменить нельзя.</span>
+          <span className="text-sm text-muted">
+            {open ? "" : "Срок прошёл, но сдать ещё можно: у учителя будет пометка «поздно». "}Попытка одна: после «Сдать» ответы изменить нельзя.
+          </span>
         </div>
       ) : null}
       {!solving && open && view.tries && !result ? <p className="text-sm text-muted">Домашка сдана. Правильные ответы откроются после срока.</p> : null}
-      {!open && !view.best ? <p className="text-sm text-muted">Срок прошёл — домашка не сдана.</p> : null}
 
-      {solving || !open ? (
+      {solving || (!open && view.best) ? (
         <ol className="space-y-4">
           {view.questions.map((q) => {
             const my = solving ? (answers[q.id] ?? "") : (q.my ?? "");

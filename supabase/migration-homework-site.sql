@@ -112,6 +112,7 @@ end;
 $$;
 
 -- Домашки ученика (для кабинета)
+drop function if exists public.my_homework();
 create or replace function public.my_homework()
 returns table (
   assignment_id uuid, title text, opens_at timestamptz, closes_at timestamptz, pass_pct smallint, questions integer, section text,
@@ -134,6 +135,7 @@ $$;
 
 -- 3) Учитель -------------------------------------------------------------------------------------------
 -- Итог по ученику: лучшая попытка и статус по порогу
+drop function if exists public.hw_results(uuid);
 create or replace function public.hw_results(p_test uuid)
 returns table (
   assignment_id uuid, group_id uuid, group_name text, closes_at timestamptz, pass_pct smallint,

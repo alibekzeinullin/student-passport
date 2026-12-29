@@ -131,7 +131,7 @@ export function AppHeader() {
                 <>
                   {/* отчёты об office hours — куратору и руководителю */}
                   {SAT_MAIN.filter((item) => item.href !== "/admin/office-hours" || canRunExtra(user)).map((item) => (
-                    <NavLink key={item.href} href={item.href} active={pathname.startsWith(item.href)}>
+                    <NavLink key={item.href} href={item.href} active={pathname.startsWith(item.href) || (item.href === "/admin/materials" && pathname.startsWith("/admin/sat-homework"))}>
                       {item.label}
                     </NavLink>
                   ))}
@@ -171,6 +171,11 @@ export function AppHeader() {
                   <NavLink href="/dashboard" active={pathname === "/dashboard"}>
                     Кабинет
                   </NavLink>
+                  {user.hasSat ? (
+                    <NavLink href="/dashboard/materials" active={pathname.startsWith("/dashboard/materials") || pathname.startsWith("/dashboard/homework")}>
+                      Материалы
+                    </NavLink>
+                  ) : null}
                   {user.hasMentoring !== false ? (
                     <>
                       <NavLink href="/opportunities" active={pathname.startsWith("/opportunities")}>

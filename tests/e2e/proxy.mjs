@@ -31,8 +31,16 @@ function storage(req, res, cors) {
     if ((m = p.match(/^\/object\/([^/]+)\/(.+)$/)) && (req.method === "POST" || req.method === "PUT")) {
       const f = `${STORE}/${m[1]}/${m[2]}`;
       mkdirSync(dirname(f), { recursive: true });
-      // supabase-js шлёт файл как multipart (FormData) или сырой поток — сохраняем тело как есть
-      writeFileSync(f, body);
+      // supabase-js шлёт файл как multipart (FormData) или сырой поток — сохраняем сам файл
+      const b = (req.headers["content-type"] ?? "").match(/multipart\/form-data; *boundary=(.+)$/);
+      let file = body;
+      if (b) {
+        // файл — последняя часть формы
+        const end = body.lastIndexOf(`\r\n--${b[1]}--`);
+        const start = body.lastIndexOf(`--${b[1]}\r\n`, end);
+        file = body.subarray(body.indexOf("\r\n\r\n", start) + 4, end);
+      }
+      writeFileSync(f, file);
       return send(200, { Key: `${m[1]}/${m[2]}`, Id: m[2] });
     }
     if ((m = p.match(/^\/object\/([^/]+)$/)) && req.method === "DELETE") return send(200, []);

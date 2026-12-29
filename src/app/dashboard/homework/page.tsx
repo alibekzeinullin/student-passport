@@ -9,6 +9,7 @@ import { loadHomeworkLessons, loadMyMarks, type MyMark } from "@/lib/sat-student
 import { useLive } from "@/lib/live";
 import { HomeworkList, SatSubPageShell } from "@/components/sat/StudentSatParts";
 import { SiteHomeworkRows } from "@/components/sat/SiteHomework";
+import { StudentMaterialTabs } from "@/components/materials/StudentMaterialTabs";
 import { loadMyHomework, type MyHomework } from "@/lib/hw-site";
 
 /** Все домашние задания SAT ученика (с главной — «Все →»). */
@@ -38,7 +39,8 @@ export default function StudentSatHomeworkPage() {
 
   return (
     <RequireAuth role="student">
-      <SatSubPageShell title="Домашние задания">
+      <SatSubPageShell title="Материалы">
+        <StudentMaterialTabs active="homework" />
         {site.length ? (
           <section className="sp-glass rounded-3xl border px-5 py-4" aria-label="Домашки на сайте">
             <h3 className="mb-3 text-lg text-navy">Решить на сайте</h3>

@@ -7,6 +7,7 @@ import { Input, Label, Select, Textarea } from "@/components/ui/Field";
 import { useAuth } from "@/context/AuthContext";
 import { isHead } from "@/lib/staff";
 import { useDraft } from "@/lib/draft";
+import { NewTaskPhotos, TaskPhotos } from "@/components/tasks/TaskPhotos";
 import { usePathname } from "next/navigation";
 import { inSatSection } from "@/lib/admin-section";
 import { useLive } from "@/lib/live";
@@ -229,9 +230,18 @@ export default function TasksPage() {
             defaultBoard={board?.id ?? boards[0]?.id ?? ""}
             today={today}
             submitLabel="Создать задачу"
-            onSubmit={async (v) => {
-              const ok = await run(() => createTask(v), "Задача создана");
-              if (ok) {
+            onSubmit={async (v, photos) => {
+              let created = true;
+              const ok = await run(async () => {
+                try {
+                  await createTask(v, photos);
+                } catch (e) {
+                  // задача уже есть, не загрузились только фото — форму закрываем, чтобы не создать вторую
+                  created = (e as Error).message.startsWith("Задача создана");
+                  throw e;
+                }
+              }, "Задача создана");
+              if (ok || created) {
                 setAdding(false);
                 // поставил задачу другому — показываем её, в «Мои задачи» она не попадёт
                 if (onlyMine && v.assignee !== user?.id) {
@@ -239,7 +249,8 @@ export default function TasksPage() {
                   setPerson(ANYONE);
                 }
               }
-              return ok;
+              if (!ok) await reload();
+              return ok || created;
             }}
           />
         ) : null}
@@ -314,6 +325,8 @@ export default function TasksPage() {
                         team={team}
                         boards={both ? allBoards : boards}
                         boardName={board ? "" : (boards.find((b) => b.id === t.board_id)?.name ?? "")}
+                        userId={user?.id}
+                        onChanged={reload}
                         mine={t.assignee === user?.id}
                         canEdit={canEdit(t)}
                         canMove={canMove(t)}
@@ -324,7 +337,7 @@ export default function TasksPage() {
                         }}
                         onDelete={async () => {
                           if (!window.confirm(`Удалить задачу «${t.title}»?`)) return;
-                          await run(() => deleteTask(t.id), "Задача удалена");
+                          await run(() => deleteTask(t.id, t.staff_task_files), "Задача удалена");
                         }}
                       />
                     ))}
@@ -342,9 +355,10 @@ export default function TasksPage() {
 
 type FormValue = { board_id: string; title: string; description: string; priority: TaskPriority; assignee: string | null; due_on: string | null };
 
-function TaskForm({ team, boards, defaultBoard = "", today, initial, draftKey, submitLabel, onSubmit }: { team: TeamMember[]; boards: TaskBoard[]; defaultBoard?: string; today: string; initial?: FormValue; draftKey: string; submitLabel: string; onSubmit: (v: FormValue) => Promise<boolean> }) {
+function TaskForm({ team, boards, defaultBoard = "", today, initial, draftKey, submitLabel, onSubmit }: { team: TeamMember[]; boards: TaskBoard[]; defaultBoard?: string; today: string; initial?: FormValue; draftKey: string; submitLabel: string; onSubmit: (v: FormValue, photos: File[]) => Promise<boolean> }) {
   // недописанная задача не пропадает, если уйти на другую страницу
   const [v, setV, forget] = useDraft<FormValue>(draftKey, initial ?? { board_id: defaultBoard, title: "", description: "", priority: "normal", assignee: null, due_on: null });
+  const [photos, setPhotos] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const id = initial ? "edit" : "new";
   // исполнитель — из команды того раздела, чья доска
@@ -357,7 +371,7 @@ function TaskForm({ team, boards, defaultBoard = "", today, initial, draftKey, s
         e.preventDefault();
         if (!v.title.trim()) return;
         setBusy(true);
-        if (await onSubmit(v)) forget();
+        if (await onSubmit(v, photos)) forget();
         setBusy(false);
       }}
     >
@@ -367,7 +381,12 @@ function TaskForm({ team, boards, defaultBoard = "", today, initial, draftKey, s
       </div>
       <div className="sm:col-span-6">
         <Label htmlFor={`${id}-desc`}>Подробности</Label>
-        <Textarea id={`${id}-desc`} value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} className="min-h-20" placeholder="Где, что именно, ссылка, скриншот…" />
+        <Textarea id={`${id}-desc`} value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} className="min-h-20" placeholder="Где, что именно, ссылка…" />
+        {!initial ? (
+          <div className="mt-2">
+            <NewTaskPhotos files={photos} onChange={setPhotos} />
+          </div>
+        ) : null}
       </div>
       <div className="sm:col-span-3 xl:col-span-2">
         <Label htmlFor={`${id}-board`}>Доска</Label>
@@ -462,6 +481,8 @@ function TaskCard({
   team,
   boards,
   boardName,
+  userId,
+  onChanged,
   mine,
   canEdit,
   canMove,
@@ -479,6 +500,8 @@ function TaskCard({
   team: TeamMember[];
   boards: TaskBoard[];
   boardName: string;
+  userId?: string;
+  onChanged: () => Promise<void>;
   mine: boolean;
   canEdit: boolean;
   canMove: boolean;
@@ -516,6 +539,7 @@ function TaskCard({
               {fmtShort(t.due_on)}
             </span>
           ) : null}
+          {t.staff_task_files?.length ? <span className="rounded-full bg-navy/[0.05] px-2 py-0.5 text-muted">фото: {t.staff_task_files.length}</span> : null}
           {t.status === "done" && t.done_at ? <span className="text-muted">готово {fmtShort(t.done_at)}</span> : null}
         </span>
         <span className="mt-2 flex items-center gap-1.5 text-[11px] text-muted">
@@ -548,6 +572,7 @@ function TaskCard({
           <p className="text-xs text-muted">
             Задал(а) {author}, {new Date(t.created_at).toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}
           </p>
+          <TaskPhotos taskId={t.id} files={t.staff_task_files ?? []} userId={userId} isAuthor={t.created_by === userId} onChanged={onChanged} />
           {canEdit ? (
           <TaskForm
             team={team}

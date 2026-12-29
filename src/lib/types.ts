@@ -304,6 +304,8 @@ export interface AuthUser {
   staffRoles?: string[];
   /** Ученик ходит на менторство (или ни на что не зачислен — все прежние ученики). Только SAT — false */
   hasMentoring?: boolean;
+  /** Ученик сейчас учится на SAT */
+  hasSat?: boolean;
   /** Временный пароль от ментора — попросить сменить при входе */
   mustChangePassword?: boolean;
 }

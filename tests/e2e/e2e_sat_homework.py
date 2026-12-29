@@ -75,6 +75,7 @@ try:
         # 1. Учитель создаёт домашку
         login(page, "erlan.saparov", "Erlan-New-2026")
         page.wait_for_url(re.compile(r"/admin"))
+        page.get_by_role("link", name="Материалы").click()
         page.get_by_role("link", name="Домашки").click()
         page.wait_for_url(BASE + "/admin/sat-homework")
         page.get_by_role("button", name="+ Новая домашка").click()
@@ -172,7 +173,7 @@ try:
         expect(q(1)).to_contain_text("верно")
         ok(page.get_by_role("button", name=re.compile("Начать|Перерешать")).count() == 0, "после срока: правильные ответы видны, решать нельзя")
         code, body = rpc("hw_start", tt, {"p_assignment": AS})
-        ok(code >= 400 and "Срок" in body, "и через API новую попытку после срока не начать")
+        ok(code >= 400 and "уже сдана" in body, "и через API новую попытку после срока не начать")
         page.screenshot(path=E2E_DIR + "/shots/hw-review.png", full_page=True)
         ok(not errors, "без ошибок на страницах" + (f": {errors[:2]}" if errors else ""))
         browser.close()

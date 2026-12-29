@@ -5,7 +5,7 @@ export const SAT_MAIN: { href: string; label: string }[] = [
   { href: "/admin/lessons", label: "Расписание" },
   { href: "/admin/results", label: "Результаты" },
   { href: "/admin/tests", label: "Тесты" },
-  { href: "/admin/sat-homework", label: "Домашки" },
+  { href: "/admin/materials", label: "Материалы" },
   { href: "/admin/office-hours", label: "Office hours" },
   { href: "/admin/groups", label: "Группы" },
   { href: "/admin/sat-links", label: "Ссылки" },
@@ -15,7 +15,8 @@ const SHARED_PATHS = ["/admin/team", "/admin/accounts", "/admin/system", "/admin
 export const SECTION_KEY = "sp-admin-section";
 
 export function isSatPath(pathname: string): boolean {
-  return SAT_MAIN.some((i) => pathname.startsWith(i.href));
+  // «Домашки» — вкладка раздела «Материалы»
+  return pathname.startsWith("/admin/sat-homework") || SAT_MAIN.some((i) => pathname.startsWith(i.href));
 }
 
 export function isSharedPath(pathname: string): boolean {
