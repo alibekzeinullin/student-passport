@@ -80,6 +80,24 @@ with sync_playwright() as p:
     wide = m.evaluate("[...document.querySelectorAll('main section')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).length")
     ok(wide == 0 and m.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "на телефоне ничего не шире экрана")
     m.screenshot(path=E2E_SHOTS + "/links-phone.png", full_page=True)
+    # подписи графиков не налезают друг на друга и не шире своей карточки
+    sql(f"""delete from mocks where title like 'E2E-PH%';
+      insert into mocks(stream_id, title, kind, mock_date) select g.stream_id, 'E2E-PH ' || i || ' · BB ' || (12 - i), 'full', current_date - (90 - i * 10)
+        from groups g, generate_series(1, 5) i where g.id = (select e.group_id from enrollments e join groups gg on gg.id = e.group_id where e.student_id = {T} and gg.course_id = 'sat' and e.ends_on is null limit 1);
+      insert into mock_results(mock_id, student_id, verbal, math) select id, {T}, 600, 650 from mocks where title like 'E2E-PH%'""")
+    m.reload()
+    sat_tab(m)
+    m.get_by_role("button", name=re.compile("Вся статистика")).click()
+    path = m.get_by_role("region", name="Путь к цели")
+    expect(path.get_by_text("BB 11")).to_be_visible()
+    m.wait_for_timeout(800)
+    over = path.evaluate("""el => { const b = [...el.querySelectorAll('p')].filter(e => !e.children.length && e.textContent.trim()).map(e => { const r = document.createRange(); r.selectNodeContents(e); const t = r.getBoundingClientRect(), p = e.getBoundingClientRect(); // обрезанное многоточием не считаем
+        return { left: Math.max(t.left, p.left), right: Math.min(t.right, p.right), top: t.top, bottom: t.bottom } });
+      let n = 0; for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) if (Math.min(b[i].right, b[j].right) - Math.max(b[i].left, b[j].left) > 2 && Math.min(b[i].bottom, b[j].bottom) - Math.max(b[i].top, b[j].top) > 5) n++; return n }""")
+    ok(over == 0, "телефон: подписи «Пути к цели» не налезают друг на друга")
+    chips = m.evaluate("[...document.querySelectorAll('#sat-stats section')].filter(s => [...s.querySelectorAll('li, button')].some(e => e.getBoundingClientRect().right > s.getBoundingClientRect().right + 1)).length")
+    ok(chips == 0, "телефон: темы и проценты не выходят за карточку")
+    sql("delete from mocks where title like 'E2E-PH%'")
     m.goto(BASE + "/dashboard/attendance")
     expect(m.get_by_text("опоздали на 12 мин")).to_be_visible()
     m.screenshot(path=E2E_SHOTS + "/links-phone-att.png")

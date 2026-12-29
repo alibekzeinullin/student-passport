@@ -51,7 +51,7 @@ export default function StudentSatAchievementsPage() {
     <RequireAuth role="student">
       <SatSubPageShell title="Achievements" wide>
         <p className="text-sm text-muted">
-          Получено <span className="font-semibold text-gold">{earned}</span> из {list.length}. Наведите на награду, чтобы увидеть, за что она.
+          Получено <span className="font-semibold text-gold">{earned}</span> из {list.length}.<span className="hidden sm:inline"> Наведите на награду, чтобы увидеть, за что она.</span>
         </p>
         <section className="sp-glass rounded-3xl border px-5 py-5">
           {data ? <AchievementsGrid list={list} /> : <p className="text-sm text-muted">Загрузка…</p>}

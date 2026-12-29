@@ -169,13 +169,13 @@ export function ScheduleList({
               ) : null}
               <span className="block tabular-nums text-navy">{time}</span>
             </span>
-            <span className="min-w-0 flex-1 text-sm">
+            <span className="min-w-[9rem] flex-1 text-sm">
               <span className={`block text-navy sm:truncate ${cancelled ? "line-through" : ""}`}>{title}</span>
               {sub ? <span className="block text-xs text-muted sm:truncate">{sub}</span> : null}
             </span>
             {l && oh && !cancelled ? (
               read ? (
-                <span className="shrink-0 text-xs text-emerald-600">✓ прочитано</span>
+                <span className="ml-auto shrink-0 text-xs text-emerald-600">✓ прочитано</span>
               ) : (
                 <button
                   type="button"
@@ -188,7 +188,7 @@ export function ScheduleList({
                       setBusy(null);
                     }
                   }}
-                  className="shrink-0 rounded-full bg-violet-600 px-3 py-1 text-xs font-semibold text-white hover:bg-violet-700 disabled:opacity-60"
+                  className="ml-auto shrink-0 rounded-full bg-violet-600 px-3 py-1 text-xs font-semibold text-white hover:bg-violet-700 disabled:opacity-60"
                 >
                   {busy === l.id ? "…" : "Прочитал(а)"}
                 </button>

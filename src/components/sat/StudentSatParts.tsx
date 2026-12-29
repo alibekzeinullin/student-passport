@@ -280,6 +280,8 @@ function AchievementRow({ a }: { a: Achievement }) {
         <span className="block text-xs text-muted">
           {a.earned ? "получено" : a.progress ? `${Math.min(a.progress.value, a.progress.goal)} / ${a.progress.goal}` : a.hint}
         </span>
+        {/* на телефоне нет наведения — за что награда, пишем сразу */}
+        {a.earned || a.progress ? <span className="block text-xs text-muted sm:hidden">{a.hint}</span> : null}
         <span className="sr-only">{a.earned ? "получено" : "ещё не получено"}</span>
       </span>
     </li>

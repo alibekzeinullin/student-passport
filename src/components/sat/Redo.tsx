@@ -73,7 +73,7 @@ export function Redo({
                   type="button"
                   aria-expanded={isOpen}
                   onClick={() => setOpen(isOpen ? null : key)}
-                  className="flex w-full items-center gap-3 px-4 py-3 text-left"
+                  className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-left sm:flex-nowrap"
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold text-navy">
@@ -88,7 +88,8 @@ export function Redo({
                           : "можно не трогать"}
                     </span>
                   </span>
-                  <span className="h-1.5 w-20 rounded-full bg-navy/10">
+                  {/* на телефоне полоска — отдельной строкой снизу */}
+                  <span className="order-last h-1.5 w-full rounded-full bg-navy/10 sm:order-none sm:w-20">
                     <span
                       className={`block h-1.5 rounded-full ${TONE_BAR[tone]}`}
                       style={{ width: `${w.pct}%` }}

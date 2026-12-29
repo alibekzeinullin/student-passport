@@ -230,7 +230,7 @@ function KnowledgeAndSkills({ r, weak }: { r: AttemptResult; weak: string[] }) {
                     <button type="button" className="w-full text-left" onClick={() => setOpen(open === key ? null : key)} aria-expanded={open === key} disabled={!d.total}>
                       <span className="flex items-baseline justify-between gap-2">
                         <span className="font-semibold text-navy">{d.name}</span>
-                        <span className="text-sm text-navy">{d.total ? `${d.correct}/${d.total} · ${d.pct}%` : "нет вопросов"}</span>
+                        <span className="shrink-0 whitespace-nowrap text-sm text-navy">{d.total ? `${d.correct}/${d.total} · ${d.pct}%` : "нет вопросов"}</span>
                       </span>
                       {d.share ? <span className="block text-xs text-muted">{d.share} экзамена</span> : null}
                       <span className="mt-2 flex gap-1" aria-hidden>
@@ -277,11 +277,11 @@ function KnowledgeAndSkills({ r, weak }: { r: AttemptResult; weak: string[] }) {
 
       <h3 className="mt-6 text-lg text-navy">Questions Overview</h3>
       <div className="mt-2 overflow-x-auto">
-        <table className="w-full min-w-[520px] text-sm">
+        <table className="w-full text-sm sm:min-w-[520px]">
           <thead>
             <tr className="text-left text-xs text-muted">
               <th className="py-1.5 pr-2 font-normal">№</th>
-              <th className="px-2 py-1.5 font-normal">Модуль</th>
+              <th className="hidden px-2 py-1.5 font-normal sm:table-cell">Модуль</th>
               <th className="px-2 py-1.5 font-normal">Тема</th>
               <th className="px-2 py-1.5 font-normal">Ваш ответ</th>
               {r.review_open ? <th className="px-2 py-1.5 font-normal">Верный</th> : null}
@@ -292,13 +292,18 @@ function KnowledgeAndSkills({ r, weak }: { r: AttemptResult; weak: string[] }) {
             {r.questions.map((q, i) => (
               <tr key={i} className="border-t border-navy/10">
                 <td className="py-1.5 pr-2 font-semibold text-navy">{q.position}</td>
-                <td className="px-2 py-1.5 text-muted">{q.section_title}</td>
-                <td className="px-2 py-1.5 text-navy">{q.topic || "—"}</td>
+                <td className="hidden px-2 py-1.5 text-muted sm:table-cell">{q.section_title}</td>
+                <td className="px-2 py-1.5 text-navy">
+                  {q.topic || "—"}
+                  <span className="block text-xs text-muted sm:hidden">{q.section_title}</span>
+                </td>
                 <td className="px-2 py-1.5 font-mono text-navy">{q.answer || "—"}</td>
                 {r.review_open ? <td className="px-2 py-1.5 font-mono text-emerald-700">{q.correct_answer}</td> : null}
                 <td className="px-2 py-1.5">
                   <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${q.is_correct ? "bg-emerald-500/15 text-emerald-700" : q.answer ? "bg-burgundy/15 text-burgundy" : "bg-navy/10 text-muted"}`}>
-                    {q.is_correct ? "верно" : q.answer ? "неверно" : "без ответа"}
+                    {/* на телефоне — значок, чтобы таблица помещалась в экран */}
+                    <span aria-hidden="true" className="sm:hidden">{q.is_correct ? "✓" : q.answer ? "✗" : "–"}</span>
+                    <span className="sr-only whitespace-nowrap sm:not-sr-only">{q.is_correct ? "верно" : q.answer ? "неверно" : "без ответа"}</span>
                   </span>
                 </td>
               </tr>

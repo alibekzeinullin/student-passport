@@ -66,7 +66,7 @@ export function StudentSatStats({
   return (
     <div className="space-y-4">
       {/* Сводка */}
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Цель" value={target ?? "—"} accent />
         <Stat label="Сейчас" value={last ?? "—"} hint={first !== null && last !== null && rows.length > 1 ? `${last - first >= 0 ? "+" : ""}${last - first} с начала` : undefined} />
         <Stat label="Лучший результат" value={best || "—"} />
@@ -77,7 +77,38 @@ export function StudentSatStats({
       <section className="rounded-2xl border border-white/10 px-4 py-3">
         <p className="text-xs uppercase tracking-[0.12em] text-muted">Динамика{forStudent ? " и ваше место в группе" : " и место в группе"}</p>
         {rows.length ? (
-          <div className="mt-2 overflow-x-auto">
+          <div className="mt-2">
+            {/* телефон: экзамен — карточкой в две строки, всё видно без прокрутки вбок */}
+            <ul className="sm:hidden">
+              {rows.map((r, i) => {
+                const diff = i ? r.total - rows[i - 1].total : null;
+                return (
+                  <li key={r.key} className="border-t border-navy/10 py-2 first:border-t-0">
+                    <p className="flex items-baseline justify-between gap-3 text-sm text-navy">
+                      <span className="min-w-0 break-words">
+                        <span className="mr-2 inline-block h-2.5 w-2.5 rounded-full align-middle" style={{ background: r.kind === "official" ? "#b8892c" : SAT_COLORS.mock }} />
+                        {r.label}
+                      </span>
+                      <span className="shrink-0 font-semibold tabular-nums">
+                        {r.total}
+                        {diff !== null ? <span className={`ml-1 text-xs ${diff >= 0 ? "text-emerald-600" : "text-burgundy"}`}>{`${diff >= 0 ? "+" : ""}${diff}`}</span> : null}
+                      </span>
+                    </p>
+                    <p className="mt-0.5 flex flex-wrap gap-x-3 pl-[18px] text-xs tabular-nums text-muted">
+                      <span>
+                        <span style={{ color: SAT_COLORS.verbal }}>Verbal</span> {r.verbal}
+                      </span>
+                      <span>
+                        <span style={{ color: SAT_COLORS.math }}>Math</span> {r.math}
+                      </span>
+                      {r.date ? <span>{fmtDay(r.date)}</span> : null}
+                      {r.place ? <span>место {r.place.place} из {r.place.total_students}</span> : null}
+                    </p>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="hidden overflow-x-auto sm:block">
             <table className="w-full min-w-[520px] text-sm">
               <thead>
                 <tr className="text-left text-xs text-muted">
@@ -126,7 +157,8 @@ export function StudentSatStats({
                 })}
               </tbody>
             </table>
-            <p className="mt-1 text-xs text-muted">Красная черта — цель. Место — по ученикам вашей группы{forStudent ? ", чужих имён и баллов здесь нет" : ""}.</p>
+            </div>
+            <p className="mt-1 text-xs text-muted"><span className="hidden sm:inline">Красная черта — цель. </span>Место — по ученикам вашей группы{forStudent ? ", чужих имён и баллов здесь нет" : ""}.</p>
           </div>
         ) : (
           <p className="mt-2 text-sm text-muted">Моков пока не было.</p>
@@ -146,9 +178,9 @@ export function StudentSatStats({
           <ScaleLegend />
         </div>
         {practices.length ? (
-          <div className="mt-2 grid gap-4 md:grid-cols-2">
+          <div className="mt-2 grid grid-cols-1 gap-4 md:grid-cols-2">
             {(["verbal", "math"] as const).map((k) => (
-              <div key={k}>
+              <div key={k} className="min-w-0">
                 <p className="text-sm font-semibold" style={{ color: SAT_COLORS[k] }}>
                   {SECTION_LABELS[k]}
                 </p>
@@ -203,7 +235,7 @@ function TopicList({ list, all }: { list: TopicScore[]; all: TopicScore[] }) {
         return (
           <li key={key} className="text-sm">
             <button type="button" onClick={() => setOpen(open === key ? null : key)} className="flex w-full items-center gap-2 text-left" aria-expanded={open === key}>
-              <span className="min-w-0 flex-1 truncate text-navy">{t.name}</span>
+              <span className="min-w-0 flex-1 break-words text-navy sm:truncate">{t.name}</span>
               <ScoreChip p={t.pct}>{t.pct}%</ScoreChip>
             </button>
             {open === key ? (

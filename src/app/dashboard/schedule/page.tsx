@@ -144,7 +144,7 @@ export default function StudentSchedulePage() {
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="mr-2 min-w-[10rem] text-2xl font-light text-navy first-letter:uppercase">{title}</h3>
+            <h3 className="w-full text-2xl font-light sm:mr-2 sm:w-auto sm:min-w-[10rem] text-navy first-letter:uppercase">{title}</h3>
             <button type="button" onClick={() => step(-1)} className="rounded-full border border-navy/15 px-3 py-1.5 text-sm text-navy hover:border-gold" aria-label="Назад">
               ←
             </button>

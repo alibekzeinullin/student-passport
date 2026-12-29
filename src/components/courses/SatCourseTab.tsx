@@ -742,7 +742,10 @@ function MockChart({
 
       {points.length ? (
         <>
-          <div className="relative mt-8 h-52">
+          {/* много моков на телефоне — график листается вбок, подписи не налезают */}
+          <div className="-mx-1.5 overflow-x-auto px-1.5 pb-1 pt-8">
+          <div style={{ minWidth: points.length * 42 }}>
+          <div className="relative h-52">
             {target ? (
               <div
                 className="absolute inset-x-0 z-10 border-t border-dashed border-burgundy"
@@ -753,14 +756,14 @@ function MockChart({
                 </span>
               </div>
             ) : null}
-            <div className="absolute inset-0 flex items-end gap-3">
+            <div className="absolute inset-0 flex items-end gap-1.5 sm:gap-3">
               {points.map((p) => (
                 <div
                   key={p.key}
                   className="flex h-full min-w-0 flex-1 flex-col justify-end"
                   title={`${p.official ? "Официальный SAT" : p.label}: Verbal ${p.verbal}, Math ${p.math}`}
                 >
-                  <p className="mb-1 text-center text-sm font-semibold text-navy">
+                  <p className="relative z-20 mx-auto mb-1 w-fit rounded bg-white px-0.5 text-center text-xs font-semibold leading-4 tabular-nums text-navy sm:text-sm">
                     {p.total}
                   </p>
                   <div
@@ -790,17 +793,19 @@ function MockChart({
               ))}
             </div>
           </div>
-          <div className="mt-2 flex gap-3">
+          <div className="mt-2 flex gap-1.5 sm:gap-3">
             {points.map((p) => (
               <div key={p.key} className="min-w-0 flex-1 text-center">
-                <p
-                  className={`truncate text-sm ${p.official ? "font-semibold text-gold" : "text-navy"}`}
-                >
-                  {p.official ? "Официальный SAT" : p.label}
-                </p>
-                <p className="text-xs text-muted">{fmtDay(p.date)}</p>
+                {(p.official ? ["SAT"] : p.label.split(" · ")).map((line, i) => (
+                  <p key={i} title={p.official ? "Официальный SAT" : p.label} className={`truncate text-[11px] sm:text-sm ${p.official ? "font-semibold text-gold" : i ? "text-muted" : "text-navy"}`}>
+                    {line}
+                  </p>
+                ))}
+                {p.date ? <p className="text-[11px] text-muted sm:text-xs">{`${p.date.slice(8, 10)}.${p.date.slice(5, 7)}`}</p> : null}
               </div>
             ))}
+          </div>
+          </div>
           </div>
         </>
       ) : (
