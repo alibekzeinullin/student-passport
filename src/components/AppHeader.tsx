@@ -273,7 +273,7 @@ function SectionSwitch({ sat }: { sat: boolean }) {
       {(
         [
           ["/admin", "Менторство", !sat],
-          ["/admin/lessons", "SAT", sat],
+          ["/admin/home", "SAT", sat],
         ] as const
       ).map(([href, label, on]) => (
         <Link

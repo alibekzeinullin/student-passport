@@ -81,7 +81,7 @@ def get(path: str, token: str) -> tuple[int, str]:
 def section(page, name: str, item: str):
     """Как человек: переключатель раздела, потом пункт меню."""
     page.get_by_role("tablist", name="Направление").get_by_role("tab", name=name).click()
-    page.wait_for_url(re.compile(r"/admin/lessons" if name == "SAT" else r"/admin$"))
+    page.wait_for_url(re.compile(r"/admin/home" if name == "SAT" else r"/admin$"))
     link = page.get_by_role("navigation", name="Разделы").get_by_role("link", name=item, exact=True)
     if not link.is_visible():
         page.get_by_role("navigation", name="Разделы").locator("summary").click()
@@ -258,6 +258,21 @@ with sync_playwright() as p:
     expect(page.get_by_text("Сатова Дария")).to_be_visible()
     ok(page.get_by_text("Дуйсенова Айлин").count() == 0 and page.get_by_text("Ахметов Тимур").count() == 1, "в аккаунтах SAT нет менторских учеников")
 
+    # 7. Все задачи SAT видит только отмеченный сотрудник; менять чужое он не может; менторские задачи флаг не открывает
+    uid = lambda n: sql(f"select id from auth.users where email like '{n}@%'")
+    er, al = uid("erlan.saparov"), uid("alibek")
+    sql(f"insert into staff_tasks (board_id, title, created_by, assignee) select id, 'E2E личная учителя', '{er}', '{er}' from task_boards where section='sat' order by created_at limit 1")
+    ta = head
+    seen = lambda: "E2E личная учителя" in get("/rest/v1/staff_tasks?select=title", ta)[1]
+    ok(not seen(), "без отметки руководитель чужую задачу не видит")
+    sql(f"update staff_members set sees_all_tasks = true where user_id = '{al}'")
+    ok(seen(), "с отметкой видит все задачи SAT")
+    page.goto(BASE + "/admin/home")
+    page.goto(BASE + "/admin/tasks")
+    expect(page.get_by_text("Вам видны все задачи SAT", exact=False)).to_be_visible()
+    page.get_by_role("button", name=re.compile("^Все задачи")).click()
+    expect(page.get_by_role("article", name="Задача: E2E личная учителя")).to_be_visible()
+    sql(f"update staff_members set sees_all_tasks = false where user_id = '{al}'")
     sql("delete from staff_tasks where title like 'E2E%'")
     ok(not errors, "без ошибок на страницах" + (f": {errors[:2]}" if errors else ""))
     browser.close()

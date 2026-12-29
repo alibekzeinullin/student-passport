@@ -173,7 +173,7 @@ with sync_playwright() as p:
     # места в группе у ученика больше нет
     ok(page.get_by_text("Место в группе").count() == 0, "у ученика нет «Места в группе»")
     # официальный SAT: виден в графике (динамика открыта сразу), но вносить его ученик не может
-    expect(page.get_by_text("Официальный SAT", exact=True).first).to_be_visible()
+    expect(page.get_by_label("Официальный SAT", exact=True).first).to_be_visible()
     ok(page.get_by_role("button", name=re.compile("Мой результат SAT")).count() == 0, "у ученика нет кнопки «Мой результат SAT»")
     # что перерешать: тема раскрывается, кнопка практиса
     page.get_by_role("button", name=re.compile(re.escape(topic))).first.click()

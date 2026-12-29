@@ -84,7 +84,7 @@ with sync_playwright() as p:
 
     # 1. Учитель учеников не добавляет; руководитель создаёт ученика в группе
     login(page, "erlan.saparov", "Erlan-New-2026")
-    page.wait_for_url(BASE + "/admin/lessons")
+    page.wait_for_url(BASE + "/admin/home")
     page.get_by_role("link", name="Группы").click()
     page.get_by_role("button", name=re.compile("^SAT-3B")).first.click()
     expect(page.get_by_text("может куратор или руководитель", exact=False)).to_be_visible()
@@ -127,7 +127,8 @@ with sync_playwright() as p:
     # 3. Office hours: кто пришёл + обратная связь + домашка
     logout(page)
     login(page, "erlan.saparov", "Erlan-New-2026")
-    page.wait_for_url(BASE + "/admin/lessons")
+    page.wait_for_url(BASE + "/admin/home")
+    page.goto(BASE + "/admin/lessons")
     page.get_by_role("button", name=re.compile(r"07:00.*SAT-3B")).first.click()
     expect(page.get_by_text("видят только учителя и руководители", exact=False)).to_be_visible()
     page.get_by_label("Обратная связь: Ахметов Тимур").fill("Разобрали Words in Context, нужен словарь")

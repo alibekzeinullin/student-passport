@@ -36,6 +36,8 @@ export interface TeamMember {
   full_name: string;
   /** в чьих задачах участвует */
   sections: TaskSection[];
+  /** видит все задачи SAT (Максат ұстаз и Admin) */
+  sees_all_tasks?: boolean;
 }
 
 export const TASK_COLUMNS: { id: TaskStatus; label: string }[] = [
@@ -69,13 +71,13 @@ export async function loadTasks(): Promise<StaffTask[]> {
 export async function loadTeam(): Promise<TeamMember[]> {
   const supabase = createClient();
   const [members, roles] = await Promise.all([
-    supabase.from("staff_members").select("user_id, full_name").eq("active", true).order("full_name"),
+    supabase.from("staff_members").select("user_id, full_name, sees_all_tasks").eq("active", true).order("full_name"),
     supabase.from("staff_roles").select("user_id, role"),
   ]);
   fail(members.error);
   fail(roles.error);
   const of = (id: string) => ((roles.data as { user_id: string; role: string }[]) ?? []).filter((r) => r.user_id === id).map((r) => r.role);
-  return ((members.data as { user_id: string; full_name: string }[]) ?? []).map((m) => {
+  return ((members.data as { user_id: string; full_name: string; sees_all_tasks: boolean }[]) ?? []).map((m) => {
     const r = of(m.user_id);
     const sections: TaskSection[] = [];
     if (r.includes("head") || r.includes("mentor")) sections.push("mentoring");

@@ -180,7 +180,7 @@ with sync_playwright() as p:
     sql(f"insert into lessons (group_id, lesson_date, starts_at, duration_min, title, kind) values ('{G}', current_date + 1, '18:00', 60, 'Как устроен SAT', 'info_session')")
     login(page, "erlan.saparov", "Erlan-New-2026")
     page.wait_for_url(re.compile(r"/admin"))
-    page.goto(BASE + "/admin/lessons")
+    page.goto(BASE + "/admin/home")
     att = page.get_by_label("Требует внимания")
     expect(att.get_by_text("Пропустили тему")).to_be_visible()
     expect(att.get_by_text("пропустил(а): Circles", exact=False)).to_be_visible()

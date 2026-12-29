@@ -112,10 +112,13 @@ with sync_playwright() as p:
     # обычное доп. занятие на сайте теперь не добавить (только заявка куратору) — внеплановое занятие кладём в базу
     expect(page.get_by_role("button", name="+ Добавить занятие: office hours, инфосессия, мок")).to_be_visible()
     sql(f"insert into lessons (group_id, lesson_date, starts_at, duration_min, title) select id, '{(TODAY - timedelta(days=1)).isoformat()}', '19:00', 90, 'Доп. Math' from groups where name = 'SAT-3B'")
-    page.reload()
+    page.goto(BASE + "/admin/home")
     unmarked = page.get_by_role("heading", name=re.compile(r"Не отмечено · \d+")).locator("..")
     expect(unmarked.get_by_role("button", name=re.compile("Доп. Math"))).to_be_visible()
-    ok(True, "руководитель видит вчерашнее внеплановое занятие в «Не отмечено»")
+    unmarked.get_by_role("button", name=re.compile("Доп. Math")).click()
+    page.wait_for_url(re.compile(r"/admin/lessons\?lesson="))
+    expect(page.get_by_label("Тема занятия")).to_be_visible()
+    ok(page.get_by_role("heading", name=re.compile("Не отмечено")).count() == 0, "«Не отмечено» — на главной; нажатие открывает занятие в расписании, где уведомлений нет")
     logout(page)
 
     # 5. Учитель
@@ -124,7 +127,8 @@ with sync_playwright() as p:
     page.locator("#np1").fill("Erlan-New-2026")
     page.locator("#np2").fill("Erlan-New-2026")
     page.get_by_role("button", name="Сохранить пароль").click()
-    page.wait_for_url(BASE + "/admin/lessons")
+    page.wait_for_url(BASE + "/admin/home")
+    page.get_by_role("link", name="Расписание", exact=True).click()
     expect(page.get_by_role("heading", name="Расписание")).to_be_visible()
     expect(page.get_by_role("button", name="Мои")).to_have_attribute("aria-pressed", "true")
     ok(page.get_by_role("button", name=re.compile(r"\d\d:\d\d.*Office hours")).count() == 0, "вчерашнее занятие (до назначения учителя) не в его «Мои»")

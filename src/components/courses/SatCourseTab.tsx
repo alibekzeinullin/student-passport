@@ -184,7 +184,7 @@ export function SatCourseTab({
             mocks,
             official,
             practiceResults: results.practiceResults,
-            practices: results.practices,
+            practices: [...results.practices, ...results.hiddenPractices],
             studentId,
             target: course.target_score,
           })
@@ -276,43 +276,17 @@ export function SatCourseTab({
           </p>
           {/* окошки: следующий мок и следующий SAT с днями до него */}
           <div className="mt-4 grid gap-2">
-            {/* ближайший мок — выделен, чтобы ученик точно видел дату */}
-            <Link href="/dashboard/schedule" className="block rounded-2xl border px-4 py-3 transition hover:shadow-md" style={{ borderColor: `${SAT_COLORS.mock}55`, background: `${SAT_COLORS.mock}0f` }} aria-label="Следующий мок">
-              <p className="text-[11px] uppercase tracking-[0.12em]" style={{ color: SAT_COLORS.mock }}>
-                Следующий мок
-              </p>
-              {nextMock ? (
-                <>
-                  <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
-                    <span className="text-lg text-navy">
-                      {fmt(nextMock.lesson_date)}, {hhmm(nextMock.starts_at)}
-                    </span>
-                    <span className="rounded-full px-2 py-0.5 text-xs font-semibold text-white" style={{ background: SAT_COLORS.mock }}>
-                      {(() => {
-                        const d = Math.round((Date.parse(`${nextMock.lesson_date}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86400000);
-                        return d === 0 ? "сегодня" : d === 1 ? "завтра" : `через ${d} ${ruDays(d)}`;
-                      })()}
-                    </span>
-                  </p>
-                  {nextMock.title ? <p className="mt-0.5 text-xs text-muted">{nextMock.title}</p> : null}
-                </>
-              ) : (
-                <p className="mt-1 text-sm text-muted">Дата пока не назначена</p>
-              )}
+            {/* мок и SAT — одинаковые: дата и время строкой, под ней сколько дней осталось */}
+            <Link href="/dashboard/schedule" className="block rounded-2xl transition hover:shadow-md">
+              <NextExam
+                title="Следующий мок"
+                color={SAT_COLORS.mock}
+                when={nextMock ? `${fmtLong(nextMock.lesson_date)}, ${hhmm(nextMock.starts_at)}` : null}
+                days={nextMock ? daysBetween(today, nextMock.lesson_date) : null}
+                note={nextMock?.title ?? ""}
+              />
             </Link>
-            <div className="rounded-2xl border border-gold/30 bg-gold/[0.06] px-4 py-3" aria-label="Следующий SAT">
-              <p className="text-[11px] uppercase tracking-[0.12em] text-muted">Следующий SAT</p>
-              {upcomingSat ? (
-                <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
-                  <span className="text-lg text-navy">{fmt(course.sat_date)}</span>
-                  <span className="rounded-full bg-gold/15 px-2 py-0.5 text-xs font-semibold text-gold">
-                    {left === 0 ? "сегодня" : `через ${left} ${ruDays(left as number)}`}
-                  </span>
-                </p>
-              ) : (
-                <p className="mt-1 text-sm text-muted">Дата не назначена</p>
-              )}
-            </div>
+            <NextExam title="Следующий SAT" color="#8a6d2a" when={upcomingSat && course.sat_date ? `${fmtLong(course.sat_date)}, ${SAT_START}` : null} days={upcomingSat ? left : null} />
           </div>
           {week ? (
             <div className="mt-4">
@@ -558,6 +532,36 @@ function FeedbackCard({ feedback, commentsCount }: { feedback: SatFeedback[]; co
 }
 
 /** Раздел в цели: сейчас, полоска до 800, рост с начала и лучший результат. */
+/** Официальный SAT начинается в 8:00 по месту сдачи */
+const SAT_START = "08:00";
+
+function fmtLong(iso: string): string {
+  return new Date(`${iso}T12:00:00`).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" }).replace(/\s*г\.$/, "");
+}
+
+function NextExam({ title, color, when, days, note = "" }: { title: string; color: string; when: string | null; days: number | null; note?: string }) {
+  return (
+    <div role="group" aria-label={title} className="flex min-h-[6.75rem] flex-col rounded-2xl border px-4 py-3" style={{ borderColor: `${color}55`, background: `${color}0f` }}>
+      <p className="text-[11px] uppercase tracking-[0.12em]" style={{ color }}>
+        {title}
+      </p>
+      {when ? (
+        <>
+          <p className="mt-1 text-lg leading-6 text-navy">{when}</p>
+          <p className="mt-auto flex items-center gap-2 pt-1.5 text-xs">
+            <span className="shrink-0 rounded-full px-2.5 py-0.5 font-semibold text-white" style={{ background: color }}>
+              {days === 0 ? "сегодня" : days === 1 ? "завтра" : `через ${days} ${ruDays(days ?? 0)}`}
+            </span>
+            {note ? <span className="min-w-0 truncate text-muted">{note}</span> : null}
+          </p>
+        </>
+      ) : (
+        <p className="mt-1 text-sm text-muted">Дата пока не назначена</p>
+      )}
+    </div>
+  );
+}
+
 /** Половина карточки результатов: балл из 1600, какой мок, Verbal и Math этого мока. */
 function ruDays(n: number): string {
   const m10 = n % 10;

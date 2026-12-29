@@ -40,7 +40,7 @@ export default function StudentSatAchievementsPage() {
       mocks: studentMocks(studentId, data.results),
       official: data.official,
       practiceResults: data.results.practiceResults,
-      practices: data.results.practices,
+      practices: [...data.results.practices, ...data.results.hiddenPractices],
       studentId,
       target: data.target,
     });

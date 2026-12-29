@@ -178,7 +178,7 @@ with sync_playwright() as p:
 
     # 5. Учитель: вносит в своей группе, моки не создаёт
     login(page, "erlan.saparov", "Erlan-New-2026")
-    page.wait_for_url(BASE + "/admin/lessons")
+    page.wait_for_url(BASE + "/admin/home")
     page.get_by_role("link", name="Результаты").click()
     page.get_by_role("tab", name="Внести").click()
     ok(page.get_by_role("button", name="+ Мок").count() == 0, "учитель не создаёт моки")

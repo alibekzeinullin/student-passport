@@ -51,6 +51,8 @@ export interface PracticeRow {
   section?: "math" | "verbal" | null;
   /** название и тему поправили вручную — показываем название, синхронизация с тестом его не трогает */
   title_locked?: boolean;
+  /** старый практис: на сайте не показываем (в наградах уже засчитан) */
+  hidden?: boolean;
 }
 
 export interface PracticeResultRow {
@@ -90,6 +92,8 @@ export interface ResultsData {
   mocks: MockRow[];
   mockResults: MockResultRow[];
   practices: PracticeRow[];
+  /** скрытые практисы — только чтобы не отнимать уже полученные награды */
+  hiddenPractices: PracticeRow[];
   practiceResults: PracticeResultRow[];
   /** официальные SAT учеников (для колонки SAT в таблице группы); пусто, если читать нельзя */
   official: { student_id: string; exam_date: string; verbal: number; math: number; total: number }[];
@@ -101,7 +105,7 @@ export async function loadResults(): Promise<ResultsData> {
     supabase.from("sat_topics").select("id, section, name, sort, practice_url").eq("active", true).order("section").order("sort"),
     supabase.from("mocks").select("id, stream_id, title, mock_date, note, created_at, kind").order("created_at"),
     supabase.from("mock_results").select("mock_id, student_id, verbal, math, total"),
-    supabase.from("practices").select("id, group_id, practice_date, topic_id, title, max_score, section, title_locked").order("practice_date"),
+    supabase.from("practices").select("id, group_id, practice_date, topic_id, title, max_score, section, title_locked, hidden").order("practice_date"),
     supabase.from("practice_results").select("practice_id, student_id, attempt, correct"),
     supabase.from("sat_official_results").select("student_id, exam_date, verbal, math, total").order("exam_date"),
   ]);
@@ -114,7 +118,8 @@ export async function loadResults(): Promise<ResultsData> {
     topics: (topics.data as TopicRow[]) ?? [],
     mocks: ((mocks.data as MockRow[]) ?? []).sort((a, b) => mockSortKey(a).localeCompare(mockSortKey(b)) || a.created_at.localeCompare(b.created_at)),
     mockResults: (mr.data as MockResultRow[]) ?? [],
-    practices: (practices.data as PracticeRow[]) ?? [],
+    practices: ((practices.data as PracticeRow[]) ?? []).filter((p) => !p.hidden),
+    hiddenPractices: ((practices.data as PracticeRow[]) ?? []).filter((p) => p.hidden),
     practiceResults: (pr.data as PracticeResultRow[]) ?? [],
     official: (off.data as ResultsData["official"]) ?? [],
   };

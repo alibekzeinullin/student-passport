@@ -58,7 +58,7 @@ with sync_playwright() as p:
     page.wait_for_url(re.compile(r"/admin"))
 
     # 1. Зона риска: что именно случилось
-    page.goto(BASE + "/admin/lessons")
+    page.goto(BASE + "/admin/home")
     att = page.get_by_label("Требует внимания")
     adia = att.locator("li", has_text="Юксов Адия").filter(has_text="подряд")
     expect(adia).to_be_visible()

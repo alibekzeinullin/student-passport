@@ -87,6 +87,9 @@ export default function TasksPage() {
   }, [reload]);
   useLive(["staff_tasks", "task_boards"], () => void reload());
 
+  // кто, кроме автора и исполнителя, видит задачи SAT — говорим прямо
+  const overseers = section === "sat" ? team.filter((m) => m.sees_all_tasks) : [];
+  const seesAll = overseers.some((m) => m.user_id === user?.id);
   const nameOf = useCallback((id: string | null) => (id ? (team.find((m) => m.user_id === id)?.full_name ?? "сотрудник") : ""), [team]);
 
   const run = async (fn: () => Promise<void>, ok?: string) => {
@@ -145,7 +148,7 @@ export default function TasksPage() {
         <div>
           <p className="text-xs font-medium uppercase tracking-[0.16em] text-gold">{section === "sat" ? "SAT" : "Менторство"}</p>
           <h2 className="mt-1 text-3xl font-light tracking-tight text-navy sm:text-4xl">{section === "sat" ? "Задачи SAT" : "Задачи менторства"}</h2>
-          <p className="mt-2 max-w-2xl text-sm text-muted">Задачу видят только двое: кто её задал и кому дали. Задачу без исполнителя видит вся команда. Кто что сделал из того, что задали вы, — во вкладке «Я задал». Менять и удалять может тот, кто задал; исполнитель двигает её по колонкам.</p>
+          <p className="mt-2 max-w-2xl text-sm text-muted">{seesAll ? "Вам видны все задачи SAT — вкладка «Все задачи». Остальные видят только свои: те, что задали сами или получили." : `Вы видите только свои задачи: те, что задали сами или получили.${overseers.length ? ` Все задачи видят ${overseers.map((m) => m.full_name).join(" и ")}.` : ""}`} Задачу без исполнителя видит вся команда. Кто что сделал из того, что задали вы, — во вкладке «Я задал». Менять и удалять может тот, кто задал; исполнитель двигает её по колонкам.</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Доски">
@@ -420,7 +423,7 @@ function TaskForm({ team, boards, defaultBoard = "", today, initial, draftKey, s
             </option>
           ))}
         </Select>
-        <p className="mt-1 text-xs text-muted">{v.assignee ? "Увидите только вы и исполнитель." : "Без исполнителя задачу увидят все."}</p>
+        <p className="mt-1 text-xs text-muted">{v.assignee ? `Увидите вы и исполнитель${section === "sat" && team.some((m) => m.sees_all_tasks) ? `, а также ${team.filter((m) => m.sees_all_tasks).map((m) => m.full_name).join(" и ")}` : ""}.` : "Без исполнителя задачу увидят все."}</p>
       </div>
       <div className="sm:col-span-3 xl:col-span-1">
         <Label htmlFor={`${id}-due`}>Срок</Label>

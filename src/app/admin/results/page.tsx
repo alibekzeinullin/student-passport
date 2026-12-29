@@ -589,16 +589,16 @@ function Overview({
           <thead>
             <tr className="text-left text-xs uppercase tracking-[0.1em] text-muted">
               {/* ширины ученика, ДЗ и посещений одинаковые на всех вкладках — колонки не прыгают */}
-              <th rowSpan={2} className="sticky left-0 z-10 w-60 min-w-[15rem] bg-[var(--card)] px-4 py-2 align-bottom font-normal">
+              <th rowSpan={2} className="sticky left-0 z-10 w-24 min-w-[6rem] bg-[var(--card)] px-2 py-2 align-bottom sm:w-60 sm:min-w-[15rem] sm:px-4 font-normal">
                 Student
               </th>
-              <th rowSpan={2} className="w-20 min-w-[5rem] px-2 py-2 text-center align-bottom font-bold" style={{ color: SAT_COLORS.verbal }} title="Домашка по Verbal: процент сделанной">
+              <th rowSpan={2} className="w-14 min-w-[3.5rem] px-1 py-2 text-center align-bottom font-bold sm:w-20 sm:min-w-[5rem] sm:px-2" style={{ color: SAT_COLORS.verbal }} title="Домашка по Verbal: процент сделанной">
                 HW Verbal
               </th>
-              <th rowSpan={2} className="w-20 min-w-[5rem] px-2 py-2 text-center align-bottom font-bold" style={{ color: SAT_COLORS.math }} title="Домашка по Math: процент сделанной">
+              <th rowSpan={2} className="w-14 min-w-[3.5rem] px-1 py-2 text-center align-bottom font-bold sm:w-20 sm:min-w-[5rem] sm:px-2" style={{ color: SAT_COLORS.math }} title="Домашка по Math: процент сделанной">
                 HW Math
               </th>
-              <th rowSpan={2} className="w-28 min-w-[7rem] px-3 py-2 text-center align-bottom font-bold text-navy" title="Посещаемость">
+              <th rowSpan={2} className="w-16 min-w-[4rem] px-1 py-2 text-center align-bottom text-[10px] font-bold normal-case tracking-normal text-navy sm:w-28 sm:min-w-[7rem] sm:px-3 sm:text-xs sm:uppercase sm:tracking-[0.1em]" title="Посещаемость">
                 Attendance
               </th>
               {streamMocks.length ? (
@@ -698,21 +698,21 @@ function Overview({
                   onClick={() => setOpenStudent(isOpen ? null : r.student_id)}
                   className={`cursor-pointer border-b border-white/[0.04] align-top leading-6 transition last:border-b-0 hover:bg-white/[0.03] ${isOpen ? "bg-gold/[0.06]" : ""}`}
                 >
-                  <td className="sticky left-0 z-10 bg-[var(--card)] px-4 py-2.5">
+                  <td className="sticky left-0 z-10 border-r border-navy/10 bg-[var(--card)] px-2 py-2 sm:border-r-0 sm:px-4 sm:py-2.5">
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         setOpenStudent(isOpen ? null : r.student_id);
                       }}
-                      className="inline-flex items-center gap-2 text-left leading-6 text-navy hover:underline"
+                      className="inline-flex items-baseline gap-1.5 text-left text-xs leading-4 text-navy hover:underline sm:items-center sm:gap-2 sm:text-sm sm:leading-6"
                       data-status={status}
                       title={status !== "none" ? `Статус: ${STATUS_LABELS[status]}` : undefined}
                     >
                       <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: STATUS_DOT[status] }} />
                       {r.full_name}
                     </button>
-                    {classSchool(r) ? <span className="block pl-4 text-xs leading-4 text-muted">{classSchool(r)}</span> : null}
+                    {classSchool(r) ? <span className="hidden pl-4 text-xs leading-4 text-muted sm:block">{classSchool(r)}</span> : null}
                   </td>
                   <td className="px-2 py-2.5 text-center">{pctBadge(st?.homework_verbal_pct)}</td>
                   <td className="px-2 py-2.5 text-center">{pctBadge(st?.homework_math_pct)}</td>
@@ -839,8 +839,8 @@ function Overview({
           </tbody>
           <tfoot>
             <tr className="border-t-2 border-gold/30 text-navy">
-              <th scope="row" className="sticky left-0 z-10 bg-[var(--card)] px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-[0.1em] text-muted">
-                Среднее по группе
+              <th scope="row" className="sticky left-0 z-10 border-r border-navy/10 bg-[var(--card)] px-2 py-2.5 text-left text-[10px] font-semibold uppercase leading-4 text-muted sm:border-r-0 sm:px-4 sm:text-xs sm:tracking-[0.1em]">
+                Среднее<span className="hidden sm:inline"> по группе</span>
               </th>
               {[avgHwV, avgHwM].map((a, i) => (
                 <td key={i} className="px-2 py-2.5 text-center font-semibold tabular-nums">

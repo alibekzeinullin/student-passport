@@ -286,11 +286,11 @@ export function AttendanceHwGrid({ groupId, roster, today }: { groupId: string; 
       ) : !model.days.length ? (
         <p className="text-sm text-muted">Занятий за этот период нет.</p>
       ) : (
-        <div className="sp-glass overflow-x-auto rounded-3xl border px-4 py-3">
+        <div className="sp-glass overflow-x-auto rounded-3xl border px-2 py-3 sm:px-4">
           <table className="text-sm" style={{ borderCollapse: "collapse" }}>
             <thead>
               <tr>
-                <th className="w-44" />
+                <th className="sticky left-0 z-10 w-20 min-w-[5rem] bg-[var(--card)] sm:static sm:w-44" />
                 <th className="w-24" />
                 {model.days.map((d) => (
                   <th key={d.key} className="w-10 px-0.5 pb-1 text-center align-bottom font-normal">
@@ -308,7 +308,7 @@ export function AttendanceHwGrid({ groupId, roster, today }: { groupId: string; 
                 studentRows(st).map((r, i) => (
                   <tr key={`${st.student_id}-${r.key}`} className={i === 0 ? "border-t border-navy/10" : ""}>
                     {i === 0 ? (
-                      <td rowSpan={3} className="py-1.5 pr-3 align-middle font-medium text-navy">
+                      <td rowSpan={3} className="sticky left-0 z-10 bg-[var(--card)] py-1.5 pr-2 align-middle text-xs font-medium leading-4 text-navy sm:static sm:bg-transparent sm:pr-3 sm:text-sm sm:leading-5">
                         {st.full_name}
                       </td>
                     ) : null}

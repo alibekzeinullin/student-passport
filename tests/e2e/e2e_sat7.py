@@ -101,7 +101,7 @@ with sync_playwright() as p:
     timur = sql("select id from students where first_name='Тимур'")
     ok(sql(f"select student_ids::text from lessons where id='{oh}'") == "{" + timur + "}", "office hours назначены только Тимуру")
     # «Требует внимания»: Тимур ещё не прочитал
-    page.reload()
+    page.goto(BASE + "/admin/home")
     att = page.get_by_role("region", name="Требует внимания")
     expect(att).to_be_visible()
     expect(att.get_by_text("Office hours не прочитали")).to_be_visible()

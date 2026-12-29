@@ -108,7 +108,7 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Выйти").click()
     login(page, "dana.erlanova", "Dana-1234")
     page.wait_for_url(re.compile(r"/admin"))
-    page.goto(BASE + "/admin/lessons")
+    page.goto(BASE + "/admin/home")
     page.wait_for_timeout(3000)
     att = page.get_by_label("Требует внимания")
     ok(att.get_by_text("пропустил(а): Circles").count() == 0, "учителю Verbal не показывают пропуски по Math")

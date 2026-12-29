@@ -104,7 +104,8 @@ with sync_playwright() as p:
     ok("Занятие" not in opts and "Office hours" in opts, f"обычного доп. занятия в форме нет ({', '.join(opts)})")
     page.get_by_role("button", name="Отмена").click()
 
-    # 3. Заявка на доп. занятие куратору
+    # 3. Заявка на доп. занятие куратору — на главной
+    page.goto(BASE + "/admin/home")
     box = page.get_by_role("region", name="Доп. занятия")
     box.get_by_role("button", name="+ Заявка на доп. занятие").click()
     box.locator("#xr-group").select_option(label="SAT-3B")
@@ -138,7 +139,7 @@ with sync_playwright() as p:
     # 5. Куратор: назначает время и отмечает «проведено»
     login(page, "dana.erlanova", "Dana-New-2026")
     page.wait_for_url(re.compile(r"/admin"))
-    page.goto(BASE + "/admin/lessons")
+    page.goto(BASE + "/admin/home")
     box = page.get_by_role("region", name="Доп. занятия")
     row = box.locator("li", has_text="E2E: Boundaries")
     expect(row.get_by_text("Ахметов Тимур")).to_be_visible()
@@ -154,7 +155,7 @@ with sync_playwright() as p:
     # недописанный отчёт не пропадает, если уйти на другую страницу и вернуться
     page.get_by_role("navigation", name="Разделы").get_by_role("link", name="Результаты").click()
     page.wait_for_url(re.compile("/admin/results"))
-    page.get_by_role("navigation", name="Разделы").get_by_role("link", name="Расписание").click()
+    page.get_by_role("navigation", name="Разделы").get_by_role("link", name="Главная").click()
     expect(row.get_by_label("Тема — что проходили")).to_have_value("E2E: разобрали точку с запятой")
     ok(row.get_by_label("Длительность, минут").input_value() == "75", "черновик отчёта сохранился при переходе между страницами")
     row.get_by_role("button", name="Проведено, сохранить").click()
@@ -170,7 +171,7 @@ with sync_playwright() as p:
     # 6. Учитель видит, что занятие проведено
     login(page, "erlan.saparov", "Erlan-New-2026")
     page.wait_for_url(re.compile(r"/admin"))
-    page.goto(BASE + "/admin/lessons")
+    page.goto(BASE + "/admin/home")
     box = page.get_by_role("region", name="Доп. занятия")
     box.get_by_role("button", name=re.compile("Проведённые · 1")).click()
     expect(box.locator("li", has_text="E2E: Boundaries").get_by_text(re.compile("✓ проведено"))).to_be_visible()
