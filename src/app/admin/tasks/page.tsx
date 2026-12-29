@@ -7,6 +7,7 @@ import { Input, Label, Select, Textarea } from "@/components/ui/Field";
 import { useAuth } from "@/context/AuthContext";
 import { isHead } from "@/lib/staff";
 import { useDraft } from "@/lib/draft";
+import { NewTaskPhotos, TaskPhotos } from "@/components/tasks/TaskPhotos";
 import { usePathname } from "next/navigation";
 import { inSatSection } from "@/lib/admin-section";
 import { useLive } from "@/lib/live";
@@ -229,9 +230,18 @@ export default function TasksPage() {
             defaultBoard={board?.id ?? boards[0]?.id ?? ""}
             today={today}
             submitLabel="Создать задачу"
-            onSubmit={async (v) => {
-              const ok = await run(() => createTask(v), "Задача создана");
-              if (ok) {
+            onSubmit={async (v, photos) => {
+              let created = true;
+              const ok = await run(async () => {
+                try {
+                  await createTask(v, photos);
+                } catch (e) {
+                  // задача уже есть, не загрузились только фото — форму закрываем, чтобы не создать вторую
+                  created = (e as Error).message.startsWith("Задача создана");
+                  throw e;
+                }
+              }, "Задача создана");
+              if (ok || created) {
                 setAdding(false);
                 // поставил задачу другому — показываем её, в «Мои задачи» она не попадёт
                 if (onlyMine && v.assignee !== user?.id) {
@@ -239,7 +249,8 @@ export default function TasksPage() {
                   setPerson(ANYONE);
                 }
               }
-              return ok;
+              if (!ok) await reload();
+              return ok || created;
             }}
           />
         ) : null}
@@ -314,6 +325,8 @@ export default function TasksPage() {
                         team={team}
                         boards={both ? allBoards : boards}
                         boardName={board ? "" : (boards.find((b) => b.id === t.board_id)?.name ?? "")}
+                        userId={user?.id}
+                        onChanged={reload}
                         mine={t.assignee === user?.id}
                         canEdit={canEdit(t)}
                         canMove={canMove(t)}
@@ -324,7 +337,7 @@ export default function TasksPage() {
                         }}
                         onDelete={async () => {
                           if (!window.confirm(`Удалить задачу «${t.title}»?`)) return;
-                          await run(() => deleteTask(t.id), "Задача удалена");
+                          await run(() => deleteTask(t.id, t.staff_task_files), "Задача удалена");
                         }}
                       />
                     ))}
@@ -342,9 +355,10 @@ export default function TasksPage() {
 
 type FormValue = { board_id: string; title: string; description: string; priority: TaskPriority; assignee: string | null; due_on: string | null };
 
-function TaskForm({ team, boards, defaultBoard = "", today, initial, draftKey, submitLabel, onSubmit }: { team: TeamMember[]; boards: TaskBoard[]; defaultBoard?: string; today: string; initial?: FormValue; draftKey: string; submitLabel: string; onSubmit: (v: FormValue) => Promise<boolean> }) {
+function TaskForm({ team, boards, defaultBoard = "", today, initial, draftKey, submitLabel, onSubmit }: { team: TeamMember[]; boards: TaskBoard[]; defaultBoard?: string; today: string; initial?: FormValue; draftKey: string; submitLabel: string; onSubmit: (v: FormValue, photos: File[]) => Promise<boolean> }) {
   // недописанная задача не пропадает, если уйти на другую страницу
   const [v, setV, forget] = useDraft<FormValue>(draftKey, initial ?? { board_id: defaultBoard, title: "", description: "", priority: "normal", assignee: null, due_on: null });
+  const [photos, setPhotos] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const id = initial ? "edit" : "new";
   // исполнитель — из команды того раздела, чья доска
@@ -357,7 +371,7 @@ function TaskForm({ team, boards, defaultBoard = "", today, initial, draftKey, s
         e.preventDefault();
         if (!v.title.trim()) return;
         setBusy(true);
-        if (await onSubmit(v)) forget();
+        if (await onSubmit(v, photos)) forget();
         setBusy(false);
       }}
     >
@@ -367,7 +381,12 @@ function TaskForm({ team, boards, defaultBoard = "", today, initial, draftKey, s
       </div>
       <div className="sm:col-span-6">
         <Label htmlFor={`${id}-desc`}>Подробности</Label>
-        <Textarea id={`${id}-desc`} value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} className="min-h-20" placeholder="Где, что именно, ссылка, скриншот…" />
+        <Textarea id={`${id}-desc`} value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} className="min-h-20" placeholder="Где, что именно, ссылка…" />
+        {!initial ? (
+          <div className="mt-2">
+            <NewTaskPhotos files={photos} onChange={setPhotos} />
+          </div>
+        ) : null}
       </div>
       <div className="sm:col-span-3 xl:col-span-2">
         <Label htmlFor={`${id}-board`}>Доска</Label>
@@ -462,6 +481,8 @@ function TaskCard({
   team,
   boards,
   boardName,
+  userId,
+  onChanged,
   mine,
   canEdit,
   canMove,
@@ -479,6 +500,8 @@ function TaskCard({
   team: TeamMember[];
   boards: TaskBoard[];
   boardName: string;
+  userId?: string;
+  onChanged: () => Promise<void>;
   mine: boolean;
   canEdit: boolean;
   canMove: boolean;
@@ -486,22 +509,50 @@ function TaskCard({
   onDelete: () => Promise<void>;
 }) {
   const color = PRIORITY[t.priority].color;
+  // над текстом мышь выделяет, за остальную карточку её перетаскивают
+  const [overText, setOverText] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const textArea = { onPointerEnter: () => setOverText(true), onPointerLeave: () => setOverText(false) };
+  const toggle = () => {
+    if (!window.getSelection()?.toString()) onToggle(); // выделяли текст — не сворачиваем
+  };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText([t.title, t.description].filter(Boolean).join("\n\n"));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      window.prompt("Скопируйте текст:", [t.title, t.description].filter(Boolean).join(" — "));
+    }
+  };
   const overdue = t.status !== "done" && t.due_on && t.due_on < today;
   const idx = TASK_COLUMNS.findIndex((c) => c.id === t.status);
   const author = nameOf(t.created_by) || "—";
   const doer = nameOf(t.assignee);
   return (
     <article
-      draggable={!open && canMove}
+      draggable={!open && canMove && !overText}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       aria-label={`Задача: ${t.title}`}
       className={`rounded-2xl border border-navy/10 bg-[var(--card)] text-sm shadow-sm ${t.status === "done" ? "opacity-70" : ""} ${mine && t.status !== "done" ? "ring-1 ring-gold/50" : ""}`}
       style={{ borderLeft: `4px solid ${color}` }}
     >
-      <button type="button" onClick={onToggle} aria-expanded={open} className="block w-full px-3 py-2.5 text-left">
-        <span className={`block font-medium leading-snug text-navy ${t.status === "done" ? "line-through decoration-navy/30" : ""}`}>{t.title}</span>
-        {t.description && !open ? <span className="mt-0.5 line-clamp-2 block text-xs text-muted">{t.description}</span> : null}
+      {/* не <button>: текст внутри кнопки браузер не даёт выделить */}
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={toggle}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" && e.key !== " ") return;
+          e.preventDefault();
+          onToggle();
+        }}
+        aria-expanded={open}
+        className="block w-full cursor-pointer px-3 py-2.5 text-left"
+      >
+        <span {...textArea} className={`block w-fit max-w-full cursor-text select-text break-words font-medium leading-snug text-navy ${t.status === "done" ? "line-through decoration-navy/30" : ""}`}>{t.title}</span>
+        {t.description && !open ? <span {...textArea} className="mt-0.5 line-clamp-2 cursor-text select-text break-words text-xs text-muted">{t.description}</span> : null}
         <span className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
           {mine && t.status !== "done" ? <span className="rounded-full bg-gold px-2 py-0.5 font-semibold text-gold-ink">моя</span> : null}
           {boardName ? <span className="rounded-full border border-navy/15 px-2 py-0.5 text-navy">{boardName}</span> : null}
@@ -516,6 +567,7 @@ function TaskCard({
               {fmtShort(t.due_on)}
             </span>
           ) : null}
+          {t.staff_task_files?.length ? <span className="rounded-full bg-navy/[0.05] px-2 py-0.5 text-muted">фото: {t.staff_task_files.length}</span> : null}
           {t.status === "done" && t.done_at ? <span className="text-muted">готово {fmtShort(t.done_at)}</span> : null}
         </span>
         <span className="mt-2 flex items-center gap-1.5 text-[11px] text-muted">
@@ -526,15 +578,17 @@ function TaskCard({
             {author.split(" ")[0]} → {doer ? doer.split(" ")[0] : "—"} · {fmtShort(t.created_at)}
           </span>
         </span>
-      </button>
-      {canMove ? (
+      </div>
       <div className="flex items-center justify-between gap-2 border-t border-navy/[0.06] px-2 py-1">
-        <button type="button" disabled={idx === 0} onClick={() => onMove(TASK_COLUMNS[idx - 1].id)} className="rounded-full px-2 py-0.5 text-xs text-muted hover:text-navy disabled:invisible" aria-label={`В «${TASK_COLUMNS[Math.max(0, idx - 1)].label}»`}>
+        <button type="button" disabled={idx === 0 || !canMove} onClick={() => onMove(TASK_COLUMNS[idx - 1].id)} className="rounded-full px-2 py-0.5 text-xs text-muted hover:text-navy disabled:invisible" aria-label={`В «${TASK_COLUMNS[Math.max(0, idx - 1)].label}»`}>
           ← {idx > 0 ? TASK_COLUMNS[idx - 1].label : ""}
+        </button>
+        <button type="button" onClick={() => void copy()} title="Название и подробности" className="min-h-8 rounded-full px-2 py-0.5 text-xs text-muted hover:text-navy hover:underline">
+          {copied ? "Скопировано" : "Копировать"}
         </button>
         <button
           type="button"
-          disabled={idx === TASK_COLUMNS.length - 1}
+          disabled={idx === TASK_COLUMNS.length - 1 || !canMove}
           onClick={() => onMove(TASK_COLUMNS[idx + 1].id)}
           className="rounded-full px-2 py-0.5 text-xs font-semibold text-gold hover:underline disabled:invisible"
           aria-label={`В «${TASK_COLUMNS[Math.min(TASK_COLUMNS.length - 1, idx + 1)].label}»`}
@@ -542,12 +596,12 @@ function TaskCard({
           {idx < TASK_COLUMNS.length - 1 ? TASK_COLUMNS[idx + 1].label : ""} →
         </button>
       </div>
-      ) : null}
       {open ? (
         <div className="space-y-2 border-t border-navy/[0.06] px-3 py-3">
           <p className="text-xs text-muted">
             Задал(а) {author}, {new Date(t.created_at).toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}
           </p>
+          <TaskPhotos taskId={t.id} files={t.staff_task_files ?? []} userId={userId} isAuthor={t.created_by === userId} onChanged={onChanged} />
           {canEdit ? (
           <TaskForm
             team={team}

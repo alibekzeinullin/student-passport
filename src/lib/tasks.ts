@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/client";
+import { addTaskFiles, removeAllTaskFiles, type TaskFile } from "@/lib/task-files";
 
 /** Задачи команды (канбан): To do / In progress / Done */
 export type TaskStatus = "todo" | "doing" | "done";
@@ -19,6 +20,8 @@ export interface StaffTask {
   done_at: string | null;
   created_at: string;
   updated_at: string;
+  /** фото и скрины */
+  staff_task_files?: TaskFile[];
 }
 
 export interface TaskBoard {
@@ -54,7 +57,11 @@ function fail(error: { message: string } | null) {
 }
 
 export async function loadTasks(): Promise<StaffTask[]> {
-  const { data, error } = await createClient().from("staff_tasks").select(COLS).order("created_at", { ascending: false });
+  const { data, error } = await createClient()
+    .from("staff_tasks")
+    .select(`${COLS}, staff_task_files(id, path, name, created_by)`)
+    .order("created_at", { ascending: false })
+    .order("created_at", { referencedTable: "staff_task_files" });
   fail(error);
   return (data as StaffTask[]) ?? [];
 }
@@ -77,11 +84,20 @@ export async function loadTeam(): Promise<TeamMember[]> {
   });
 }
 
-export async function createTask(input: { board_id: string; title: string; description: string; priority: TaskPriority; assignee: string | null; due_on: string | null }) {
-  const { error } = await createClient()
+export async function createTask(input: { board_id: string; title: string; description: string; priority: TaskPriority; assignee: string | null; due_on: string | null }, photos: File[] = []) {
+  const { data, error } = await createClient()
     .from("staff_tasks")
-    .insert({ ...input, title: input.title.trim(), description: input.description.trim() });
+    .insert({ ...input, title: input.title.trim(), description: input.description.trim() })
+    .select("id")
+    .single();
   fail(error);
+  if (photos.length) {
+    try {
+      await addTaskFiles((data as { id: string }).id, photos);
+    } catch (err) {
+      throw new Error(`Задача создана, но фото не прикрепились. Откройте задачу и добавьте их ещё раз. (${(err as Error).message})`);
+    }
+  }
 }
 
 export async function updateTask(id: string, patch: Partial<Pick<StaffTask, "board_id" | "title" | "description" | "status" | "priority" | "assignee" | "due_on">>) {
@@ -90,7 +106,8 @@ export async function updateTask(id: string, patch: Partial<Pick<StaffTask, "boa
   if (!count) throw new Error("Это чужая задача: менять её может тот, кто задал, или исполнитель");
 }
 
-export async function deleteTask(id: string) {
+export async function deleteTask(id: string, files: TaskFile[] = []) {
+  await removeAllTaskFiles(files);
   const { error, count } = await createClient().from("staff_tasks").delete({ count: "exact" }).eq("id", id);
   fail(error);
   if (!count) throw new Error("Удалить задачу может тот, кто её задал");
